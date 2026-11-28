@@ -14,7 +14,14 @@ import {
   toPublicPhoto,
   type PublicReviewPhoto,
 } from '@revolution/reviews/photos/public';
-import { StatRowSchema, toReviewStats, type ReviewStats } from '@/lib/reviews/stats';
+import {
+  averageRating,
+  parseStatRows,
+  reportStatsFailure,
+  StatRowSchema,
+  toReviewStats,
+  type ReviewStats,
+} from '@/lib/reviews/stats';
 import { toAvatarView } from '@revolution/reviews/avatar/view';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
@@ -96,10 +103,6 @@ export type ReviewGallery = { photos: PublicReviewPhoto[]; total: number };
 
 const EMPTY_GALLERY: ReviewGallery = { photos: [], total: 0 };
 
-/** 星の平均 (小数 1 桁に丸める)。0 件なら null */
-export function averageRating(sum: number, count: number): number | null {
-  return count > 0 ? Math.round((sum / count) * 10) / 10 : null;
-}
 
 export type OccurrenceReviews = {
   /** 公開中の口コミの星の平均 (小数 1 桁)。0 件なら null */
@@ -169,7 +172,7 @@ export async function getOccurrenceReviews(occurrenceId: number): Promise<Occurr
     if (result.error) throw new Error(`failed to load reviews: ${result.error.message}`);
   }
   // 集計が読めなくても、評価と口コミの一覧は出す (分布と行った人のデータだけを出さない)
-  const statRows = stats.error ? reportStatsFailure(stats.error) : parseStatRows(stats.data ?? []);
+  const statRows = stats.error ? reportStatsFailure(stats.error) : parseStatRows(stats.data ?? [], StatRowSchema);
   const schema = z.array(publicReviewSchema(mediaBaseUrl));
 
   const ratingCount = Number(rating.data?.rating_count ?? 0);
@@ -218,22 +221,3 @@ async function loadGallery(
   return { photos, total: result.count ?? photos.length };
 }
 
-export function reportStatsFailure(error: { message: string }): [] {
-  Sentry.captureException(new Error(`failed to load review stats: ${error.message}`), {
-    tags: { query: 'occurrence_review_stats' },
-  });
-  return [];
-}
-
-/** 集計の行を読む。形の合わない行があっても欄ごと落とさず、読めた行だけで出す (読めない行は Sentry へ) */
-export function parseStatRows<T extends z.ZodType = typeof StatRowSchema>(
-  rows: unknown[],
-  schema: T = StatRowSchema as unknown as T
-): z.infer<T>[] {
-  const parsed = rows.map(row => schema.safeParse(row));
-  const failed = parsed.filter(result => !result.success);
-  if (failed.length > 0) {
-    Sentry.captureException(failed[0].error, { tags: { query: 'occurrence_review_stats' } });
-  }
-  return parsed.flatMap(result => (result.success ? [result.data] : []));
-}

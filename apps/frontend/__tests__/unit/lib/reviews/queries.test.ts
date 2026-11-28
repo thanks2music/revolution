@@ -1,6 +1,7 @@
 jest.mock('@/lib/env', () => ({ env: {} }));
 
-import { averageRating, publicReviewSchema } from '@/lib/reviews/queries';
+import { publicReviewSchema } from '@/lib/reviews/queries';
+import { averageRating } from '@/lib/reviews/stats';
 
 const toPublicReview = (row: unknown, mediaBaseUrl: string | null = null) =>
   publicReviewSchema(mediaBaseUrl).parse(row);
