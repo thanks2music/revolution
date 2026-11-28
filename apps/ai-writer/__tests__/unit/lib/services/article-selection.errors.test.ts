@@ -81,4 +81,26 @@ describe('記事選別の失敗', () => {
     expect(result.should_generate).toBe(false);
     expect(result.reason).toBe('公式URLなし');
   });
+
+  it('応答の形をスキーマで縛る (Claude が JSON を 2 つ書いて失敗したため、omt #409)', async () => {
+    const content = JSON.stringify({
+      should_generate: true,
+      primary_official_url: 'https://example.com',
+      official_urls: ['https://example.com'],
+      reason: 'ok',
+    });
+    const sendMessage = jest.fn(async () => ({ content, model: 'claude' }));
+
+    await buildService(sendMessage).shouldGenerateArticle(REQUEST);
+
+    const options = sendMessage.mock.calls[0][1];
+    expect(options.responseFormat).toBe('json');
+    expect(options.responseSchema.name).toBe('ArticleSelectionResponse');
+    expect(options.responseSchema.schema.required).toEqual([
+      'should_generate',
+      'primary_official_url',
+      'official_urls',
+      'reason',
+    ]);
+  });
 });

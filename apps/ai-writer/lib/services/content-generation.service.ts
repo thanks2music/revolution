@@ -25,6 +25,14 @@ import { getMediaTypeMapperService } from './media-type-mapper.service';
 import { formatAuthorName } from '@/lib/utils/author-formatter';
 import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-recorder';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
+import { ContentGenerationResponseSchema } from '@revolution/schemas/content-generation-response';
+import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
+
+/** 応答の形。provider に渡して答えの形を縛る (omt #409) */
+const CONTENT_GENERATION_RESPONSE_SCHEMA = zodToOpenAiSchema(
+  ContentGenerationResponseSchema,
+  'ContentGenerationResponse'
+);
 
 /**
  * Token usage statistics for cost tracking
@@ -155,6 +163,7 @@ export class ContentGenerationService {
         maxTokens: 8000, // MDX本文生成のため大きめに
         temperature: 0.7, // 創造性を許容
         responseFormat: 'json',
+        responseSchema: CONTENT_GENERATION_RESPONSE_SCHEMA,
       });
 
       // AI APIのレスポンスをログ出力

@@ -17,6 +17,14 @@ import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import type { MergedModularTemplate } from '@/lib/types/modular-template';
 import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-recorder';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
+import { ArticleSelectionResponseSchema } from '@revolution/schemas/article-selection-response';
+import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
+
+/** 応答の形。provider に渡して答えの形を縛る (Claude が JSON を 2 つ書いて読み取りに失敗したため、omt #409) */
+const ARTICLE_SELECTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
+  ArticleSelectionResponseSchema,
+  'ArticleSelectionResponse'
+);
 
 /**
  * 記事選別サービス
@@ -71,6 +79,7 @@ export class ArticleSelectionService {
         maxTokens: 2000, // HTML全文対応のため増加
         temperature: 0.3, // 判定は確実性を重視
         responseFormat: 'json',
+        responseSchema: ARTICLE_SELECTION_RESPONSE_SCHEMA,
       });
 
       // AI APIのレスポンス全文をログ出力（デバッグ用）

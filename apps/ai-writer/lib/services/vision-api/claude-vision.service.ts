@@ -32,6 +32,8 @@ import { createAnthropicClient } from '@/lib/ai/anthropic-client';
 import { ClaudeIncompleteResponseError, readClaudeText } from '@/lib/ai/claude-response';
 import { calculateCost, formatCost, type CostResult } from '@/lib/ai/cost';
 import { CLAUDE_THINKING_SETTINGS, DEFAULT_CLAUDE_MODEL, claudeMaxTokens } from '@/lib/config/claude-models';
+import { buildClaudeOutputConfig } from '@/lib/ai/claude-output-format';
+import { claudeVisionResponseJsonSchema } from './claude-vision-response-schema';
 
 
 export class ClaudeVisionService implements IVisionApiService {
@@ -260,6 +262,12 @@ export class ClaudeVisionService implements IVisionApiService {
           model: this.modelName,
           max_tokens: claudeMaxTokens(4096),
           ...CLAUDE_THINKING_SETTINGS,
+          // 答えの形をカテゴリのスキーマで縛る (Claude にはスキーマなしの JSON モードが無い。omt #409)
+          output_config: buildClaudeOutputConfig(
+            CLAUDE_THINKING_SETTINGS.output_config,
+            claudeVisionResponseJsonSchema(category),
+            `vision ${category}`
+          ),
           messages: [
             {
               role: 'user',

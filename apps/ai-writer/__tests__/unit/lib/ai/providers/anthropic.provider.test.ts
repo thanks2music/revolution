@@ -210,7 +210,89 @@ describe('AnthropicProvider — 観測ログの記録契約', () => {
     const params = mockCreate.mock.calls[0][0];
     expect(params).not.toHaveProperty('temperature');
     expect(params.thinking).toEqual({ type: 'adaptive' });
-    expect(params.output_config).toEqual({ effort: 'low' });
+    expect(params.output_config.effort).toBe('low');
     expect(mockedRecordAiCall.mock.calls[0][0].temperature).toBeUndefined();
+  });
+});
+
+describe('AnthropicProvider — structured outputs で答えの形を縛る (omt #409)', () => {
+  const schema = {
+    type: 'object',
+    properties: { title: { type: 'string' } },
+    required: ['title'],
+    additionalProperties: false,
+  };
+
+  beforeEach(() => {
+    mockCreate.mockReset();
+    mockCreate.mockResolvedValue(buildResponse('{"title":"t"}'));
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('responseSchema を output_config.format に入れ、effort は残す', async () => {
+    const provider = new AnthropicProvider();
+    await provider.sendMessage('hello', {
+      responseFormat: 'json',
+      responseSchema: { name: 'TitleResponse', schema },
+    });
+
+    expect(mockCreate.mock.calls[0][0].output_config).toEqual({
+      effort: 'low',
+      format: { type: 'json_schema', schema },
+    });
+  });
+
+  it('claudeEffort があれば、その呼び出しだけ effort を変える', async () => {
+    const provider = new AnthropicProvider();
+    await provider.sendMessage('hello', { claudeEffort: 'medium' });
+
+    expect(mockCreate.mock.calls[0][0].output_config).toEqual({ effort: 'medium' });
+  });
+
+  it('responseSchema が無ければ format を送らない (Claude にスキーマなしの JSON モードは無い)', async () => {
+    const provider = new AnthropicProvider();
+    await provider.sendMessage('hello', { responseFormat: 'json' });
+
+    expect(mockCreate.mock.calls[0][0].output_config).toEqual({ effort: 'low' });
+  });
+
+  it('上限を超えるスキーマは送らない (送ると 400 になる)', async () => {
+    const nullable = { type: ['string', 'null'] };
+    const properties = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`f${i}`, nullable]));
+    const tooComplex = {
+      type: 'object',
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false,
+    };
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const provider = new AnthropicProvider();
+    await provider.sendMessage('hello', {
+      stepId: 'detail-extraction',
+      responseFormat: 'json',
+      responseSchema: { name: 'Big', schema: tooComplex },
+    });
+
+    expect(mockCreate.mock.calls[0][0].output_config).toEqual({ effort: 'low' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('detail-extraction'));
+    warn.mockRestore();
+  });
+
+  it('extractFromRss は作品名・店舗名・イベントの種類のスキーマを送る', async () => {
+    mockCreate.mockResolvedValue(
+      buildResponse('{"workTitle":"作品","storeName":"店","eventTypeName":"コラボカフェ"}')
+    );
+    const provider = new AnthropicProvider();
+
+    await provider.extractFromRss({ title: 't', content: 'c' });
+
+    const format = mockCreate.mock.calls[0][0].output_config.format;
+    expect(format.type).toBe('json_schema');
+    expect(format.schema.required).toEqual(['workTitle', 'storeName', 'eventTypeName']);
+    expect(format.schema.additionalProperties).toBe(false);
   });
 });

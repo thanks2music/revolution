@@ -115,14 +115,24 @@ export interface SendMessageOptions {
    * Gemini が LOW のときにノベルティの除外の条件を守らなかったため)
    */
   thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
+  /**
+   * この呼び出しだけの Claude の effort (Anthropic だけが使う。他の provider は無視する)。
+   * 省略時は `CLAUDE_THINKING_SETTINGS` の low。Claude で指示を守り切れない step だけ上げる
+   * (2026-11-29、タイトルが文字数の上限を超えて失敗したため。omt #409)
+   */
+  claudeEffort?: 'low' | 'medium' | 'high';
   /** Expected response format hint */
   responseFormat?: 'text' | 'json';
   /**
-   * OpenAI Structured Outputs (strict mode) 用 JSON Schema。
+   * 応答の形を縛る JSON Schema (`zodToOpenAiSchema` で作る)。
    *
-   * 指定時、OpenAI Provider は `response_format: { type: 'json_schema', json_schema: { ...,
-   * strict: true } }` で LLM に schema 準拠を強制する。`responseFormat: 'json'` は fallback として
-   * 維持され、現状は OpenAI Provider のみが本 field を honor する (Anthropic / Gemini は無視)。
+   * - OpenAI: Structured Outputs (`response_format: { type: 'json_schema', ..., strict: true }`)
+   * - Gemini: `responseJsonSchema`
+   * - Anthropic: structured outputs (`output_config.format`)。Anthropic の複雑さの上限を超える
+   *   スキーマは送らず、呼び出し側の読み取りに任せる (`lib/ai/claude-output-format.ts`)
+   *
+   * 省略時は `responseFormat: 'json'` だけが効く。Anthropic にはスキーマなしで JSON を返させる
+   * 指定が無いので、Claude で JSON を確実に受け取りたい呼び出しは本 field を渡す。
    *
    * @see apps/ai-writer/lib/utils/zod-to-openai-schema.ts
    */

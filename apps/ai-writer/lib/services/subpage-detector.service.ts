@@ -24,6 +24,14 @@ import { getConfigLoaderService, ConfigLoaderService } from './config-loader.ser
 export type { SubpageDetectionResult, CategoryUrls, DetectionMethod };
 import { createAiProvider } from '@/lib/ai/factory/ai-factory';
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
+import { SubpageDetectionResponseSchema } from '@revolution/schemas/subpage-detection-response';
+import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
+
+/** 応答の形。provider に渡して答えの形を縛る (omt #409) */
+const SUBPAGE_DETECTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
+  SubpageDetectionResponseSchema,
+  'SubpageDetectionResponse'
+);
 
 /**
  * AI検出結果（内部用）
@@ -304,6 +312,7 @@ export class SubpageDetectorService {
         maxTokens: 500,
         temperature: 0.3,
         responseFormat: 'json',
+        responseSchema: SUBPAGE_DETECTION_RESPONSE_SCHEMA,
       });
 
       // レスポンスをパース
