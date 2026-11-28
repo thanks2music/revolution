@@ -73,3 +73,26 @@ export function barPercent(count: number, items: { count: number }[]): number {
   const max = Math.max(0, ...items.map(item => item.count));
   return max === 0 ? 0 : Math.round((count / max) * 100);
 }
+
+export type TopAttendance = {
+  value: (typeof REVIEW_ATTENDANCES)[number];
+  /** いちばん多い答えの人数 */
+  count: number;
+  /** 入り方に答えた人数 */
+  total: number;
+};
+
+/**
+ * 開催の入り方のうち、いちばん多い答え (会場のページ、Figma 6「この会場に行った人の入り方」、one-more-time #173)。
+ * 入り方は開催ごとに違うので、会場をまたいでまとめず、開催ごとに出す。同数は定義の順で先の物。答えが無ければ null
+ */
+export function topAttendance(rows: StatRow[]): TopAttendance | null {
+  const attendance = toReviewStats(rows).attendance;
+  const value = mostCommon(attendance);
+  if (value === null) return null;
+  return {
+    value,
+    count: attendance.find(bar => bar.value === value)?.count ?? 0,
+    total: totalOf(attendance),
+  };
+}

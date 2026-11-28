@@ -32,6 +32,7 @@ import {
 } from '@/lib/occurrence/status';
 import { parseCanonicalId } from '@/lib/route-params';
 import { fetchAllRows } from '@/lib/supabase/paginate';
+import { withCardRatings } from '@/lib/reviews/card-rating';
 import { createPublicClient } from '@/lib/supabase/public';
 
 /**
@@ -286,7 +287,7 @@ export const getEventDetail = cache(async function getEventDetail(
   return {
     event: EventSchema.parse(eventResult.data),
     titles,
-    occurrences: toOccurrences(occurrenceResult.data),
+    occurrences: await withCardRatings(supabase, toOccurrences(occurrenceResult.data)),
     relatedEvents: await findRelatedEvents(
       eventId,
       titles.map((title) => title.slug),

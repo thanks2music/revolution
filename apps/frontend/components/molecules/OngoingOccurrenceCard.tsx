@@ -2,9 +2,11 @@ import Link from 'next/link';
 
 import { RemainingDaysBadge } from '@/components/atoms/badge/RemainingDaysBadge';
 import { StatusBadge } from '@/components/atoms/badge/StatusBadge';
+import { CardRating } from '@/components/molecules/reviews/CardRating';
 import { getOccurrenceUrl } from '@/lib/event/event-url';
 import type { OngoingOccurrence } from '@/lib/home/contracts';
 import { formatPeriod } from '@/lib/occurrence/format';
+import type { CardRating as CardRatingValue } from '@/lib/reviews/card-rating';
 
 /**
  * トップの「開催中」rail に並ぶカード (Claude Design v5 #1)。
@@ -24,15 +26,17 @@ import { formatPeriod } from '@/lib/occurrence/format';
  *
  * ## v5 にあるが置かないもの
  *
- * `event photo` (画像列なし) / 星評価 (S4) / 補助タグ「物販あり」「要予約」
+ * `event photo` (画像列なし) / 補助タグ「物販あり」「要予約」
  * (`event_attributes` は MVP スコープ外)。データ源が無いものは描かない。
  */
 
 type Props = {
   occurrence: OngoingOccurrence;
+  /** カードの評価の欄 (one-more-time #173)。渡さなければ出さない */
+  rating?: CardRatingValue;
 };
 
-export const OngoingOccurrenceCard = ({ occurrence }: Props) => (
+export const OngoingOccurrenceCard = ({ occurrence, rating }: Props) => (
   <Link
     href={getOccurrenceUrl(
       { id: occurrence.eventId, primaryCategory: occurrence.primaryCategory },
@@ -86,6 +90,7 @@ export const OngoingOccurrenceCard = ({ occurrence }: Props) => (
         {formatPeriod(occurrence.startsOn, occurrence.endsOn)}
       </span>
     </p>
+    {rating && <CardRating rating={rating} />}
   </Link>
 );
 

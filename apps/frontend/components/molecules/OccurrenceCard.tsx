@@ -2,10 +2,12 @@ import Link from 'next/link';
 
 import { RemainingDaysBadge } from '@/components/atoms/badge/RemainingDaysBadge';
 import { StatusBadge } from '@/components/atoms/badge/StatusBadge';
+import { CardRating } from '@/components/molecules/reviews/CardRating';
 import { getOccurrenceUrl, type EventRouteRef } from '@/lib/event/event-url';
 import { formatPeriod } from '@/lib/occurrence/format';
 import type { Occurrence } from '@/lib/occurrence/queries';
 import { toBadgeStatus } from '@/lib/occurrence/status';
+import type { CardRating as CardRatingValue } from '@/lib/reviews/card-rating';
 
 /**
  * 開催の一覧行。企画ページの「会場を選ぶ」と開催詳細ページの
@@ -47,9 +49,11 @@ type Props = {
   /** 開催の属する企画 (リンク先 `/{種別}/{id}/{slug}` の組み立てに使う)。 */
   event: EventRouteRef;
   occurrence: Occurrence;
+  /** カードの評価の欄 (one-more-time #173)。渡さなければ出さない */
+  rating?: CardRatingValue;
 };
 
-export const OccurrenceCard = ({ event, occurrence }: Props) => (
+export const OccurrenceCard = ({ event, occurrence, rating }: Props) => (
   <Link
     href={getOccurrenceUrl(event, occurrence.slug)}
     // 器 (角丸・影・hover) は `EventOccurrenceCard` と揃える。揃えないと
@@ -74,5 +78,10 @@ export const OccurrenceCard = ({ event, occurrence }: Props) => (
     <span className="font-numeric tabular-nums text-sm text-ink-muted">
       {formatPeriod(occurrence.startsOn, occurrence.endsOn)}
     </span>
+    {rating && rating.kind !== 'none' && (
+      <span className="basis-full">
+        <CardRating rating={rating} />
+      </span>
+    )}
   </Link>
 );

@@ -94,6 +94,8 @@ const OCCURRENCE_ROW = {
   startsOn: '2026-08-04',
   endsOn: '2026-09-08',
   status: 'ongoing',
+  ratingSum: 0,
+  ratingCount: 0,
   venues: null,
 };
 
@@ -320,6 +322,8 @@ describe('resolveVenueName', () => {
     startsOn: '2026-08-01',
     endsOn: '2026-09-01',
     status: 'ongoing' as const,
+    ratingSum: 0,
+    ratingCount: 0,
     venues: null as { slug: string; name: string; prefecture: string | null; city: string | null; address: string | null } | null,
   };
 

@@ -24,6 +24,8 @@ function occurrence({
     startsOn: '2026-04-10',
     endsOn: '2026-08-02',
     status: 'ongoing',
+    ratingSum: 0,
+    ratingCount: 0,
     events: {
       id: 1,
       name,

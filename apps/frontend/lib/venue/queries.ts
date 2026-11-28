@@ -1,7 +1,10 @@
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
+import * as Sentry from '@sentry/nextjs';
 import { cache } from 'react';
 import { z } from 'zod';
 
+import { withCardRatings } from '@/lib/reviews/card-rating';
+import { StatRowSchema, topAttendance, type TopAttendance } from '@/lib/reviews/stats';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
@@ -10,6 +13,7 @@ import {
   VENUE_OCCURRENCE_COLUMNS,
   VenueDetailSchema,
   type VenueDetail,
+  type VenueOccurrence,
 } from '@/lib/venue/contracts';
 import {
   groupVenueOccurrencesByStatus,
@@ -37,6 +41,11 @@ export type VenueDetailData = {
   venue: VenueDetail;
   /** この会場の全開催。状態別グループ (表示順)。開催 0 件なら空配列。 */
   groups: VenueOccurrenceGroup[];
+  /**
+   * 開催ごとの、いちばん多い入り方 (Figma 6「この会場に行った人の入り方」、one-more-time #173)。
+   * 入り方に答えた口コミがある開催だけ、一覧と同じ順に並べる。読めなかった時は空
+   */
+  attendance: { occurrence: VenueOccurrence; top: TopAttendance }[];
 };
 
 /**
@@ -230,8 +239,51 @@ export const getVenueDetail = cache(async function getVenueDetail(
         .range(from, to),
   });
 
+  const occurrences = await withCardRatings(supabase, toVenueOccurrences(occurrenceRows));
+  const groups = groupVenueOccurrencesByStatus(occurrences);
+
   return {
     venue,
-    groups: groupVenueOccurrencesByStatus(toVenueOccurrences(occurrenceRows)),
+    groups,
+    attendance: await loadTopAttendance(
+      supabase,
+      groups.flatMap(group => group.items)
+    ),
   };
 });
+
+/**
+ * 開催ごとの、いちばん多い入り方。口コミのある開催だけを 1 回で読む。
+ * 読めなくても会場のページは出す (この欄だけを出さない。Sentry に送る)
+ */
+async function loadTopAttendance(
+  supabase: ReturnType<typeof createPublicClient>,
+  occurrences: VenueOccurrence[]
+): Promise<VenueDetailData['attendance']> {
+  const reviewed = occurrences.filter(occurrence => occurrence.ratingCount > 0);
+  if (reviewed.length === 0) return [];
+  const result = await supabase
+    .from('occurrence_review_stats')
+    .select('occurrence_id, dimension, value, count')
+    .eq('dimension', 'attendance')
+    .in(
+      'occurrence_id',
+      reviewed.map(occurrence => occurrence.id)
+    );
+  const parsed = result.error
+    ? null
+    : z.array(StatRowSchema.extend({ occurrence_id: z.number().int() })).safeParse(result.data ?? []);
+  if (!parsed?.success) {
+    Sentry.captureException(
+      result.error
+        ? new Error(`failed to load venue attendance: ${result.error.message}`)
+        : parsed?.error,
+      { tags: { query: 'occurrence_review_stats' } }
+    );
+    return [];
+  }
+  return reviewed.flatMap(occurrence => {
+    const top = topAttendance(parsed.data.filter(row => row.occurrence_id === occurrence.id));
+    return top ? [{ occurrence, top }] : [];
+  });
+}

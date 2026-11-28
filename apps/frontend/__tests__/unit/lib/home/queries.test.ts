@@ -56,6 +56,8 @@ const row = (over: Record<string, unknown> = {}) => ({
   slug: 'box-cafe-nagoya-1',
   startsOn: '2026-07-09',
   endsOn: '2026-08-23',
+  ratingSum: 0,
+  ratingCount: 0,
   venues: {
     slug: 'box-cafe-nagoya-1',
     name: 'BOX cafe&space グローバルゲート名古屋1号店',
@@ -110,6 +112,8 @@ describe('listOngoingOccurrences', () => {
       titles: [{ slug: 'jujutsu-kaisen', name: '呪術廻戦' }],
       venueName: 'BOX cafe&space グローバルゲート名古屋1号店',
       venueRegion: '愛知県 名古屋市中村区',
+      // 口コミ 0 件の開催中 → 「口コミ 0件」(one-more-time #173)
+      rating: { kind: 'empty' },
     });
   });
 
@@ -256,6 +260,7 @@ describe('pickOngoingTitles', () => {
       titles,
       venueName: null,
       venueRegion: '',
+      rating: { kind: 'empty' },
     }) as const;
 
   const A = { slug: 'a-title', name: 'あ作品' };

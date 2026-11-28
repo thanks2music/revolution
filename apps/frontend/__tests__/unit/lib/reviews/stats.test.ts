@@ -1,4 +1,4 @@
-import { barPercent, mostCommon, toReviewStats, totalOf } from '@/lib/reviews/stats';
+import { barPercent, mostCommon, toReviewStats, topAttendance, totalOf } from '@/lib/reviews/stats';
 
 describe('toReviewStats', () => {
   it('次元ごとに定義の順で並べ、0 件も含める。知らない値は捨てる', () => {
@@ -48,5 +48,31 @@ describe('barPercent', () => {
     expect(barPercent(4, items)).toBe(100);
     expect(barPercent(2, items)).toBe(50);
     expect(barPercent(0, [{ count: 0 }])).toBe(0);
+  });
+});
+
+describe('topAttendance', () => {
+  const row = (value: string, count: number) => ({ dimension: 'attendance', value, count });
+
+  it('いちばん多い答えと、その人数・答えた人数を返す', () => {
+    expect(topAttendance([row('walk_in', 6), row('reservation', 3), row('lottery', 2)])).toEqual({
+      value: 'walk_in',
+      count: 6,
+      total: 11,
+    });
+  });
+
+  it('同数は定義の順で先の物', () => {
+    expect(topAttendance([row('lottery', 2), row('reservation', 2)])?.value).toBe('reservation');
+  });
+
+  it('入り方以外の次元は数えない', () => {
+    expect(topAttendance([row('queue', 1), { dimension: 'rating', value: '5', count: 9 }])).toEqual(
+      { value: 'queue', count: 1, total: 1 }
+    );
+  });
+
+  it('答えが無ければ null', () => {
+    expect(topAttendance([])).toBeNull();
   });
 });

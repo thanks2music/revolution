@@ -77,6 +77,8 @@ const OCCURRENCE_ROW = {
   startsOn: '2026-07-01',
   endsOn: '2026-09-30',
   status: 'ongoing',
+  ratingSum: 0,
+  ratingCount: 0,
   venues: null,
 };
 

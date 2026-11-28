@@ -3,9 +3,11 @@ import Link from 'next/link';
 
 import { RemainingDaysBadge } from '@/components/atoms/badge/RemainingDaysBadge';
 import { StatusBadge } from '@/components/atoms/badge/StatusBadge';
+import { CardRating } from '@/components/molecules/reviews/CardRating';
 import { getOccurrenceUrl, type EventRouteRef } from '@/lib/event/event-url';
 import { formatPeriod, formatPeriodTense } from '@/lib/occurrence/format';
 import { toBadgeStatus } from '@/lib/occurrence/status';
+import type { CardRating as CardRatingValue } from '@/lib/reviews/card-rating';
 
 /**
  * **企画名を主表示にした**開催カード (Claude Design v6 #16)。
@@ -49,6 +51,8 @@ type Props = {
    * 会場マスタも `venue_label` も無い開催では null になり得るので、その場合も出さない。
    */
   venueName?: string | null;
+  /** カードの評価の欄 (one-more-time #173)。渡さなければ出さない */
+  rating?: CardRatingValue;
 };
 
 /** 状態ごとのカードの地色・罫線・文字色。 */
@@ -96,6 +100,7 @@ export const EventOccurrenceCard = ({
   startsOn,
   endsOn,
   venueName,
+  rating,
 }: Props) => (
   <Link
     href={getOccurrenceUrl(event, slug)}
@@ -123,6 +128,11 @@ export const EventOccurrenceCard = ({
       <span className="font-numeric tabular-nums">{formatPeriod(startsOn, endsOn)}</span>
       {formatPeriodTense(status, startsOn)}
     </p>
+    {rating && rating.kind !== 'none' && (
+      <div className="mt-1.5">
+        <CardRating rating={rating} />
+      </div>
+    )}
   </Link>
 );
 

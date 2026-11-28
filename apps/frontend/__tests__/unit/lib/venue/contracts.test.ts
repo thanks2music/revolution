@@ -26,6 +26,8 @@ const occurrenceRow = {
   startsOn: '2026-04-10',
   endsOn: '2026-08-02',
   status: 'ongoing',
+  ratingSum: 0,
+  ratingCount: 0,
   events: { id: 3, name: '名探偵コナン カフェ', primaryCategory: { slug: 'collabo-cafe', name: 'コラボカフェ' } },
 };
 
