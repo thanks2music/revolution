@@ -8,10 +8,9 @@ import path from 'node:path';
 
 import sharp from 'sharp';
 
+import { avatarVariantKeys, deleteAvatarObjects } from '@revolution/reviews/avatar/objects';
 import {
   attachAvatar,
-  avatarVariantKeys,
-  deleteAvatarObjects,
   readOwnAvatar,
   removeAvatar,
   requestAvatarUpload,

@@ -132,27 +132,23 @@ function describe(
         `口コミが通報されました (${REPORT_REASON_LABELS[notification.reasonCode]})`,
         notification.review,
         adminUrl,
-        'reports'
+        { adminPath: `reports/${notification.review.reviewId}` }
       );
-    case 'profile_image_reported': {
-      // 画像の通報は会員ごとのページ。投稿者が分からない (退会など) 時はリンクを付けない
-      const authorId = notification.review.authorId;
-      const message = reviewMessage(
+    case 'profile_image_reported':
+      // 画像の通報は会員ごとのページ (投稿者が分からない時はリンクを付けない)。本文の冒頭は画像に関係ないので
+      // 載せない (投稿者と、どの口コミから通報されたかだけ)
+      return reviewMessage(
         'attention',
         `プロフィール画像が通報されました (${PROFILE_IMAGE_REPORT_REASON_LABELS[notification.reasonCode]})`,
         notification.review,
-        null
-      );
-      return {
-        ...message,
-        // 本文の冒頭は画像の通報には関係ないので載せない (投稿者と、どの口コミから通報されたかだけ)
-        lines: message.lines.slice(0, 1),
-        link:
-          adminUrl && authorId
-            ? `<${adminUrl}/reports/profiles/${authorId}|管理アプリで開く>`
+        adminUrl,
+        {
+          adminPath: notification.review.authorId
+            ? `reports/profiles/${notification.review.authorId}`
             : null,
-      };
-    }
+          excerpt: false,
+        }
+      );
     case 'member_joined':
       return {
         destination: 'notice',
@@ -177,15 +173,22 @@ function reviewMessage(
   headline: string,
   review: ReviewSummary,
   adminUrl: string | null,
-  adminPage: 'reviews' | 'reports' = 'reviews'
+  options: {
+    /** 管理アプリの中のパス (既定は口コミの確認のページ)。null ならリンクを付けない */
+    adminPath?: string | null;
+    /** 本文の冒頭を載せるか (既定は載せる) */
+    excerpt?: boolean;
+  } = {}
 ) {
+  const adminPath =
+    options.adminPath === undefined ? `reviews/${review.reviewId}` : options.adminPath;
   const place = [review.eventName, review.venueName].filter(Boolean).join(' ');
   const meta = [
     text(review.authorName ?? DELETED_MEMBER),
     text(place),
     review.rating ? `星 ${review.rating}` : null,
   ].filter(Boolean);
-  const excerpt = review.body?.replace(/\s+/g, ' ').trim();
+  const excerpt = options.excerpt === false ? null : review.body?.replace(/\s+/g, ' ').trim();
   return {
     destination,
     headline,
@@ -193,7 +196,7 @@ function reviewMessage(
       meta.join(' ・ '),
       excerpt ? `> ${escapeAndTruncate(excerpt, BODY_EXCERPT_CHARS)}` : null,
     ].filter((line): line is string => Boolean(line)),
-    link: adminUrl ? `<${adminUrl}/${adminPage}/${review.reviewId}|管理アプリで開く>` : null,
+    link: adminUrl && adminPath ? `<${adminUrl}/${adminPath}|管理アプリで開く>` : null,
   };
 }
 

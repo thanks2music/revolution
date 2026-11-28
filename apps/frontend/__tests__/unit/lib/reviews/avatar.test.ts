@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import sharp from 'sharp';
 
-import { avatarVariantKeys } from '@revolution/reviews/avatar/operations';
+import { avatarVariantKeys } from '@revolution/reviews/avatar/objects';
 import { loadAvatarScreeningPrompt } from '@revolution/reviews/avatar/prompt';
 import {
   createFakeAvatarScreener,

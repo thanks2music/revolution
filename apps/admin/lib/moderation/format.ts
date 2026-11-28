@@ -220,14 +220,20 @@ export function reviewStateLabel(status: string): string {
 
 /** 通報の理由ごとの件数 (例: 「グッズの譲渡・転売の呼びかけ（2）、宣伝・スパム・開催と無関係（1）」、Figma 16) */
 export function reportReasonsLabel(reasons: { code: ReviewReportReason; count: number }[]): string {
-  return reasons.map(({ code, count }) => `${REPORT_REASON_LABELS[code]}（${count}）`).join('、');
+  return reasonsLabel(reasons, REPORT_REASON_LABELS);
+}
+
+/** 理由と件数を「理由（件数）、…」の形にする (口コミと画像の通報で共通) */
+function reasonsLabel<T extends string>(
+  reasons: { code: T; count: number }[],
+  labels: Record<T, string>
+): string {
+  return reasons.map(({ code, count }) => `${labels[code]}（${count}）`).join('、');
 }
 
 /** プロフィール画像の通報の理由と件数 (#172)。「個人情報・他人の顔（2）、その他（1）」 */
 export function imageReportReasonsLabel(
   reasons: { code: ProfileImageReportReason; count: number }[]
 ): string {
-  return reasons
-    .map(({ code, count }) => `${PROFILE_IMAGE_REPORT_REASON_LABELS[code]}（${count}）`)
-    .join('、');
+  return reasonsLabel(reasons, PROFILE_IMAGE_REPORT_REASON_LABELS);
 }

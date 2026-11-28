@@ -9,7 +9,7 @@ import type { ProfileImageReportReason } from '@revolution/schemas/review-consta
 import { handleImageReportsAction, type ImageReportActionResult } from '@/actions/reports';
 import { imageReportReasonsLabel } from '@/lib/moderation/format';
 
-import { Banner } from './ReportDetail';
+import { Banner, SaveFailedToast } from './parts';
 
 /**
  * 通報されたプロフィール画像の処理 (one-more-time #172、Figma ⑧ `217:432`・`217:484`)。
@@ -135,15 +135,7 @@ export function ImageReportDetail({
         </p>
       </section>
 
-      {saveFailed && (
-        <div
-          role="alert"
-          className="fixed inset-x-4 bottom-8 z-30 mx-auto flex max-w-md items-center gap-2 rounded-xl bg-danger-ink px-4 py-3 text-sm font-bold text-white shadow-lg"
-        >
-          <span aria-hidden>!</span>
-          保存できませんでした。もう一度お試しください。
-        </div>
-      )}
+      {saveFailed && <SaveFailedToast />}
     </article>
   );
 }

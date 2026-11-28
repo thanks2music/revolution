@@ -24,8 +24,6 @@ import { storedVariantKey, type ReviewPhotoStorage } from '../photos/storage';
 import { avatarVariantKeys, deleteAvatarObjects } from './objects';
 import type { AvatarScreener } from './screener';
 
-export { avatarVariantKeys, deleteAvatarObjects };
-
 /**
  * プロフィール画像の操作 (one-more-time #171)。Server Action はこの層だけを呼ぶ。
  *

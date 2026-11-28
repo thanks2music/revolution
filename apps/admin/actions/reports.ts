@@ -12,7 +12,11 @@ import * as Sentry from '@sentry/nextjs';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { handleImageReports, handleReviewReports } from '@revolution/reviews/reports';
+import {
+  handleImageReports,
+  handleReviewReports,
+  type ImageReportWriteOutcome,
+} from '@revolution/reviews/reports';
 import { REVIEW_REPORT_REASONS } from '@revolution/schemas/review';
 
 import { moderationDeps } from '@/lib/moderation/deps';
@@ -81,7 +85,8 @@ const HandleImageSchema = z.object({
 });
 
 export type ImageReportActionResult =
-  { kind: 'superseded' } | { kind: 'forbidden' } | { kind: 'error' };
+  | Exclude<ImageReportWriteOutcome, { kind: 'applied' }>
+  | { kind: 'error' };
 
 /** プロフィール画像の通報を処理する (#172)。外すと本人は頭文字に戻り、以後は画像を設定できない */
 export async function handleImageReportsAction(

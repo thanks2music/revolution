@@ -61,13 +61,13 @@ REVOKE EXECUTE ON FUNCTION public.submit_profile_image_report(bigint, text, uuid
 GRANT EXECUTE ON FUNCTION public.submit_profile_image_report(bigint, text, uuid, uuid) TO service_role;
 --> statement-breakpoint
 
--- 画像の通報の一覧: 未処理の通報がある会員ごと (最初の通報が古い順)。今の画像のキーは公開中の時だけ返す。通報した人は返さない
+-- 画像の通報の一覧: 未処理の通報がある会員ごと (最初の通報が古い順)。今、公開中の画像があるかを返す。通報した人は返さない
 CREATE FUNCTION public.admin_list_profile_image_reports()
 RETURNS TABLE (
   "profile_id" uuid,
   "display_name" text,
   "username" text,
-  "avatar_public_key" text,
+  "has_image" boolean,
   "report_count" integer,
   "first_reported_at" timestamptz,
   "reasons" jsonb
@@ -91,7 +91,7 @@ BEGIN
     FROM by_reason b
     GROUP BY b."target_profile_id"
   )
-  SELECT p."id", p."display_name", p."username", p."avatar_public_key",
+  SELECT p."id", p."display_name", p."username", p."avatar_public_key" IS NOT NULL,
          op."report_count", op."first_reported_at", op."reasons"
   FROM open_reports op
   JOIN "public"."profiles" p ON p."id" = op."target_profile_id"
@@ -150,6 +150,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
   v_key text;
+  v_closed integer;
 BEGIN
   PERFORM private.assert_admin();
   IF p_outcome IS NULL OR p_outcome NOT IN ('remove', 'dismiss') THEN
@@ -164,11 +165,15 @@ BEGIN
     RETURN jsonb_build_object('result', 'superseded', 'removed_key', NULL);
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM "public"."review_reports"
-    WHERE "id" = ANY (p_report_ids) AND "target_profile_id" = p_profile_id
-      AND "target_type" = 'profile_image' AND "status" = 'open'
-  ) THEN
+  -- 渡した未処理の通報を閉じる。1 件も閉じられなければ (別の画面で処理した) 何も変えずに superseded
+  UPDATE "public"."review_reports"
+  SET "status" = 'handled',
+      "actions" = ARRAY[CASE WHEN p_outcome = 'remove' THEN 'image_removed' ELSE 'dismissed' END],
+      "handled_at" = now(), "handled_by" = (SELECT auth.uid())
+  WHERE "id" = ANY (p_report_ids) AND "target_profile_id" = p_profile_id
+    AND "target_type" = 'profile_image' AND "status" = 'open';
+  GET DIAGNOSTICS v_closed = ROW_COUNT;
+  IF v_closed = 0 THEN
     RETURN jsonb_build_object('result', 'superseded', 'removed_key', NULL);
   END IF;
 
@@ -177,20 +182,11 @@ BEGIN
     SET "avatar_key" = NULL, "avatar_status" = 'removed', "avatar_reason_code" = NULL,
         "avatar_removed_at" = coalesce("avatar_removed_at", now())
     WHERE "id" = p_profile_id;
-  ELSE
-    v_key := NULL;
   END IF;
-
-  UPDATE "public"."review_reports"
-  SET "status" = 'handled',
-      "actions" = ARRAY[CASE WHEN p_outcome = 'remove' THEN 'image_removed' ELSE 'dismissed' END],
-      "handled_at" = now(), "handled_by" = (SELECT auth.uid())
-  WHERE "id" = ANY (p_report_ids) AND "target_profile_id" = p_profile_id
-    AND "target_type" = 'profile_image' AND "status" = 'open';
 
   RETURN jsonb_build_object(
     'result', CASE WHEN p_outcome = 'remove' THEN 'removed' ELSE 'dismissed' END,
-    'removed_key', v_key
+    'removed_key', CASE WHEN p_outcome = 'remove' THEN v_key END
   );
 END;
 $$;

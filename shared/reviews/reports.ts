@@ -20,6 +20,8 @@ import {
   type ModerationDeps,
   type PhotoDecision,
 } from './moderation';
+import { AVATAR_SCREENING_WIDTH } from '@revolution/schemas/profile-avatar';
+
 import { deleteAvatarObjects } from './avatar/objects';
 import { syncPhotoDeliverySafely } from './photos/delivery';
 import { storedVariantKey } from './photos/storage';
@@ -52,10 +54,10 @@ export type ReportQueueItem = {
   reasons: { code: ReviewReportReason; count: number }[];
 };
 
-/** 理由ごとの件数を、多い順 (同じ数なら理由の並び順。既定は REVIEW_REPORT_REASONS) に並べる */
-export function sortReasonCounts<T extends string = ReviewReportReason>(
+/** 理由ごとの件数を、多い順 (同じ数なら `order` の並び順) に並べる */
+export function sortReasonCounts<T extends string>(
   counts: Partial<Record<T, number>>,
-  order: readonly T[] = REVIEW_REPORT_REASONS as unknown as readonly T[]
+  order: readonly T[]
 ): { code: T; count: number }[] {
   return order
     .flatMap(code => {
@@ -84,7 +86,7 @@ export async function listReportQueue(
       venueName: row.venue_name,
       reportCount: row.report_count,
       firstReportedAt: row.first_reported_at,
-      reasons: sortReasonCounts(row.reasons),
+      reasons: sortReasonCounts(row.reasons, REVIEW_REPORT_REASONS),
     }));
   return { kind: 'ok', items };
 }
@@ -166,7 +168,7 @@ const ImageReportQueueRowSchema = z.object({
   profile_id: z.string(),
   display_name: z.string().nullable(),
   username: z.string().nullable(),
-  avatar_public_key: z.string().nullable(),
+  has_image: z.boolean(),
   report_count: z.number().int().min(1),
   first_reported_at: z.string(),
   reasons: ImageReasonCountsSchema,
@@ -201,7 +203,7 @@ export async function listImageReportQueue(
     .map(row => ({
       profileId: row.profile_id,
       name: memberName(row),
-      hasImage: row.avatar_public_key !== null,
+      hasImage: row.has_image,
       reportCount: row.report_count,
       firstReportedAt: row.first_reported_at,
       reasons: sortReasonCounts(row.reasons, PROFILE_IMAGE_REPORT_REASONS),
@@ -234,6 +236,8 @@ export type ImageReport = {
   /** BOSS が外した日時 (外した後に届いた通報を閉じる時に出す) */
   removedAt: string | null;
   openReports: { id: number; reasonCode: ProfileImageReportReason; createdAt: string }[];
+  /** 未処理の通報の理由ごとの件数 (多い順) */
+  reasons: { code: ProfileImageReportReason; count: number }[];
 };
 
 export async function getImageReport(
@@ -248,6 +252,9 @@ export async function getImageReport(
   if (!data) return { kind: 'not_found' };
   const row = ImageReportSchema.parse(data);
   const key = row.avatar_public_key;
+  const counts: Partial<Record<ProfileImageReportReason, number>> = {};
+  for (const report of row.open_reports)
+    counts[report.reason_code] = (counts[report.reason_code] ?? 0) + 1;
   return {
     kind: 'ok',
     report: {
@@ -255,7 +262,9 @@ export async function getImageReport(
       name: memberName(row),
       imageUrl:
         key && deps.storage
-          ? await deps.storage.presignStoredRead(storedVariantKey(key, 256, 'webp'))
+          ? await deps.storage.presignStoredRead(
+              storedVariantKey(key, AVATAR_SCREENING_WIDTH, 'webp')
+            )
           : null,
       seenKey: key,
       removedAt: row.avatar_removed_at,
@@ -264,6 +273,7 @@ export async function getImageReport(
         reasonCode: report.reason_code,
         createdAt: report.created_at,
       })),
+      reasons: sortReasonCounts(counts, PROFILE_IMAGE_REPORT_REASONS),
     },
   };
 }
