@@ -509,6 +509,8 @@ describe('getVenueDetail', () => {
               { ...OCCURRENCE_ROW, id: 51, ratingSum: 9, ratingCount: 2 },
               { ...OCCURRENCE_ROW, id: 52, status: 'ended', ratingSum: 4, ratingCount: 1 },
               { ...OCCURRENCE_ROW, id: 53, status: 'ended' },
+              // 口コミがあっても、中止の開催はカードに評価を出さないので、入り方も読まない
+              { ...OCCURRENCE_ROW, id: 54, status: 'cancelled', ratingSum: 5, ratingCount: 1 },
             ],
             error: null,
           },
@@ -533,6 +535,7 @@ describe('getVenueDetail', () => {
       [51, { kind: 'rated', average: 4.5, count: 2, photoCount: null }],
       [52, { kind: 'rated', average: 4, count: 1, photoCount: 3 }],
       [53, { kind: 'empty' }],
+      [54, { kind: 'none' }],
     ]);
     // 写真は口コミのある終わった開催だけ、入り方は口コミのある開催だけを読む
     expect(onTable(calls, 'occurrence_photo_counts', 'in').map((c) => c.args)).toEqual([

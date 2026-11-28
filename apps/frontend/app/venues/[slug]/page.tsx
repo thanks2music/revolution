@@ -24,6 +24,7 @@ import { ATTENDANCE_SUMMARY_LABELS } from '@revolution/reviews/labels';
 import { EventOccurrenceCard } from '@/components/molecules/EventOccurrenceCard';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
+import { formatPeriod } from '@/lib/occurrence/format';
 import { getVenueDetail, listVenueParams } from '@/lib/venue/queries';
 import { getVenueUrl } from '@/lib/venue/venue-url';
 import type { PageProps } from '@/types/page-props';
@@ -176,6 +177,10 @@ export default async function VenuePage(props: VenuePageProps) {
                   <div>
                     <p className="font-display text-sm font-bold text-ink-strong">
                       {occurrence.events.name}
+                    </p>
+                    {/* 同じ企画が同じ会場で何度か開かれた時に見分けるため、期間も出す */}
+                    <p className="font-numeric text-xs tabular-nums text-ink-muted">
+                      {formatPeriod(occurrence.startsOn, occurrence.endsOn)}
                     </p>
                     <p className="text-sm text-ink-body">
                       {ATTENDANCE_SUMMARY_LABELS[top.value]}

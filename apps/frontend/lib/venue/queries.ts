@@ -1,4 +1,5 @@
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
+import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import * as Sentry from '@sentry/nextjs';
 import { cache } from 'react';
 import { z } from 'zod';
@@ -260,7 +261,10 @@ async function loadTopAttendance(
   supabase: ReturnType<typeof createPublicClient>,
   occurrences: VenueOccurrence[]
 ): Promise<VenueDetailData['attendance']> {
-  const reviewed = occurrences.filter(occurrence => occurrence.ratingCount > 0);
+  // カードに評価を出す開催 (開催中・終了) だけ。中止・開催前の開催はカードに評価が無いので、ここにも出さない
+  const reviewed = occurrences.filter(
+    occurrence => occurrence.ratingCount > 0 && reviewSectionMode(occurrence.status) === 'full'
+  );
   if (reviewed.length === 0) return [];
   const result = await supabase
     .from('occurrence_review_stats')

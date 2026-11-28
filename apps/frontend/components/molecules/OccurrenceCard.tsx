@@ -79,9 +79,9 @@ export const OccurrenceCard = ({ event, occurrence, rating }: Props) => (
       {formatPeriod(occurrence.startsOn, occurrence.endsOn)}
     </span>
     {rating && rating.kind !== 'none' && (
-      <span className="basis-full">
+      <div className="basis-full">
         <CardRating rating={rating} />
-      </span>
+      </div>
     )}
   </Link>
 );

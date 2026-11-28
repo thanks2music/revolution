@@ -8,6 +8,8 @@
 -- anon に見せていないので、ここでは条件に書かず、review_images の policy (0025) で落とす。
 -- 公開のページは anon で読むので、公開中で非公開でない写真だけになる。口コミの公開・論理削除・ネタバレは
 -- WHERE でも絞る (service role で読んでも、ネタバレと公開前の口コミを数えない)。
+-- ⚠️ 非公開の写真を落とすのは anon の policy だけ。service role と、自分の口コミを読む会員では非公開の写真も
+-- 数える。カードの枚数として正しいのは anon で読んだ時だけなので、公開のページ以外から使わない。
 
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
