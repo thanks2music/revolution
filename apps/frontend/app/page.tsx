@@ -41,10 +41,13 @@ export default async function Home() {
   const [ongoing, latestReviews] = await Promise.all([
     listOngoingOccurrences(),
     // 新着の口コミ (one-more-time #173)。読めなくてもトップは出す (帯だけを出さない)
-    listReviewExcerpts({ limit: HOME_REVIEWS_LIMIT }).catch(error => {
-      Sentry.captureException(error, { tags: { query: 'home_review_excerpts' } });
-      return { reviews: [], total: 0 };
-    }),
+    listReviewExcerpts({ limit: HOME_REVIEWS_LIMIT, withCount: false }).then(
+      page => page?.reviews ?? [],
+      error => {
+        Sentry.captureException(error, { tags: { query: 'home_review_excerpts' } });
+        return [];
+      }
+    ),
   ]);
   // ピックアップ作品は**全件**から数える (rail の表示上限で集計が歪まないように)。
   const titlePicks = pickOngoingTitles(ongoing);
@@ -58,7 +61,7 @@ export default async function Home() {
   const visibleSections = [
     'explore',
     ongoing.length > 0 && 'now',
-    latestReviews.reviews.length > 0 && 'reviews',
+    latestReviews.length > 0 && 'reviews',
     'articles',
     titlePicks.length > 0 && 'titles',
     'about',
@@ -205,7 +208,7 @@ export default async function Home() {
         新着の口コミ (Figma #1 `94:121`、one-more-time #173)。横に流れる帯で、ネタバレの口コミは本文を出さない。
         公開中の口コミが無いときは帯ごと出さない (⑨ R1 の 0 件)。
       */}
-      {latestReviews.reviews.length > 0 && (
+      {latestReviews.length > 0 && (
         <section className="mt-section-sp md:mt-section-pc" data-testid="home-latest-reviews">
           <div className="w-main mx-auto">
             <SectionHeader
@@ -224,7 +227,7 @@ export default async function Home() {
             />
           </div>
           <ul className="rail w-main mx-auto">
-            {latestReviews.reviews.map(review => (
+            {latestReviews.map(review => (
               <li key={review.id} className="w-68 shrink-0 snap-start">
                 <ReviewExcerptCard review={review} clampBody />
               </li>

@@ -1,27 +1,11 @@
 jest.mock('@/lib/env', () => ({ env: {} }));
 
-import { mergeStatRows, ratingRangeOf } from '@/lib/reviews/event-summary';
-
-describe('mergeStatRows', () => {
-  it('同じ次元・同じ値の件数を足し、ほかは分けたまま', () => {
-    expect(
-      mergeStatRows([
-        { dimension: 'attendance', value: 'walk_in', count: 2 },
-        { dimension: 'attendance', value: 'walk_in', count: 3 },
-        { dimension: 'attendance', value: 'lottery', count: 1 },
-        { dimension: 'rating', value: '5', count: 4 },
-      ])
-    ).toEqual([
-      { dimension: 'attendance', value: 'walk_in', count: 5 },
-      { dimension: 'attendance', value: 'lottery', count: 1 },
-      { dimension: 'rating', value: '5', count: 4 },
-    ]);
-  });
-});
+import { ratingRangeOf } from '@/lib/reviews/event-summary';
 
 describe('ratingRangeOf', () => {
   const rated = (average: number) => ({
     id: 1,
+    status: 'ended' as const,
     ratingSum: 0,
     ratingCount: 1,
     rating: { kind: 'rated' as const, average, count: 1, photoCount: null },
@@ -35,8 +19,8 @@ describe('ratingRangeOf', () => {
     expect(
       ratingRangeOf([
         rated(4.2),
-        { id: 2, ratingSum: 0, ratingCount: 0, rating: { kind: 'empty' } },
-        { id: 3, ratingSum: 5, ratingCount: 1, rating: { kind: 'none' } },
+        { id: 2, status: 'ongoing', ratingSum: 0, ratingCount: 0, rating: { kind: 'empty' } },
+        { id: 3, status: 'cancelled', ratingSum: 5, ratingCount: 1, rating: { kind: 'none' } },
       ])
     ).toBeNull();
   });

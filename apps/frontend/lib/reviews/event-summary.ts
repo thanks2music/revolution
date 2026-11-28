@@ -1,21 +1,15 @@
+import { reviewSectionMode } from '@revolution/reviews/eligibility';
+import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 import * as Sentry from '@sentry/nextjs';
-import { z } from 'zod';
 
-import type { CardRating } from '@/lib/reviews/card-rating';
-import { loadPhotoCounts } from '@/lib/reviews/card-rating';
+import { summarizeStatusCounts, type StatusCount } from '@/lib/occurrence/status';
+import { loadPhotoCounts, type CardRating } from '@/lib/reviews/card-rating';
 import {
   EXCERPT_REVIEWS_LIMIT,
   listReviewExcerpts,
   type ReviewExcerpt,
 } from '@/lib/reviews/excerpts';
-import {
-  averageRating,
-  parseStatRows,
-  reportStatsFailure,
-  StatRowSchema,
-  toReviewStats,
-  type ReviewStats,
-} from '@/lib/reviews/stats';
+import { averageOf, loadStatRows, toReviewStats, type ReviewStats } from '@/lib/reviews/stats';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
 /**
@@ -23,6 +17,10 @@ import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase
  * 全会場の口コミをまとめる。数えるのはページに出ている (確認済みの) 開催の口コミだけ。
  */
 export type EventReviewSummary = {
+  /** 合算に入る会場の数 (口コミを書ける、開催中・終了の会場) */
+  venueCount: number;
+  /** 開催の内訳 (表示順、0 件の状態は除く) */
+  statusCounts: StatusCount[];
   /** 全会場の星の平均 (小数 1 桁)。0 件なら null */
   ratingAverage: number | null;
   ratingCount: number;
@@ -41,25 +39,11 @@ export type EventReviewSummary = {
 
 type SummaryOccurrence = {
   id: number;
+  status: OccurrenceStatus;
   ratingSum: number;
   ratingCount: number;
   rating?: CardRating;
 };
-
-const EventStatRowSchema = StatRowSchema.extend({ occurrence_id: z.number().int() });
-
-/** 開催ごとの集計の行を、全会場の合計にする (同じ次元・同じ値の件数を足す) */
-export function mergeStatRows(
-  rows: { dimension: string; value: string; count: number }[]
-): { dimension: string; value: string; count: number }[] {
-  const merged = new Map<string, { dimension: string; value: string; count: number }>();
-  for (const row of rows) {
-    const key = `${row.dimension}\u0000${row.value}`;
-    const current = merged.get(key);
-    merged.set(key, { ...row, count: (current?.count ?? 0) + row.count });
-  }
-  return [...merged.values()];
-}
 
 /** 会場ごとの平均の幅 (カードに評価が出ている会場だけ)。2 会場以上ある時だけ */
 export function ratingRangeOf(occurrences: SummaryOccurrence[]): EventReviewSummary['ratingRange'] {
@@ -77,48 +61,51 @@ export async function getEventReviewSummary(
   eventId: number,
   occurrences: SummaryOccurrence[]
 ): Promise<EventReviewSummary> {
-  const ratingSum = occurrences.reduce((sum, occurrence) => sum + occurrence.ratingSum, 0);
+  const counts: Partial<Record<OccurrenceStatus, number>> = {};
+  for (const { status } of occurrences) counts[status] = (counts[status] ?? 0) + 1;
   const ratingCount = occurrences.reduce((sum, occurrence) => sum + occurrence.ratingCount, 0);
   const base = {
-    ratingAverage: averageRating(ratingSum, ratingCount),
+    venueCount: occurrences.filter(o => reviewSectionMode(o.status) === 'full').length,
+    statusCounts: summarizeStatusCounts(counts),
+    ratingAverage: averageOf(occurrences),
     ratingCount,
     ratingRange: ratingRangeOf(occurrences),
   };
   const reviewed = occurrences.filter(occurrence => occurrence.ratingCount > 0).map(o => o.id);
-  if (!hasPublicSupabaseCredentials()) {
-    // 読めない環境 (資格情報の無いビルド)。写真の枚数は「読めなかった」として出さない
-    return { ...base, photoCount: null, stats: toReviewStats([]), excerpts: [] };
-  }
-  if (reviewed.length === 0) {
-    return { ...base, photoCount: 0, stats: toReviewStats([]), excerpts: [] };
+  const credentials = hasPublicSupabaseCredentials();
+  if (!credentials || reviewed.length === 0) {
+    // 資格情報の無いビルドでは読めないので、写真の枚数は「読めなかった」(null) として出さない
+    return {
+      ...base,
+      photoCount: credentials ? 0 : null,
+      stats: toReviewStats([]),
+      excerpts: [],
+    };
   }
 
   const supabase = createPublicClient();
   const [photoCounts, statRows, excerpts] = await Promise.all([
     loadPhotoCounts(supabase, reviewed),
-    supabase
-      .from('occurrence_review_stats')
-      .select('occurrence_id, dimension, value, count')
-      .in('occurrence_id', reviewed)
-      .then(result =>
-        result.error
-          ? reportStatsFailure(result.error)
-          : parseStatRows(result.data ?? [], EventStatRowSchema)
-      ),
+    loadStatRows(supabase, reviewed),
     listReviewExcerpts({
       eventIds: [eventId],
       excludeSpoilers: true,
       limit: EXCERPT_REVIEWS_LIMIT,
-    }).catch(error => {
-      Sentry.captureException(error, { tags: { query: 'event_review_excerpts' } });
-      return { reviews: [], total: 0 };
-    }),
+      withCount: false,
+    }).then(
+      page => page?.reviews ?? [],
+      error => {
+        Sentry.captureException(error, { tags: { query: 'event_review_excerpts' } });
+        return [];
+      }
+    ),
   ]);
 
   return {
     ...base,
     photoCount: photoCounts ? [...photoCounts.values()].reduce((sum, n) => sum + n, 0) : null,
-    stats: toReviewStats(mergeStatRows(statRows)),
-    excerpts: excerpts.reviews,
+    // 開催ごとの行をそのまま渡す (同じ値の件数は toReviewStats が足す)
+    stats: toReviewStats(statRows),
+    excerpts,
   };
 }

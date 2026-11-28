@@ -4,7 +4,7 @@ jest.mock('@/lib/supabase/public', () => ({
   hasPublicSupabaseCredentials: () => true,
 }));
 
-import { listReviewExcerpts, toReviewExcerpt } from '@/lib/reviews/excerpts';
+import { listReviewExcerpts, loadReviewListPage, toReviewExcerpt } from '@/lib/reviews/excerpts';
 
 const ROW = {
   id: 7,
@@ -78,8 +78,10 @@ describe('listReviewExcerpts', () => {
     mockCreatePublicClient.mockReturnValue(client);
 
     const page = await listReviewExcerpts({ limit: 20, offset: 20 });
+    if (!page) throw new Error('expected a page');
 
     expect(page.total).toBe(41);
+    expect(calls).toContainEqual(['select', expect.any(String), { count: 'exact' }]);
     expect(page.reviews.map(review => review.id)).toEqual([7]);
     expect(calls).toEqual(
       expect.arrayContaining([
@@ -123,15 +125,52 @@ describe('listReviewExcerpts', () => {
       count: null,
     });
     mockCreatePublicClient.mockReturnValue(client);
-    await expect(listReviewExcerpts({ limit: 20, offset: 980 })).resolves.toEqual({
-      reviews: [],
-      total: 0,
-    });
+    await expect(listReviewExcerpts({ limit: 20, offset: 980 })).resolves.toBeNull();
   });
 
   it('読めなかった時は投げる', async () => {
     const { client } = fakeClient({ data: null, error: { message: 'boom' }, count: null });
     mockCreatePublicClient.mockReturnValue(client);
     await expect(listReviewExcerpts({ limit: 2 })).rejects.toThrow(/boom/);
+  });
+
+  it('件数を使わない所では数えない', async () => {
+    const { client, calls } = fakeClient({ data: [], error: null, count: null });
+    mockCreatePublicClient.mockReturnValue(client);
+    await listReviewExcerpts({ limit: 10, withCount: false });
+    expect(calls).toContainEqual(['select', expect.any(String), undefined]);
+  });
+});
+
+describe('loadReviewListPage', () => {
+  it.each([['0'], ['abc']])('?page=%s は問い合わせずに null (404)', async raw => {
+    mockCreatePublicClient.mockClear();
+    await expect(loadReviewListPage(raw)).resolves.toBeNull();
+    expect(mockCreatePublicClient).not.toHaveBeenCalled();
+  });
+
+  it('20 件ずつ数えて、ページの数と範囲を決める', async () => {
+    const { client, calls } = fakeClient({ data: [ROW], error: null, count: 41 });
+    mockCreatePublicClient.mockReturnValue(client);
+    await expect(loadReviewListPage('3', [12])).resolves.toMatchObject({
+      page: 3,
+      totalPages: 3,
+      total: 41,
+    });
+    expect(calls).toContainEqual(['range', 40, 59]);
+  });
+
+  it('件数を超えたページは null (404)。0 件の 1 ページ目は空のページ', async () => {
+    const empty = fakeClient({ data: [], error: null, count: 0 });
+    mockCreatePublicClient.mockReturnValue(empty.client);
+    await expect(loadReviewListPage(undefined)).resolves.toMatchObject({ page: 1, totalPages: 1 });
+
+    const pastEnd = fakeClient({
+      data: null,
+      error: { code: 'PGRST103', message: 'offset' },
+      count: null,
+    });
+    mockCreatePublicClient.mockReturnValue(pastEnd.client);
+    await expect(loadReviewListPage('9')).resolves.toBeNull();
   });
 });

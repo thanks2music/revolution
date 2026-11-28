@@ -8,6 +8,7 @@ import {
 } from '@revolution/schemas/review';
 
 import { env } from '@/lib/env';
+import { toAuthorName } from '@/lib/reviews/author';
 import {
   PublicPhotoRowSchema,
   publicMediaBaseUrl,
@@ -84,8 +85,7 @@ export const publicReviewSchema = (mediaBaseUrl: string | null) =>
       hasSpoiler: row.has_spoiler,
       editedAt: row.edited_at,
       helpfulCount: row.helpful_count,
-      authorName:
-        author && !author.withdrawn_at ? (author.display_name ?? author.username ?? null) : null,
+      authorName: toAuthorName(author),
       authorAvatar:
         mediaBaseUrl && author?.avatar_public_key && !author.withdrawn_at
           ? toAvatarView(mediaBaseUrl, author.avatar_public_key)
@@ -102,7 +102,6 @@ export type PublicReview = z.output<ReturnType<typeof publicReviewSchema>>;
 export type ReviewGallery = { photos: PublicReviewPhoto[]; total: number };
 
 const EMPTY_GALLERY: ReviewGallery = { photos: [], total: 0 };
-
 
 export type OccurrenceReviews = {
   /** 公開中の口コミの星の平均 (小数 1 桁)。0 件なら null */
@@ -172,7 +171,9 @@ export async function getOccurrenceReviews(occurrenceId: number): Promise<Occurr
     if (result.error) throw new Error(`failed to load reviews: ${result.error.message}`);
   }
   // 集計が読めなくても、評価と口コミの一覧は出す (分布と行った人のデータだけを出さない)
-  const statRows = stats.error ? reportStatsFailure(stats.error) : parseStatRows(stats.data ?? [], StatRowSchema);
+  const statRows = stats.error
+    ? reportStatsFailure(stats.error)
+    : parseStatRows(stats.data ?? [], StatRowSchema);
   const schema = z.array(publicReviewSchema(mediaBaseUrl));
 
   const ratingCount = Number(rating.data?.rating_count ?? 0);
@@ -220,4 +221,3 @@ async function loadGallery(
   const photos = parsed.data.map(row => toPublicPhoto(mediaBaseUrl, row));
   return { photos, total: result.count ?? photos.length };
 }
-

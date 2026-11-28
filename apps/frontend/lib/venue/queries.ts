@@ -3,13 +3,7 @@ import { cache } from 'react';
 import { z } from 'zod';
 
 import { withCardRatings } from '@/lib/reviews/card-rating';
-import {
-  parseStatRows,
-  reportStatsFailure,
-  StatRowSchema,
-  topAttendance,
-  type TopAttendance,
-} from '@/lib/reviews/stats';
+import { loadStatRows, topAttendance, type TopAttendance } from '@/lib/reviews/stats';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
@@ -267,24 +261,14 @@ async function loadTopAttendance(
 ): Promise<VenueDetailData['attendance']> {
   // カードに評価を出す開催だけ (中止・開催前はカードに評価が無いので、ここにも出さない)。決まりは cardRating が持つ
   const reviewed = occurrences.filter(occurrence => occurrence.rating?.kind === 'rated');
-  if (reviewed.length === 0) return [];
-  const result = await supabase
-    .from('occurrence_review_stats')
-    .select('occurrence_id, dimension, value, count')
-    .eq('dimension', 'attendance')
-    .in(
-      'occurrence_id',
-      reviewed.map(occurrence => occurrence.id)
-    );
-  if (result.error) return reportStatsFailure(result.error);
-  const byOccurrence = Map.groupBy(
-    parseStatRows(result.data ?? [], VenueStatRowSchema),
-    row => row.occurrence_id
+  const rows = await loadStatRows(
+    supabase,
+    reviewed.map(occurrence => occurrence.id),
+    'attendance'
   );
+  const byOccurrence = Map.groupBy(rows, row => row.occurrence_id);
   return reviewed.flatMap(occurrence => {
     const top = topAttendance(byOccurrence.get(occurrence.id) ?? []);
     return top ? [{ occurrence, top }] : [];
   });
 }
-
-const VenueStatRowSchema = StatRowSchema.extend({ occurrence_id: z.number().int() });

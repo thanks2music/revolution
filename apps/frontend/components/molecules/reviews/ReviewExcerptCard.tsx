@@ -1,12 +1,9 @@
 import Link from 'next/link';
 
 import type { ReviewExcerpt } from '@/lib/reviews/excerpts';
-import {
-  ATTENDANCE_LABELS,
-  FOOD_COST_BAND_LABELS,
-  GOODS_COST_BAND_LABELS,
-  formatVisitedMonth,
-} from '@revolution/reviews/labels';
+import { WITHDRAWN_AUTHOR_NAME } from '@/lib/reviews/author';
+import { reviewFacts } from '@/lib/reviews/facts';
+import { formatVisitedMonth } from '@revolution/reviews/labels';
 
 import { ReviewStars } from './ReviewStars';
 
@@ -23,13 +20,9 @@ export function ReviewExcerptCard({
   /** 横に流れる帯 (#1) では本文を 3 行で切る */
   clampBody?: boolean;
 }) {
-  const facts = [
-    review.attendance && ATTENDANCE_LABELS[review.attendance],
-    review.foodCostBand && `飲食 ${FOOD_COST_BAND_LABELS[review.foodCostBand]}`,
-    review.goodsCostBand && `グッズ ${GOODS_COST_BAND_LABELS[review.goodsCostBand]}`,
-  ].filter(Boolean);
+  const facts = reviewFacts(review);
   const meta = [
-    review.authorName ?? '退会済みユーザー',
+    review.authorName ?? WITHDRAWN_AUTHOR_NAME,
     review.visitedMonth && `${formatVisitedMonth(review.visitedMonth)} 訪問`,
   ].filter(Boolean);
 

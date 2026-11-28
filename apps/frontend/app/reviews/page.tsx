@@ -10,7 +10,7 @@ import { ReviewExcerptList } from '@/components/molecules/reviews/ReviewExcerptL
 import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCard';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
-import { listReviewExcerpts, REVIEW_LIST_PAGE_SIZE } from '@/lib/reviews/excerpts';
+import { loadReviewListPage } from '@/lib/reviews/excerpts';
 import { parsePageParam, REVIEW_PICKER_PATH, REVIEWS_PATH, withPage } from '@/lib/reviews/paths';
 import type { PageProps } from '@/types/page-props';
 
@@ -28,16 +28,9 @@ export async function generateMetadata(props: ReviewsPageProps): Promise<Metadat
 }
 
 export default async function ReviewsPage(props: ReviewsPageProps) {
-  const page = parsePageParam((await props.searchParams)?.page);
-  if (page === null) notFound();
-
-  const { reviews, total } = await listReviewExcerpts({
-    limit: REVIEW_LIST_PAGE_SIZE,
-    offset: (page - 1) * REVIEW_LIST_PAGE_SIZE,
-  });
-  const totalPages = Math.max(1, Math.ceil(total / REVIEW_LIST_PAGE_SIZE));
-  // 最後のページより先は無い (0 件の時の 1 ページ目は「まだ口コミはありません」を出す)
-  if (page > totalPages) notFound();
+  const list = await loadReviewListPage((await props.searchParams)?.page);
+  if (!list) notFound();
+  const { reviews, total, page, totalPages } = list;
 
   return (
     <Layout>

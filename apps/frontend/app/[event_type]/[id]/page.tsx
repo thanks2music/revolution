@@ -154,10 +154,7 @@ export default async function EventPage(props: EventPageProps) {
 
         {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
         {reviewSummary && (
-          <EventReviewsSummary
-            summary={reviewSummary}
-            statuses={occurrences.map((occurrence) => occurrence.status)}
-          />
+          <EventReviewsSummary summary={reviewSummary} />
         )}
 
         <section className="mb-12 scroll-mt-24" id={EVENT_VENUES_ANCHOR}>

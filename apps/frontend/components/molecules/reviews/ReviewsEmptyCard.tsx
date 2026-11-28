@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { reviewPickerPathFor } from '@/lib/reviews/paths';
+
 /**
  * 口コミが 0 件の時のカード (Figma 4 作品ハブの「口コミ 0件のときの姿」`7:239`、⑨ 口コミの一覧の 0 件、
  * one-more-time #173)。書く開催を選ぶ画面へ送る
@@ -24,5 +26,16 @@ export function ReviewsEmptyCard({
         行った開催を選んで口コミを書く →
       </Link>
     </div>
+  );
+}
+
+/** 作品の口コミが 0 件の時 (#4 と作品の口コミの一覧)。書く開催を選ぶ画面を作品名で絞って開く */
+export function TitleReviewsEmpty({ titleName }: { titleName: string }) {
+  return (
+    <ReviewsEmptyCard
+      title="この作品の口コミはまだありません"
+      note="行った会場のページから、最初の口コミを書けます。"
+      href={reviewPickerPathFor(titleName)}
+    />
   );
 }

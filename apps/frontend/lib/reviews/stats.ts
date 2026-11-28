@@ -1,6 +1,8 @@
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 
+import type { createPublicClient } from '@/lib/supabase/public';
+
 import {
   REVIEW_ATTENDANCES,
   REVIEW_FOOD_COST_BANDS,
@@ -42,9 +44,12 @@ function bars<T extends string>(
   dimension: string,
   order: readonly T[]
 ): StatBar<T>[] {
-  const counts = new Map(
-    rows.filter(row => row.dimension === dimension).map(row => [row.value, row.count])
-  );
+  // 同じ値の行は足す (開催をまたいだ行をそのまま渡せる。#5 の全会場の合算、one-more-time #173)
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.dimension === dimension)
+      counts.set(row.value, (counts.get(row.value) ?? 0) + row.count);
+  }
   // 値は定義の順に、0 件も含めて並べる (知らない値は捨てる)
   return order.map(value => ({ value, count: counts.get(value) ?? 0 }));
 }
@@ -122,4 +127,36 @@ export function parseStatRows<T extends z.ZodType>(rows: unknown[], schema: T): 
     Sentry.captureException(failed[0].error, { tags: { query: 'occurrence_review_stats' } });
   }
   return parsed.flatMap(result => (result.success ? [result.data as z.infer<T>] : []));
+}
+
+/** 集計の列 (星の合計と件数) を持つ物の、まとめた平均 (企画の全会場・作品の全企画) */
+export function averageOf(items: { ratingSum: number; ratingCount: number }[]): number | null {
+  return averageRating(
+    items.reduce((sum, item) => sum + item.ratingSum, 0),
+    items.reduce((sum, item) => sum + item.ratingCount, 0)
+  );
+}
+
+const OccurrenceStatRowSchema = StatRowSchema.extend({ occurrence_id: z.number().int() });
+export type OccurrenceStatRow = z.infer<typeof OccurrenceStatRowSchema>;
+
+/**
+ * 複数の開催の集計の行を 1 回で読む (#5 の全会場の合算、#6 の会場の入り方)。dimension を渡すとその次元だけ。
+ * 読めなければ Sentry に送り、空の行を返す (欄を出さない)
+ */
+export async function loadStatRows(
+  supabase: ReturnType<typeof createPublicClient>,
+  occurrenceIds: number[],
+  dimension?: string
+): Promise<OccurrenceStatRow[]> {
+  if (occurrenceIds.length === 0) return [];
+  let query = supabase
+    .from('occurrence_review_stats')
+    .select('occurrence_id, dimension, value, count')
+    .in('occurrence_id', occurrenceIds);
+  if (dimension) query = query.eq('dimension', dimension);
+  const result = await query;
+  return result.error
+    ? reportStatsFailure(result.error)
+    : parseStatRows(result.data ?? [], OccurrenceStatRowSchema);
 }

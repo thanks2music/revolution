@@ -1,9 +1,7 @@
-import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 import Link from 'next/link';
 
 import type { EventReviewSummary } from '@/lib/reviews/event-summary';
-import { OCCURRENCE_STATUS_LABELS } from '@/lib/occurrence/status';
 
 import { ReviewExcerptCard } from './ReviewExcerptCard';
 import { ReviewStars } from './ReviewStars';
@@ -12,40 +10,19 @@ import { VisitorData } from './ReviewStatsBars';
 /** 「会場を選ぶ」の見出しの id (#5 の「会場ごとに見る」と固定ボタンの飛び先) */
 export const EVENT_VENUES_ANCHOR = 'venues';
 
-const STATUS_ORDER: OccurrenceStatus[] = [
-  'ongoing',
-  'scheduled',
-  'unscheduled',
-  'ended',
-  'cancelled',
-];
-const STATUS_DOT: Record<OccurrenceStatus, string> = {
+const STATUS_DOT = {
   ongoing: 'bg-primary-500',
   scheduled: 'bg-ink-muted',
   unscheduled: 'bg-(--line-strong)',
   ended: 'bg-accent-yellow-deep',
   cancelled: 'bg-status-cancelled',
-};
+} as const satisfies Record<OccurrenceStatus, string>;
 
 /**
  * 企画のページの口コミ (Figma 5 `8:2`、one-more-time #173): 企画全体のサマリ (全会場の合算)・行った人のデータ・
  * 口コミの抜粋 (ネタバレを除く)。星の分布は会場ごとに違うので出さない (各開催のページで見る)
  */
-export function EventReviewsSummary({
-  summary,
-  statuses,
-}: {
-  summary: EventReviewSummary;
-  /** 開催の状態 (開催の内訳の件数に使う) */
-  statuses: OccurrenceStatus[];
-}) {
-  // 合算に入るのは、口コミを書ける (開催中・終了の) 会場だけ
-  const venueCount = statuses.filter(status => reviewSectionMode(status) === 'full').length;
-  const counts = STATUS_ORDER.map(status => ({
-    status,
-    count: statuses.filter(s => s === status).length,
-  })).filter(item => item.count > 0);
-
+export function EventReviewsSummary({ summary }: { summary: EventReviewSummary }) {
   return (
     <div className="mb-12 flex flex-col gap-8" data-testid="event-reviews">
       <section aria-labelledby="event-summary-heading" className="flex flex-col gap-3">
@@ -55,7 +32,7 @@ export function EventReviewsSummary({
         >
           企画全体のサマリ
           <span className="rounded-md border border-(--line-soft) px-1.5 py-0.5 text-[11px] font-normal text-ink-muted">
-            全{venueCount}会場の合算
+            全{summary.venueCount}会場の合算
           </span>
         </h2>
         <dl className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
@@ -81,13 +58,13 @@ export function EventReviewsSummary({
           </Tile>
           <Tile label="開催の内訳">
             <ul className="flex flex-col gap-0.5 text-xs text-ink-body">
-              {counts.map(({ status, count }) => (
+              {summary.statusCounts.map(({ status, label, count }) => (
                 <li key={status} className="flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
                     className={`size-2 rounded-full ${STATUS_DOT[status]}`}
                   />
-                  {OCCURRENCE_STATUS_LABELS[status]} {count}
+                  {label} {count}
                 </li>
               ))}
             </ul>

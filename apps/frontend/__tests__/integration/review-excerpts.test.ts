@@ -72,6 +72,7 @@ describe('口コミの抜粋と一覧の読み出し', () => {
     await review(otherOcc.id, { body: '別の企画' });
 
     const all = await listReviewExcerpts({ eventIds: [event.id], limit: 10 });
+    if (!all) throw new Error('expected a page');
     expect(all.reviews.map(r => r.id)).toEqual([spoiler, first]);
     expect(all.total).toBe(2);
     expect(all.reviews[1]).toMatchObject({ body: '1 件目', hasSpoiler: false });
@@ -81,6 +82,10 @@ describe('口コミの抜粋と一覧の読み出し', () => {
       excludeSpoilers: true,
       limit: 10,
     });
-    expect(withoutSpoilers.reviews.map(r => r.id)).toEqual([first]);
+    expect(withoutSpoilers?.reviews.map(r => r.id)).toEqual([first]);
+  });
+
+  it('最後のページより先は null (PostgREST の 416 を 404 にするため)', async () => {
+    await expect(listReviewExcerpts({ limit: 20, offset: 100000 })).resolves.toBeNull();
   });
 });

@@ -7,6 +7,8 @@ import { z } from 'zod';
 
 import { PRIMARY_CATEGORY_EMBED } from '@/lib/event/contracts';
 import { getOccurrenceUrl } from '@/lib/event/event-url';
+import { toAuthorName } from '@/lib/reviews/author';
+import { parsePageParam } from '@/lib/reviews/paths';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
 /**
@@ -77,7 +79,6 @@ export type ReviewExcerpt = {
 };
 
 export function toReviewExcerpt(row: z.infer<typeof ExcerptRowSchema>): ReviewExcerpt {
-  const author = row.profiles;
   const venueName = row.occurrence.venues?.name ?? row.occurrence.venue_label;
   const event = row.occurrence.events;
   return {
@@ -89,8 +90,7 @@ export function toReviewExcerpt(row: z.infer<typeof ExcerptRowSchema>): ReviewEx
     foodCostBand: row.food_cost_band,
     goodsCostBand: row.goods_cost_band,
     hasSpoiler: row.has_spoiler,
-    authorName:
-      author && !author.withdrawn_at ? (author.display_name ?? author.username ?? null) : null,
+    authorName: toAuthorName(row.profiles),
     occurrenceName: venueName ? `${event.name} ${venueName}` : event.name,
     occurrenceUrl: getOccurrenceUrl(
       { id: event.id, primaryCategory: event.primaryCategory },
@@ -103,7 +103,8 @@ export type ReviewExcerptPage = { reviews: ReviewExcerpt[]; total: number };
 
 /**
  * 公開中の口コミを新しい順に読む。eventIds を渡すとその企画の開催の口コミだけ (#4 は作品の企画、#5 はその企画)。
- * 読めなかった時は投げる (呼び出し側が、ページごと落とすか欄だけを出さないかを決める)
+ * 件数を使わない所 (#1 の帯・#5 の抜粋) は withCount: false にして数えない (公開中の口コミ全体を数える問い合わせを省く)。
+ * 最後のページより先を頼まれた時は null (一覧のページで 404 にする)。読めなかった時は投げる
  */
 export async function listReviewExcerpts(input: {
   eventIds?: number[];
@@ -111,14 +112,16 @@ export async function listReviewExcerpts(input: {
   limit: number;
   /** 何件目から (0 始まり) */
   offset?: number;
-}): Promise<ReviewExcerptPage> {
+  /** 総件数を数えるか (既定は数える)。数えない時の total は 0 */
+  withCount?: boolean;
+}): Promise<ReviewExcerptPage | null> {
   if (!hasPublicSupabaseCredentials()) return { reviews: [], total: 0 };
   if (input.eventIds?.length === 0) return { reviews: [], total: 0 };
   const offset = input.offset ?? 0;
 
   let query = createPublicClient()
     .from('reviews')
-    .select(EXCERPT_COLUMNS, { count: 'exact' })
+    .select(EXCERPT_COLUMNS, input.withCount === false ? undefined : { count: 'exact' })
     .eq('status', 'published')
     .is('deleted_at', null);
   if (input.eventIds) query = query.in('occurrence.event_id', input.eventIds);
@@ -127,9 +130,8 @@ export async function listReviewExcerpts(input: {
     .order('submitted_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + input.limit - 1);
-  // 最後より先のページ: PostgREST は件数を数える時、範囲が行を超えると 416 (PGRST103) を返す。
-  // 空のページとして返し、ページの側で 404 にする (件数は 0 にし、1 ページ目より先を無いページにする)
-  if (result.error?.code === 'PGRST103') return { reviews: [], total: 0 };
+  // 件数を数える時、範囲が行を超えると PostgREST は 416 (PGRST103) を返す = 最後のページより先
+  if (result.error?.code === 'PGRST103') return null;
   if (result.error) throw new Error(`failed to load review excerpts: ${result.error.message}`);
 
   return {
@@ -139,4 +141,27 @@ export async function listReviewExcerpts(input: {
       .map(toReviewExcerpt),
     total: result.count ?? 0,
   };
+}
+
+export type ReviewListPage = ReviewExcerptPage & { page: number; totalPages: number };
+
+/**
+ * 口コミの一覧 (⑨ R1・R2) の 1 ページ。`?page=` が正の整数でない時と、最後のページより先は null (404)。
+ * 0 件の時の 1 ページ目は空のページ (「まだ口コミはありません」を出す)
+ */
+export async function loadReviewListPage(
+  rawPage: string | string[] | undefined,
+  eventIds?: number[]
+): Promise<ReviewListPage | null> {
+  const page = parsePageParam(rawPage);
+  if (page === null) return null;
+  const result = await listReviewExcerpts({
+    eventIds,
+    limit: REVIEW_LIST_PAGE_SIZE,
+    offset: (page - 1) * REVIEW_LIST_PAGE_SIZE,
+  });
+  if (!result) return null;
+  const totalPages = Math.max(1, Math.ceil(result.total / REVIEW_LIST_PAGE_SIZE));
+  if (page > totalPages) return null;
+  return { ...result, page, totalPages };
 }

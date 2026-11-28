@@ -27,10 +27,10 @@ import { notFound } from 'next/navigation';
 import { ArticleGrid } from '@/components/organisms/ArticleGrid';
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
 import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptCard';
-import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCard';
+import { TitleReviewsEmpty } from '@/components/molecules/reviews/ReviewsEmptyCard';
 import { EXCERPT_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
-import { getTitleReviewsPath, reviewPickerPathFor } from '@/lib/reviews/paths';
-import { averageRating } from '@/lib/reviews/stats';
+import { getTitleReviewsPath } from '@/lib/reviews/paths';
+import { averageOf } from '@/lib/reviews/stats';
 import * as Sentry from '@sentry/nextjs';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
@@ -89,20 +89,22 @@ export default async function TitlePage(props: TitlePageProps) {
   const articles = selectTitleArticles(getAllArticles(), eventSlugs, title.slug);
   const occurrenceCount = eventGroups.reduce((sum, group) => sum + group.occurrences.length, 0);
   const reviewCount = eventGroups.reduce((sum, group) => sum + group.event.ratingCount, 0);
-  const reviewAverage = averageRating(
-    eventGroups.reduce((sum, group) => sum + group.event.ratingSum, 0),
-    reviewCount,
-  );
+  const reviewAverage = averageOf(eventGroups.map((group) => group.event));
   // この作品の口コミ (one-more-time #173)。読めなくても作品のページは出す (欄は 0 件と同じに見せない)
   const latestReviews =
     reviewCount > 0
       ? await listReviewExcerpts({
           eventIds: eventGroups.map((group) => group.event.id),
           limit: EXCERPT_REVIEWS_LIMIT,
-        }).catch((error) => {
-          Sentry.captureException(error, { tags: { query: 'title_review_excerpts' } });
-          return null;
-        })
+        }).then(
+          // 先頭のページなので「最後のページより先」(null) にはならないが、型のために空にする
+          (page) => page ?? { reviews: [], total: 0 },
+          // 読めなかった時は欄を出さない (0 件の案内と取り違えないように)
+          (error) => {
+            Sentry.captureException(error, { tags: { query: 'title_review_excerpts' } });
+            return null;
+          },
+        )
       : { reviews: [], total: 0 };
 
   return (
@@ -184,11 +186,7 @@ export default async function TitlePage(props: TitlePageProps) {
                 </p>
               </>
             ) : (
-              <ReviewsEmptyCard
-                title="この作品の口コミはまだありません"
-                note="行った会場のページから、最初の口コミを書けます。"
-                href={reviewPickerPathFor(title.name)}
-              />
+              <TitleReviewsEmpty titleName={title.name} />
             )}
           </section>
         )}
