@@ -76,6 +76,8 @@ const HandleImageSchema = z.object({
   /** 画面で見た未処理の通報 (これだけを閉じる) */
   reportIds: z.array(z.number().int().positive()).min(1).max(500),
   outcome: z.enum(['remove', 'dismiss']),
+  /** 画面で見た画像のキー (公開中の画像が無ければ null)。見た後に替わっていたら書かない */
+  seenKey: z.string().min(1).max(300).nullable(),
 });
 
 export type ImageReportActionResult =

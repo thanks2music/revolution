@@ -11,7 +11,7 @@
  */
 
 import { MoreHorizontalIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { reportProfileImage, reportReview } from '@/actions/review-report';
 import { Avatar } from '@/components/molecules/profile/Avatar';
@@ -78,11 +78,14 @@ export function ReportReviewMenu({
   // 受け付けた対象 (開き直したら、受け付けた知らせのまま見せる。同じ人の通報はまとめられる)
   const [doneTargets, setDoneTargets] = useState<Target[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // 今、画面に出している対象。送っている間に閉じて別の対象を開いた時に、前の結果を当てないため
+  const shownTarget = useRef<Target>('review');
 
   if (!canReport) return null;
   const copy = TARGETS[target];
 
   function openDialog(next: Target) {
+    shownTarget.current = next;
     setTarget(next);
     setReason(null);
     setStep(doneTargets.includes(next) ? 'done' : 'choose');
@@ -92,21 +95,21 @@ export function ReportReviewMenu({
 
   async function submit() {
     if (!reason) return;
+    const sent = target;
     setStep('sending');
     setError(null);
+    let failure: string | null = null;
     try {
       const result = await copy.send(reviewId, reason);
-      if (result.ok) {
-        setStep('done');
-        setDoneTargets(done => [...done, target]);
-      } else {
-        setStep('choose');
-        setError(result.error);
-      }
+      if (result.ok) setDoneTargets(done => [...done, sent]);
+      else failure = result.error;
     } catch {
-      setStep('choose');
-      setError('送れませんでした。通信を確かめて、もう一度お試しください');
+      failure = '送れませんでした。通信を確かめて、もう一度お試しください';
     }
+    // 送っている間に別の対象の画面に替わっていたら、結果は出さない (受け付けた事は開き直した時に出る)
+    if (shownTarget.current !== sent) return;
+    setStep(failure ? 'choose' : 'done');
+    setError(failure);
   }
 
   return (

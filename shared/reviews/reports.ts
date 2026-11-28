@@ -229,6 +229,8 @@ export type ImageReport = {
   name: string;
   /** 今、公開中の画像を見る URL (保管側の 256 の WebP を短時間だけ)。無ければ null */
   imageUrl: string | null;
+  /** 画面に出した画像のキー (公開中の画像が無ければ null)。処理の時に渡し、見た後に替わっていたら書かない */
+  seenKey: string | null;
   /** BOSS が外した日時 (外した後に届いた通報を閉じる時に出す) */
   removedAt: string | null;
   openReports: { id: number; reasonCode: ProfileImageReportReason; createdAt: string }[];
@@ -255,6 +257,7 @@ export async function getImageReport(
         key && deps.storage
           ? await deps.storage.presignStoredRead(storedVariantKey(key, 256, 'webp'))
           : null,
+      seenKey: key,
       removedAt: row.avatar_removed_at,
       openReports: row.open_reports.map(report => ({
         id: report.id,
@@ -272,7 +275,7 @@ const ImageHandlingResultSchema = z.object({
 
 export type ImageReportWriteOutcome =
   | { kind: 'applied'; action: 'image_removed' | 'image_dismissed' }
-  /** 見た通報がもう閉じていた (別のタブで処理した) */
+  /** 見た通報がもう閉じていた (別のタブで処理した)、または見た後に本人が画像を替えた・外した */
   | { kind: 'superseded' }
   | { kind: 'forbidden' };
 
@@ -282,22 +285,41 @@ export type ImageReportWriteOutcome =
  */
 export async function handleImageReports(
   deps: ModerationDeps,
-  input: { profileId: string; reportIds: number[]; outcome: 'remove' | 'dismiss' }
+  input: {
+    profileId: string;
+    reportIds: number[];
+    outcome: 'remove' | 'dismiss';
+    /** 画面で見た画像のキー (getImageReport の seenKey) */
+    seenKey: string | null;
+  }
 ): Promise<ImageReportWriteOutcome> {
   const { data, error } = await deps.adminDb.rpc('admin_handle_profile_image_reports', {
     p_profile_id: input.profileId,
     p_report_ids: input.reportIds,
     p_outcome: input.outcome,
+    p_seen_key: input.seenKey,
   });
   if (isForbidden(error)) return { kind: 'forbidden' };
   if (error) throw error;
   const result = ImageHandlingResultSchema.parse(data);
   if (result.result === 'superseded') return { kind: 'superseded' };
-  if (result.removed_key && deps.storage) {
-    try {
-      await deleteAvatarObjects(deps.storage, result.removed_key);
-    } catch (cleanupError) {
-      Sentry.captureException(cleanupError, { tags: { part: 'avatar-removal-cleanup' } });
+  if (result.removed_key) {
+    // DB からはキーが消えているので、消し損ねた時は Sentry に会員とキーを残す (手で配信側から消すため)
+    const context = {
+      tags: { part: 'avatar-removal-cleanup' },
+      extra: { profileId: input.profileId, key: result.removed_key },
+    };
+    if (!deps.storage) {
+      Sentry.captureMessage('avatar removed but photo storage is not configured', {
+        level: 'error',
+        ...context,
+      });
+    } else {
+      try {
+        await deleteAvatarObjects(deps.storage, result.removed_key);
+      } catch (cleanupError) {
+        Sentry.captureException(cleanupError, context);
+      }
     }
   }
   return {

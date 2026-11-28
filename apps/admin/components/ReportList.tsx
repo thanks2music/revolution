@@ -32,7 +32,7 @@ export function ReportList({
   const rows: Row[] = [
     ...items.map(item => ({ kind: 'review' as const, at: item.firstReportedAt, item })),
     ...imageItems.map(item => ({ kind: 'image' as const, at: item.firstReportedAt, item })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   return (
     <div>

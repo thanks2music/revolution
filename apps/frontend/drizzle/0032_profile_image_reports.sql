@@ -133,12 +133,15 @@ $$;
 --> statement-breakpoint
 
 -- 画像の通報を処理する。p_outcome は remove (画像を外し、以後の設定を止める) か dismiss (問題なしで閉じる)。
--- 渡した未処理の通報だけを閉じる (処理の後に届いた通報は残す)。渡した通報がもう未処理でなければ superseded。
+-- 渡した未処理の通報だけを閉じる (処理の後に届いた通報は残す)。p_seen_key は BOSS が画面で見た画像のキー
+-- (公開中の画像が無かった時は NULL)。今の画像のキーと違えば (見た後に本人が替えた・外した・審査中の画像がある)
+-- 何も書かずに superseded を返す。BOSS が見ていない画像を外さないため。渡した通報がもう未処理でない時も superseded。
 -- 返す値: { "result": "removed" | "dismissed" | "superseded", "removed_key": 外す前の画像のキー (無ければ null) }
 CREATE FUNCTION public.admin_handle_profile_image_reports(
   p_profile_id uuid,
   p_report_ids bigint[],
-  p_outcome text
+  p_outcome text,
+  p_seen_key text
 )
 RETURNS jsonb
 SECURITY DEFINER
@@ -157,7 +160,7 @@ BEGIN
   SELECT p."avatar_key" INTO v_key
   FROM "public"."profiles" p WHERE p."id" = p_profile_id
   FOR UPDATE;
-  IF NOT FOUND THEN
+  IF NOT FOUND OR v_key IS DISTINCT FROM p_seen_key THEN
     RETURN jsonb_build_object('result', 'superseded', 'removed_key', NULL);
   END IF;
 
@@ -200,6 +203,6 @@ REVOKE EXECUTE ON FUNCTION public.admin_get_profile_image_report(uuid) FROM publ
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.admin_get_profile_image_report(uuid) TO authenticated;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION public.admin_handle_profile_image_reports(uuid, bigint[], text) FROM public, anon, service_role;
+REVOKE EXECUTE ON FUNCTION public.admin_handle_profile_image_reports(uuid, bigint[], text, text) FROM public, anon, service_role;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION public.admin_handle_profile_image_reports(uuid, bigint[], text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_handle_profile_image_reports(uuid, bigint[], text, text) TO authenticated;

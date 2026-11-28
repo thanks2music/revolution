@@ -20,6 +20,7 @@ export function ImageReportDetail({
   profileId,
   name,
   imageUrl,
+  seenKey,
   removed,
   reportIds,
   reasons,
@@ -29,6 +30,8 @@ export function ImageReportDetail({
   name: string;
   /** 今の画像 (保管側の短時間だけ有効な URL)。公開中の画像が無ければ null */
   imageUrl: string | null;
+  /** 画面に出した画像のキー (処理の時に渡し、見た後に替わっていたら書かない) */
+  seenKey: string | null;
   /** 既に BOSS が外した会員 (外した後に届いた通報) */
   removed: boolean;
   reportIds: number[];
@@ -51,15 +54,15 @@ export function ImageReportDetail({
     setSaveFailed(false);
     // 書けた時はサーバーが通報の一覧へ redirect するので、戻ってくるのは書けなかった時だけ
     startTransition(async () => {
-      handle(await handleImageReportsAction({ profileId, name, reportIds, outcome }));
+      handle(await handleImageReportsAction({ profileId, name, reportIds, outcome, seenKey }));
     });
   };
 
   return (
     <article className="relative bg-surface lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line">
       {superseded && (
-        <Banner tone="danger" title="この通報は処理されました">
-          開いている間に、ほかの画面でこの通報が処理されました。一覧に戻って読み直してください。
+        <Banner tone="danger" title="この通報は状態が変わりました">
+          開いている間に、本人が画像を替えたか外したか、ほかの画面でこの通報が処理されました。一覧に戻って読み直してください。
           <Link
             href="/reports"
             className="mt-3 block w-fit rounded-xl border border-danger-ink bg-surface px-3 py-2 text-xs font-bold text-danger-ink"

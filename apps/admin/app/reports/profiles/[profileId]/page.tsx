@@ -40,7 +40,7 @@ export default async function ImageReportPage({
   if (detail.kind === 'forbidden') redirect('/forbidden');
   if (detail.kind === 'not_found') notFound();
 
-  const { name, imageUrl, removedAt, openReports } = detail.report;
+  const { name, imageUrl, seenKey, removedAt, openReports } = detail.report;
   const counts: Partial<Record<ProfileImageReportReason, number>> = {};
   for (const report of openReports)
     counts[report.reasonCode] = (counts[report.reasonCode] ?? 0) + 1;
@@ -76,10 +76,11 @@ export default async function ImageReportPage({
           </div>
         ) : (
           <ImageReportDetail
-            key={openReports.map(report => report.id).join(',')}
+            key={`${seenKey ?? ''}:${openReports.map(report => report.id).join(',')}`}
             profileId={profileId}
             name={name}
             imageUrl={imageUrl}
+            seenKey={seenKey}
             removed={removedAt !== null}
             reportIds={openReports.map(report => report.id)}
             reasons={sortReasonCounts(counts, PROFILE_IMAGE_REPORT_REASONS)}

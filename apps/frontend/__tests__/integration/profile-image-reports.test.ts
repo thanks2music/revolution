@@ -165,6 +165,7 @@ describe('プロフィール画像の通報', () => {
         profileId: author.userId,
         reportIds: [1],
         outcome: 'remove',
+        seenKey: null,
       })
     ).toEqual({ kind: 'forbidden' });
   });
@@ -208,6 +209,7 @@ describe('プロフィール画像の通報', () => {
         profileId: author.userId,
         reportIds: seen,
         outcome: 'remove',
+        seenKey: detail.report.seenKey,
       })
     ).toEqual({ kind: 'applied', action: 'image_removed' });
 
@@ -266,6 +268,7 @@ describe('プロフィール画像の通報', () => {
         profileId: author.userId,
         reportIds: ids,
         outcome: 'dismiss',
+        seenKey: detail.report.seenKey,
       })
     ).toEqual({ kind: 'applied', action: 'image_dismissed' });
     expect(await readOwnAvatar(data.admin, author.userId)).toMatchObject({
@@ -280,9 +283,37 @@ describe('プロフィール画像の通報', () => {
         profileId: author.userId,
         reportIds: ids,
         outcome: 'remove',
+        seenKey: detail.report.seenKey,
       })
     ).toEqual({ kind: 'superseded' });
     expect(await readOwnAvatar(data.admin, author.userId)).toMatchObject({ status: 'published' });
+  });
+
+  it('BOSS が見た後に本人が画像を替えていたら、外さずに superseded を返す', async () => {
+    const { reviewId, author } = await reviewWithAvatar();
+    await submit(reviewId, { deviceId: randomUUID() });
+    const detail = await getImageReport({ adminDb: bossDb, storage }, author.userId);
+    if (detail.kind !== 'ok') throw new Error(detail.kind);
+    // 見た後に、本人が別の画像に替えた (審査中)
+    const replaced = `preview/profiles/${author.userId}/${randomUUID()}`;
+    await data.admin
+      .from('profiles')
+      .update({ avatar_key: replaced, avatar_status: 'pending' })
+      .eq('id', author.userId);
+
+    expect(
+      await handleImageReports(deps(), {
+        profileId: author.userId,
+        reportIds: detail.report.openReports.map(report => report.id),
+        outcome: 'remove',
+        seenKey: detail.report.seenKey,
+      })
+    ).toEqual({ kind: 'superseded' });
+    expect(await readOwnAvatar(data.admin, author.userId)).toMatchObject({
+      status: 'pending',
+      key: replaced,
+      removed: false,
+    });
   });
 
   it('今は公開中の画像が無くても、外して以後の設定を止められる', async () => {
@@ -303,6 +334,7 @@ describe('プロフィール画像の通報', () => {
         profileId: author.userId,
         reportIds: detail.report.openReports.map(report => report.id),
         outcome: 'remove',
+        seenKey: detail.report.seenKey,
       })
     ).toEqual({ kind: 'applied', action: 'image_removed' });
     expect(await readOwnAvatar(data.admin, author.userId)).toMatchObject({
