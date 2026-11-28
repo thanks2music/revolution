@@ -97,6 +97,9 @@ export default defineConfig({
       REVIEW_SCREENER: 'fake',
       // 写真の置き場所は一時ディレクトリの偽物 (shared/reviews/photos/storage.ts、one-more-time #163)
       REVIEW_PHOTO_STORAGE: 'fake',
+      // 配信側の代わりに、偽の置き場所の保管側を返す route を使う (公開の写真とプロフィール画像を画面に出すため。
+      // 偽の置き場所は公開した物も保管側に残すので、同じキーで読める。#172)
+      REVIEW_PUBLIC_MEDIA_BASE_URL: `${baseURL}/api/dev/review-photos/stored`,
       GEMINI_API_KEY: '',
     },
   },

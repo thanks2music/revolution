@@ -6,15 +6,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { presentEnvValue } from '@revolution/slack/env';
 import type { SlackMessage } from '@revolution/slack/post-message';
 import { escapeAndTruncate } from '@revolution/slack/text';
-import type { ReviewReportReason } from '@revolution/schemas/review-constants';
+import type {
+  ProfileImageReportReason,
+  ReviewReportReason,
+} from '@revolution/schemas/review-constants';
 
-import { REPORT_REASON_LABELS } from './labels';
+import { PROFILE_IMAGE_REPORT_REASON_LABELS, REPORT_REASON_LABELS } from './labels';
 import { notifySlack, type SlackDestination, type SlackEnv } from './notify-slack';
 
 /**
  * 会員の動作を Slack で BOSS に知らせる (S4 / one-more-time #169)。
  *
- * - 要対応 (`attention`、BOSS へのメンション): 新しい通報 / AI の審査で BOSS の確認待ちになった口コミ
+ * - 要対応 (`attention`、BOSS へのメンション): 新しい通報 (口コミ・プロフィール画像) / AI の審査で BOSS の
+ *   確認待ちになった口コミ
  * - お知らせ (`notice`): 口コミの投稿・編集して出し直し・削除 / AI の審査の結果 (公開・差し戻し) /
  *   会員登録 / 記事へのいいね
  * - 載せるのは表示名・開催名・星・本文の冒頭・管理アプリへのリンクだけ。メールアドレス・写真・通報した人・
@@ -28,6 +32,8 @@ import { notifySlack, type SlackDestination, type SlackEnv } from './notify-slac
 /** 通知の文に使う口コミの中身 (service role で読む。loadReviewSummary) */
 export type ReviewSummary = {
   reviewId: number;
+  /** 投稿者の profiles.id (画像の通報の管理アプリへのリンクに使う) */
+  authorId?: string | null;
   /** 投稿者の表示名。退会済みなら null */
   authorName: string | null;
   eventName: string;
@@ -51,6 +57,8 @@ export type ReviewNotification =
       trigger?: 'submitted' | 'edited';
     }
   | { type: 'review_reported'; review: ReviewSummary; reasonCode: ReviewReportReason }
+  /** 口コミの投稿者のプロフィール画像が通報された (#172)。画像そのものは載せない */
+  | { type: 'profile_image_reported'; review: ReviewSummary; reasonCode: ProfileImageReportReason }
   | { type: 'member_joined'; displayName: string }
   | { type: 'article_liked'; displayName: string | null; articleTitle: string };
 
@@ -126,6 +134,25 @@ function describe(
         adminUrl,
         'reports'
       );
+    case 'profile_image_reported': {
+      // 画像の通報は会員ごとのページ。投稿者が分からない (退会など) 時はリンクを付けない
+      const authorId = notification.review.authorId;
+      const message = reviewMessage(
+        'attention',
+        `プロフィール画像が通報されました (${PROFILE_IMAGE_REPORT_REASON_LABELS[notification.reasonCode]})`,
+        notification.review,
+        null
+      );
+      return {
+        ...message,
+        // 本文の冒頭は画像の通報には関係ないので載せない (投稿者と、どの口コミから通報されたかだけ)
+        lines: message.lines.slice(0, 1),
+        link:
+          adminUrl && authorId
+            ? `<${adminUrl}/reports/profiles/${authorId}|管理アプリで開く>`
+            : null,
+      };
+    }
     case 'member_joined':
       return {
         destination: 'notice',
@@ -186,7 +213,7 @@ export async function loadReviewSummary(
   const { data, error } = await db
     .from('reviews')
     .select(
-      'id, rating, body, profiles!user_id(display_name, username, withdrawn_at), occurrences(venue_label, venues(name), events(name))'
+      'id, user_id, rating, body, profiles!user_id(display_name, username, withdrawn_at), occurrences(venue_label, venues(name), events(name))'
     )
     .eq('id', reviewId)
     .maybeSingle();
@@ -194,6 +221,7 @@ export async function loadReviewSummary(
   if (!data) return null;
   const row = data as unknown as {
     id: number;
+    user_id: string | null;
     rating: number | null;
     body: string | null;
     profiles: {
@@ -209,6 +237,7 @@ export async function loadReviewSummary(
   };
   return {
     reviewId: row.id,
+    authorId: row.user_id,
     // 退会した会員は名前を出さない (公開サイトの口コミの一覧と同じ扱い)
     authorName: row.profiles?.withdrawn_at
       ? null

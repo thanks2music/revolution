@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/nextjs';
 
-import { reportReview } from '@/actions/review-report';
+import { reportProfileImage, reportReview } from '@/actions/review-report';
 import { getCurrentMember } from '@/lib/auth/member';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { after } from 'next/server';
@@ -130,5 +130,44 @@ describe('reportReview — Slack の要対応 (#169)', () => {
     rpc.mockResolvedValue({ data: 'duplicate', error: null });
     await expect(reportReview(7, 'spam')).resolves.toEqual({ ok: true });
     expect(after).not.toHaveBeenCalled();
+  });
+});
+
+describe('reportProfileImage (#172)', () => {
+  it('口コミの ID と画像向けの理由で submit_profile_image_report を呼び、新しい通報だけ Slack に知らせる', async () => {
+    (getCurrentMember as jest.Mock).mockResolvedValue({ ok: false, reason: 'unauthenticated' });
+    cookieStore.get.mockReturnValue({ value: DEVICE });
+
+    await expect(reportProfileImage(7, 'photo_reposted')).resolves.toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('submit_profile_image_report', {
+      p_review_id: 7,
+      p_reason_code: 'photo_reposted',
+      p_reporter_profile_id: null,
+      p_reporter_device_id: DEVICE,
+    });
+    expect(after).toHaveBeenCalledTimes(1);
+    await ((after as jest.Mock).mock.calls[0][0] as () => Promise<void>)();
+    const build = (notifyAboutReview as jest.Mock).mock.calls[0][2] as (review: unknown) => unknown;
+    expect(build({ reviewId: 7 })).toEqual({
+      type: 'profile_image_reported',
+      review: { reviewId: 7 },
+      reasonCode: 'photo_reposted',
+    });
+
+    rpc.mockResolvedValueOnce({ data: 'duplicate', error: null });
+    await expect(reportProfileImage(7, 'photo_reposted')).resolves.toEqual({ ok: true });
+    expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it('口コミ向けの理由は受けない。画像が公開中でなければ断る', async () => {
+    (getCurrentMember as jest.Mock).mockResolvedValue({ ok: true, profileId: 'profile-1' });
+    await expect(reportProfileImage(7, 'resale')).resolves.toMatchObject({ ok: false });
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockResolvedValueOnce({ data: 'not_found', error: null });
+    await expect(reportProfileImage(7, 'spam')).resolves.toEqual({
+      ok: false,
+      error: 'この画像は通報できません (表示をやめたか、替えられた可能性があります)',
+    });
   });
 });

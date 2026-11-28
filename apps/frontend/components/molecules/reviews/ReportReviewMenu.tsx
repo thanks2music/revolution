@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * 口コミの「…」と通報 (one-more-time #168)。Figma に画面が無いので、管理アプリの差し戻しの理由 (Figma 15) と
- * 同じ形にした: スマホは下から出る板、PC は中央のモーダル。8 つの理由から 1 つ選んで送る。自由記述は無い。
+ * 口コミの「…」と通報 (one-more-time #168・#172)。スマホは下から出る板、PC は中央のモーダル (管理アプリの
+ * 差し戻しの理由 Figma 15 と同じ形)。口コミは 8 つ、投稿者のプロフィール画像は 5 つの理由から 1 つ選んで送る
+ * (画像は公開中の時だけ、Figma ⑧ `217:354`)。自由記述は無い。
  *
  * - ログインしていなくても通報できる (送り先の Server Action が端末の cookie で人をまとめる)
  * - 本人の口コミには出さない。閲覧者の状態を読み終えるまでは出さない (`useCanReport`)
@@ -12,7 +13,8 @@
 import { MoreHorizontalIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { reportReview } from '@/actions/review-report';
+import { reportProfileImage, reportReview } from '@/actions/review-report';
+import { Avatar } from '@/components/molecules/profile/Avatar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -20,37 +22,70 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { REPORT_REASON_LABELS } from '@revolution/reviews/labels';
+import type { AvatarView } from '@revolution/reviews/avatar/view';
 import {
+  PROFILE_IMAGE_REPORT_REASON_LABELS,
+  REPORT_REASON_LABELS,
+} from '@revolution/reviews/labels';
+import {
+  PROFILE_IMAGE_REPORT_REASONS,
   REVIEW_REPORT_REASONS,
-  type ReviewReportReason,
 } from '@revolution/schemas/review-constants';
 
 import { useCanReport } from './HelpfulButton';
 
 type Step = 'choose' | 'sending' | 'done';
+type Target = 'review' | 'image';
 
+/** 通報の対象ごとの文と理由 (口コミは 8 つ、プロフィール画像は 5 つ。Figma ⑧ `217:387`) */
+const TARGETS = {
+  review: {
+    menu: '口コミを通報する',
+    title: 'この口コミを通報する',
+    reasons: REVIEW_REPORT_REASONS.map(code => ({ code, label: REPORT_REASON_LABELS[code] })),
+    done: 'ご協力ありがとうございます。運営が内容を確かめ、投稿ガイドラインに沿っていなければ非公開にします。',
+    send: reportReview,
+  },
+  image: {
+    menu: 'プロフィール画像を通報する',
+    title: 'このプロフィール画像を通報する',
+    reasons: PROFILE_IMAGE_REPORT_REASONS.map(code => ({
+      code,
+      label: PROFILE_IMAGE_REPORT_REASON_LABELS[code],
+    })),
+    done: 'ご協力ありがとうございます。運営が内容を確かめ、投稿ガイドラインに沿っていなければ、この画像の表示をやめます。',
+    send: reportProfileImage,
+  },
+} as const;
+
+/**
+ * @param authorAvatar 投稿者の公開中のプロフィール画像。ある時だけ「プロフィール画像を通報する」を出す (#172)
+ */
 export function ReportReviewMenu({
   reviewId,
   authorName,
+  authorAvatar = null,
 }: {
   reviewId: number;
   authorName: string;
+  authorAvatar?: AvatarView | null;
 }) {
   const canReport = useCanReport(reviewId);
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<ReviewReportReason | null>(null);
+  const [target, setTarget] = useState<Target>('review');
+  const [reason, setReason] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('choose');
+  // 受け付けた対象 (開き直したら、受け付けた知らせのまま見せる。同じ人の通報はまとめられる)
+  const [doneTargets, setDoneTargets] = useState<Target[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   if (!canReport) return null;
+  const copy = TARGETS[target];
 
-  function openDialog() {
-    // 受け付けた後に開き直したら、受け付けた知らせのまま見せる (同じ人の通報はまとめられる)
-    if (step !== 'done') {
-      setReason(null);
-      setStep('choose');
-    }
+  function openDialog(next: Target) {
+    setTarget(next);
+    setReason(null);
+    setStep(doneTargets.includes(next) ? 'done' : 'choose');
     setError(null);
     setOpen(true);
   }
@@ -60,9 +95,10 @@ export function ReportReviewMenu({
     setStep('sending');
     setError(null);
     try {
-      const result = await reportReview(reviewId, reason);
+      const result = await copy.send(reviewId, reason);
       if (result.ok) {
         setStep('done');
+        setDoneTargets(done => [...done, target]);
       } else {
         setStep('choose');
         setError(result.error);
@@ -82,8 +118,15 @@ export function ReportReviewMenu({
         >
           <MoreHorizontalIcon aria-hidden="true" className="size-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={openDialog}>通報する</DropdownMenuItem>
+        <DropdownMenuContent align="end" className="w-max">
+          <DropdownMenuItem onClick={() => openDialog('review')}>
+            {TARGETS.review.menu}
+          </DropdownMenuItem>
+          {authorAvatar && (
+            <DropdownMenuItem onClick={() => openDialog('image')}>
+              {TARGETS.image.menu}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -98,32 +141,38 @@ export function ReportReviewMenu({
                 受け付けました
               </DialogTitle>
               <DialogDescription className="text-[13px] leading-relaxed text-ink-body">
-                ご協力ありがとうございます。運営が内容を確かめ、投稿ガイドラインに沿っていなければ非公開にします。
+                {copy.done}
               </DialogDescription>
             </div>
           ) : (
             <>
               <DialogTitle className="pr-6 text-[15px] font-bold text-ink-strong">
-                この口コミを通報する
+                {copy.title}
               </DialogTitle>
-              <DialogDescription className="mt-1 text-xs text-ink-muted">
+              {target === 'image' && authorAvatar && (
+                <div className="mt-3 flex items-center gap-2.5">
+                  <Avatar name={authorName} view={authorAvatar} size={40} />
+                  <span className="text-[13px] text-ink-body">{authorName} さんの画像</span>
+                </div>
+              )}
+              <DialogDescription className="mt-2 text-xs text-ink-muted">
                 当てはまる理由を 1 つ選んでください
               </DialogDescription>
               <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="通報の理由">
-                {REVIEW_REPORT_REASONS.map(value => (
+                {copy.reasons.map(({ code, label }) => (
                   <button
-                    key={value}
+                    key={code}
                     type="button"
                     role="radio"
-                    aria-checked={reason === value}
-                    onClick={() => setReason(value)}
+                    aria-checked={reason === code}
+                    onClick={() => setReason(code)}
                     className={`rounded-full border px-3.5 py-2 text-[13px] transition-colors ${
-                      reason === value
+                      reason === code
                         ? 'border-primary-strong bg-primary-50 font-bold text-primary-strong'
                         : 'border-(--line-strong) bg-white text-ink-body'
                     }`}
                   >
-                    {REPORT_REASON_LABELS[value]}
+                    {label}
                   </button>
                 ))}
               </div>
