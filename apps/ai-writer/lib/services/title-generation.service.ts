@@ -17,6 +17,7 @@ import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import type { MergedModularTemplate } from '@/lib/types/modular-template';
 import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-recorder';
 import { enforceTitleCityLabel } from '@/lib/utils/enforce-title-city-label';
+import { dropTitleCollabWord } from '@/lib/utils/drop-title-collab-word';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
 import { fillTemplate } from './section-renderers';
 import { TitleResponseSchema } from '@revolution/schemas/title-response';
@@ -31,7 +32,7 @@ const TITLE_MAX_LENGTH = 40;
 /** 応答の形 (`{ title, _reasoning }`) を provider に強制する */
 const TITLE_RESPONSE_SCHEMA = zodToOpenAiSchema(TitleResponseSchema, 'TitleResponse');
 
-/** 応答を読む時の形。`_reasoning` はデバッグ用なので、無くても読む (Anthropic は responseSchema を使わない) */
+/** 応答を読む時の形。`_reasoning` はデバッグ用なので、無くても読む */
 const TITLE_RESPONSE_PARSER = TitleResponseSchema.partial({ _reasoning: true });
 
 /**
@@ -128,6 +129,8 @@ export class TitleGenerationService {
           temperature: 0.7, // 創造性と正確性のバランス (作り直しで別の案が出る)
           responseFormat: 'json',
           responseSchema: TITLE_RESPONSE_SCHEMA,
+          // Claude は low だと「作品名を省略しない」を優先して文字数の上限を超え、2 回とも失敗した (omt #409)
+          claudeEffort: 'medium',
         });
         usage = sumUsage([usage, response.usage]); // 作り直した回の費用も記録する
         model = response.model;
@@ -143,9 +146,14 @@ export class TitleGenerationService {
         const { title: rawTitle, _reasoning } = parsed;
 
         // 開催地は確定値を強制する (プロンプトは確率的にしか守られないための安全網)
-        const title = enforceTitleCityLabel(rawTitle, request.extractedCityLabel, maxLength);
-        if (title !== rawTitle) {
-          console.warn(`[TitleGeneration] 開催地を確定値へ置き換えました: ${rawTitle} → ${title}`);
+        const withCity = enforceTitleCityLabel(rawTitle, request.extractedCityLabel, maxLength);
+        if (withCity !== rawTitle) {
+          console.warn(`[TitleGeneration] 開催地を確定値へ置き換えました: ${rawTitle} → ${withCity}`);
+        }
+        // 上限を超えていれば、YAML の手順どおり足した「コラボ」を外す (LLM が文字数を数え違えるための安全網)
+        const title = dropTitleCollabWord(withCity, maxLength);
+        if (title !== withCity) {
+          console.warn(`[TitleGeneration] 上限を超えたため「コラボ」を外しました: ${withCity} → ${title}`);
         }
 
         // タイトルの文字数を検証
