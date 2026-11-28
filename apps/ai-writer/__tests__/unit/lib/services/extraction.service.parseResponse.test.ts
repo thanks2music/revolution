@@ -9,6 +9,7 @@
 
 import {
   ExtractionService,
+  pickExtractionJson,
   toExtractionMenuItems,
   toNoveltyNames,
   toStringList,
@@ -326,5 +327,46 @@ describe('extraction fields normalizers (lenient path)', () => {
     ).toEqual([{ character: null, name: 'パフェ', price: null, imageUrl: null, copyright: null }]);
     expect(toExtractionMenuItems([])).toBeNull();
     expect(toExtractionMenuItems(undefined)).toBeNull();
+  });
+});
+
+describe('pickExtractionJson — 答えに JSON が複数ある時 (omt #409)', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('スキーマを通る JSON が 2 つあれば、最後の物 (書き直した版) を使う', () => {
+    const first = buildSchemaConformingResponse({ 開催回数: '第1弾' });
+    const second = buildSchemaConformingResponse({ 開催回数: '第2弾' });
+
+    const picked = pickExtractionJson(`${first}\n\n修正版を以下に示す。\n\n${second}`);
+
+    expect(picked.開催回数).toBe('第2弾');
+  });
+
+  it('スキーマを通らない説明用の JSON が混ざっても、通る物を使う', () => {
+    const valid = buildSchemaConformingResponse();
+    const picked = pickExtractionJson(`補足 {"note": "x"} です。\n${valid}\n以上 {"done": true}`);
+
+    expect(picked.works).toEqual([{ title: 'テスト作品', title_en: null, is_primary: true }]);
+  });
+
+  it('通る物が無くても候補が 1 つなら、それを使う (従来の寛容な読み取りへ進む)', () => {
+    expect(pickExtractionJson('前置き {"作品名": "x"} 後書き')).toEqual({ 作品名: 'x' });
+  });
+
+  it('通る物が無く候補が 2 つ以上なら、どれか決められないので失敗にする', () => {
+    expect(() => pickExtractionJson('{"作品名": "a"} 直します {"作品名": "b"}')).toThrow(
+      'none passes the schema'
+    );
+  });
+
+  it('JSON が無ければ失敗にする', () => {
+    expect(() => pickExtractionJson('答えられません')).toThrow('No JSON found in response');
   });
 });
