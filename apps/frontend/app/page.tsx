@@ -182,7 +182,7 @@ export default async function Home() {
           <ul className="rail w-main mx-auto">
             {railOccurrences.map((occurrence) => (
               <li key={occurrence.id} className="snap-start">
-                <OngoingOccurrenceCard occurrence={occurrence} />
+                <OngoingOccurrenceCard occurrence={occurrence} rating={occurrence.rating} />
               </li>
             ))}
           </ul>

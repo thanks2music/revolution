@@ -38,6 +38,8 @@ function occ(
     startsOn: null,
     endsOn,
     status,
+    ratingSum: 0,
+    ratingCount: 0,
     venues: null,
     venueName: null,
   };

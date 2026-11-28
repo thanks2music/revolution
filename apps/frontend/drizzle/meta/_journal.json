@@ -232,6 +232,13 @@
       "when": 1795862860312,
       "tag": "0032_profile_image_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795888391867,
+      "tag": "0033_occurrence_photo_counts",
+      "breakpoints": true
     }
   ]
 }

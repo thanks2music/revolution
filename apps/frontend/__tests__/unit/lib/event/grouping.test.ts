@@ -12,6 +12,8 @@ const make = (over: Partial<Occurrence>): Occurrence => ({
   startsOn: '2026-08-01',
   endsOn: '2026-09-01',
   status: 'ongoing',
+  ratingSum: 0,
+  ratingCount: 0,
   venues: null,
   venueName: '会場',
   ...over,

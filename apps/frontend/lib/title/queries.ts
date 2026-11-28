@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { OCCURRENCE_COLUMNS, toOccurrences } from '@/lib/occurrence/queries';
 import { fetchAllRows } from '@/lib/supabase/paginate';
+import { withCardRatings } from '@/lib/reviews/card-rating';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
   parseEmbeddedTitleEvents,
@@ -277,7 +278,7 @@ export const getTitleHubData = cache(async function getTitleHubData(
           .order('id', { ascending: true })
           .range(from, to),
     });
-    occurrences = toOccurrences(occurrenceRows);
+    occurrences = await withCardRatings(supabase, toOccurrences(occurrenceRows));
   }
 
   return {

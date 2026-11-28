@@ -6,6 +6,7 @@ import {
   type OngoingOccurrence,
   type RailTitle,
 } from '@/lib/home/contracts';
+import { cardRating } from '@/lib/reviews/card-rating';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
@@ -87,6 +88,13 @@ export async function listOngoingOccurrences(): Promise<OngoingOccurrence[]> {
               venueName: row.venues?.name ?? null,
               // 都道府県・市区は null を取り得る (データ源が無い項目は置かない)。
               venueRegion: [row.venues?.prefecture, row.venues?.city].filter(Boolean).join(' '),
+              // 問い合わせを status = 'ongoing' で絞っているので、状態は開催中で決まる
+              rating: cardRating({
+                status: 'ongoing',
+                ratingSum: row.ratingSum,
+                ratingCount: row.ratingCount,
+                photoCount: null,
+              }),
             },
           ],
     );

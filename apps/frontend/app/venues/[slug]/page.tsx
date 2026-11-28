@@ -19,9 +19,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { ATTENDANCE_SUMMARY_LABELS } from '@revolution/reviews/labels';
+
 import { EventOccurrenceCard } from '@/components/molecules/EventOccurrenceCard';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
+import { formatPeriod } from '@/lib/occurrence/format';
 import { getVenueDetail, listVenueParams } from '@/lib/venue/queries';
 import { getVenueUrl } from '@/lib/venue/venue-url';
 import type { PageProps } from '@/types/page-props';
@@ -63,7 +66,7 @@ export default async function VenuePage(props: VenuePageProps) {
 
   if (!data) notFound();
 
-  const { venue, groups } = data;
+  const { venue, groups, attendance } = data;
   const occurrenceCount = groups.reduce((sum, group) => sum + group.items.length, 0);
   const region = [venue.prefecture, venue.city].filter(Boolean).join(' ');
 
@@ -148,6 +151,7 @@ export default async function VenuePage(props: VenuePageProps) {
                       status={occurrence.status}
                       startsOn={occurrence.startsOn}
                       endsOn={occurrence.endsOn}
+                      rating={occurrence.rating}
                     />
                   </li>
                 ))}
@@ -155,6 +159,44 @@ export default async function VenuePage(props: VenuePageProps) {
             </section>
           ))}
         </section>
+
+        {attendance.length > 0 && (
+          <section aria-labelledby="venue-attendance" data-testid="venue-attendance" className="mt-4">
+            <h2
+              id="venue-attendance"
+              className="mb-1 font-display text-2xl font-bold text-ink-strong"
+            >
+              この会場に行った人の入り方
+            </h2>
+            <p className="mb-4 text-sm text-ink-muted">
+              入り方は開催ごとに違うので、開催ごとに最多の答えを出しています。
+            </p>
+            <ul className="divide-y divide-(--line-soft)">
+              {attendance.map(({ occurrence, top }) => (
+                <li key={occurrence.id} className="flex items-start justify-between gap-4 py-3">
+                  <div>
+                    <p className="font-display text-sm font-bold text-ink-strong">
+                      {occurrence.events.name}
+                    </p>
+                    {/* 同じ企画が同じ会場で何度か開かれた時に見分けるため、期間も出す */}
+                    <p className="font-numeric text-xs tabular-nums text-ink-muted">
+                      {formatPeriod(occurrence.startsOn, occurrence.endsOn)}
+                    </p>
+                    <p className="text-sm text-ink-body">
+                      {ATTENDANCE_SUMMARY_LABELS[top.value]}
+                      <span className="font-numeric tabular-nums">
+                        （{top.percent}%）
+                      </span>
+                    </p>
+                  </div>
+                  <p className="shrink-0 font-numeric text-xs tabular-nums text-ink-muted">
+                    {top.total}人
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </article>
     </Layout>
   );

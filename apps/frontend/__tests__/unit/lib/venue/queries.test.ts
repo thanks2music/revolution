@@ -85,6 +85,8 @@ const OCCURRENCE_ROW = {
   startsOn: '2026-07-01',
   endsOn: '2026-09-30',
   status: 'ongoing',
+  ratingSum: 0,
+  ratingCount: 0,
   events: { id: 5, name: '名探偵コナンカフェ', primaryCategory: { slug: 'collabo-cafe', name: 'コラボカフェ' } },
 };
 
@@ -493,5 +495,74 @@ describe('getVenueDetail', () => {
 
     const { getVenueDetail } = await importQueries();
     await expect(getVenueDetail('box-cafe-and-space-gems-shibuya')).rejects.toThrow(/occ boom/);
+  });
+
+  it('開催ごとに、いちばん多い入り方と、終わった開催の写真の枚数を付ける (one-more-time #173)', async () => {
+    mockHasCredentials.mockReturnValue(true);
+    const calls: RecordedCall[] = [];
+    mockCreatePublicClient.mockReturnValue(
+      makeClient(
+        {
+          venues: { data: VENUE_ROW, error: null },
+          occurrence_view: {
+            data: [
+              { ...OCCURRENCE_ROW, id: 51, ratingSum: 9, ratingCount: 2 },
+              { ...OCCURRENCE_ROW, id: 52, status: 'ended', ratingSum: 4, ratingCount: 1 },
+              { ...OCCURRENCE_ROW, id: 53, status: 'ended' },
+              // 口コミがあっても、中止の開催はカードに評価を出さないので、入り方も読まない
+              { ...OCCURRENCE_ROW, id: 54, status: 'cancelled', ratingSum: 5, ratingCount: 1 },
+            ],
+            error: null,
+          },
+          occurrence_photo_counts: { data: [{ occurrence_id: 52, photo_count: 3 }], error: null },
+          occurrence_review_stats: {
+            data: [
+              { occurrence_id: 51, dimension: 'attendance', value: 'walk_in', count: 1 },
+              { occurrence_id: 51, dimension: 'attendance', value: 'lottery', count: 1 },
+            ],
+            error: null,
+          },
+        },
+        calls,
+      ),
+    );
+
+    const { getVenueDetail } = await importQueries();
+    const data = await getVenueDetail('box-cafe-and-space-gems-shibuya');
+
+    const ratings = data?.groups.flatMap((group) => group.items.map((item) => [item.id, item.rating]));
+    expect(ratings).toEqual([
+      [51, { kind: 'rated', average: 4.5, count: 2, photoCount: null }],
+      [52, { kind: 'rated', average: 4, count: 1, photoCount: 3 }],
+      [53, { kind: 'empty' }],
+      [54, { kind: 'none' }],
+    ]);
+    // 写真は口コミのある終わった開催だけ、入り方は口コミのある開催だけを読む
+    expect(onTable(calls, 'occurrence_photo_counts', 'in').map((c) => c.args)).toEqual([
+      ['occurrence_id', [52]],
+    ]);
+    expect(onTable(calls, 'occurrence_review_stats', 'in').map((c) => c.args)).toEqual([
+      ['occurrence_id', [51, 52]],
+    ]);
+    // 入り方に答えのある開催だけ。同数は定義の順で先の物 (会場をまたいでまとめない)
+    expect(data?.attendance.map(({ occurrence, top }) => [occurrence.id, top])).toEqual([
+      [51, { value: 'walk_in', count: 1, total: 2, percent: 50 }],
+    ]);
+  });
+
+  it('入り方が読めなくても会場のページは出す (欄だけを出さない)', async () => {
+    mockHasCredentials.mockReturnValue(true);
+    mockCreatePublicClient.mockReturnValue(
+      makeClient({
+        venues: { data: VENUE_ROW, error: null },
+        occurrence_view: { data: [{ ...OCCURRENCE_ROW, ratingSum: 5, ratingCount: 1 }], error: null },
+        occurrence_review_stats: { data: null, error: { message: 'stats boom' } },
+      }),
+    );
+
+    const { getVenueDetail } = await importQueries();
+    const data = await getVenueDetail('box-cafe-and-space-gems-shibuya');
+    expect(data?.groups).toHaveLength(1);
+    expect(data?.attendance).toEqual([]);
   });
 });

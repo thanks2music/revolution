@@ -156,7 +156,7 @@ export default async function EventPage(props: EventPageProps) {
               <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
                 {group.items.map((occurrence) => (
                   <li key={occurrence.id}>
-                    <OccurrenceCard event={event} occurrence={occurrence} />
+                    <OccurrenceCard event={event} occurrence={occurrence} rating={occurrence.rating} />
                   </li>
                 ))}
               </ul>

@@ -2,6 +2,14 @@ import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 import { cache } from 'react';
 import { z } from 'zod';
 
+import { withCardRatings } from '@/lib/reviews/card-rating';
+import {
+  parseStatRows,
+  reportStatsFailure,
+  StatRowSchema,
+  topAttendance,
+  type TopAttendance,
+} from '@/lib/reviews/stats';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
@@ -10,6 +18,7 @@ import {
   VENUE_OCCURRENCE_COLUMNS,
   VenueDetailSchema,
   type VenueDetail,
+  type VenueOccurrence,
 } from '@/lib/venue/contracts';
 import {
   groupVenueOccurrencesByStatus,
@@ -37,6 +46,11 @@ export type VenueDetailData = {
   venue: VenueDetail;
   /** この会場の全開催。状態別グループ (表示順)。開催 0 件なら空配列。 */
   groups: VenueOccurrenceGroup[];
+  /**
+   * 開催ごとの、いちばん多い入り方 (Figma 6「この会場に行った人の入り方」、one-more-time #173)。
+   * 入り方に答えた口コミがある開催だけ、一覧と同じ順に並べる。読めなかった時は空
+   */
+  attendance: { occurrence: VenueOccurrence; top: TopAttendance }[];
 };
 
 /**
@@ -230,8 +244,47 @@ export const getVenueDetail = cache(async function getVenueDetail(
         .range(from, to),
   });
 
+  const occurrences = await withCardRatings(supabase, toVenueOccurrences(occurrenceRows));
+  const groups = groupVenueOccurrencesByStatus(occurrences);
+
   return {
     venue,
-    groups: groupVenueOccurrencesByStatus(toVenueOccurrences(occurrenceRows)),
+    groups,
+    attendance: await loadTopAttendance(
+      supabase,
+      groups.flatMap(group => group.items)
+    ),
   };
 });
+
+/**
+ * 開催ごとの、いちばん多い入り方。口コミのある開催だけを 1 回で読む。
+ * 読めなくても会場のページは出す (この欄だけを出さない。Sentry に送る)
+ */
+async function loadTopAttendance(
+  supabase: ReturnType<typeof createPublicClient>,
+  occurrences: VenueOccurrence[]
+): Promise<VenueDetailData['attendance']> {
+  // カードに評価を出す開催だけ (中止・開催前はカードに評価が無いので、ここにも出さない)。決まりは cardRating が持つ
+  const reviewed = occurrences.filter(occurrence => occurrence.rating?.kind === 'rated');
+  if (reviewed.length === 0) return [];
+  const result = await supabase
+    .from('occurrence_review_stats')
+    .select('occurrence_id, dimension, value, count')
+    .eq('dimension', 'attendance')
+    .in(
+      'occurrence_id',
+      reviewed.map(occurrence => occurrence.id)
+    );
+  if (result.error) return reportStatsFailure(result.error);
+  const byOccurrence = Map.groupBy(
+    parseStatRows(result.data ?? [], VenueStatRowSchema),
+    row => row.occurrence_id
+  );
+  return reviewed.flatMap(occurrence => {
+    const top = topAttendance(byOccurrence.get(occurrence.id) ?? []);
+    return top ? [{ occurrence, top }] : [];
+  });
+}
+
+const VenueStatRowSchema = StatRowSchema.extend({ occurrence_id: z.number().int() });

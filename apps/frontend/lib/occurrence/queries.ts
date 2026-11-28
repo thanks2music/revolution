@@ -13,6 +13,7 @@ import {
   type Title,
 } from '@/lib/event/contracts';
 import { parseCanonicalId } from '@/lib/route-params';
+import { withCardRatings, type CardRating } from '@/lib/reviews/card-rating';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
@@ -75,6 +76,9 @@ export const OccurrenceRowSchema = OccurrenceViewSchema.pick({
   startsOn: true,
   endsOn: true,
   status: true,
+  // カードの評価の欄 (one-more-time #173)。公開中の口コミの集計 (トリガが保つ)
+  ratingSum: true,
+  ratingCount: true,
 }).extend({
   /** 会場マスタを持たない開催 (オンライン / 一時会場) では null。 */
   venues: OccurrenceVenueSchema.nullable(),
@@ -82,12 +86,15 @@ export const OccurrenceRowSchema = OccurrenceViewSchema.pick({
 
 /** 上記に対応する PostgREST の select 句 (別名で camelCase へ揃える)。 */
 export const OCCURRENCE_COLUMNS =
-  'id, eventId:event_id, venueLabel:venue_label, slug, startsOn:starts_on, endsOn:ends_on, status, venues(slug, name, prefecture, city, address)';
+  'id, eventId:event_id, venueLabel:venue_label, slug, startsOn:starts_on, endsOn:ends_on, status, ' +
+  'ratingSum:rating_sum, ratingCount:rating_count, venues(slug, name, prefecture, city, address)';
 
 /** 表示用の開催。会場表示名を解決済みで持つ。 */
 export type Occurrence = z.infer<typeof OccurrenceRowSchema> & {
   /** 解決済みの会場表示名。会場マスタも `venue_label` も無ければ null。 */
   venueName: string | null;
+  /** カードの評価の欄 (`withCardRatings` が付ける、one-more-time #173) */
+  rating?: CardRating;
 };
 
 /**
@@ -258,6 +265,10 @@ export const getOccurrenceDetail = cache(async function getOccurrenceDetail(
     occurrence,
     event: EventSchema.parse(eventResult.data),
     titles: parseEmbeddedTitles(titleResult.data),
-    siblings: occurrences.filter((row) => row.slug !== occurrenceSlug),
+    // カードに出すのは他の開催だけ (この開催の評価は口コミの欄が出す)
+    siblings: await withCardRatings(
+      supabase,
+      occurrences.filter((row) => row.slug !== occurrenceSlug),
+    ),
   };
 });

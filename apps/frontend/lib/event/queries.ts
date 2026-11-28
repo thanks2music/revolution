@@ -32,6 +32,7 @@ import {
 } from '@/lib/occurrence/status';
 import { parseCanonicalId } from '@/lib/route-params';
 import { fetchAllRows } from '@/lib/supabase/paginate';
+import { withCardRatings } from '@/lib/reviews/card-rating';
 import { createPublicClient } from '@/lib/supabase/public';
 
 /**
@@ -283,14 +284,20 @@ export const getEventDetail = cache(async function getEventDetail(
 
   const titles = parseEmbeddedTitles(titleResult.data);
 
-  return {
-    event: EventSchema.parse(eventResult.data),
-    titles,
-    occurrences: toOccurrences(occurrenceResult.data),
-    relatedEvents: await findRelatedEvents(
+  // 評価の欄 (写真の枚数) と関連企画は、互いに待たずに読む
+  const [occurrences, relatedEvents] = await Promise.all([
+    withCardRatings(supabase, toOccurrences(occurrenceResult.data)),
+    findRelatedEvents(
       eventId,
       titles.map((title) => title.slug),
     ),
+  ]);
+
+  return {
+    event: EventSchema.parse(eventResult.data),
+    titles,
+    occurrences,
+    relatedEvents,
   };
 });
 

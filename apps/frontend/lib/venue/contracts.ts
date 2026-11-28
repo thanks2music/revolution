@@ -2,6 +2,8 @@ import { OccurrenceViewSchema } from '@revolution/schemas/occurrence';
 import { VenueSchema as VenueRowSchema } from '@revolution/schemas/venue';
 import { z } from 'zod';
 
+import type { CardRating } from '@/lib/reviews/card-rating';
+
 import { EVENT_SUMMARY_COLUMNS, EventSummarySchema } from '@/lib/event/contracts';
 
 /**
@@ -54,6 +56,9 @@ export const VenueOccurrenceRowSchema = OccurrenceViewSchema.pick({
   startsOn: true,
   endsOn: true,
   status: true,
+  // カードの評価の欄 (one-more-time #173)
+  ratingSum: true,
+  ratingCount: true,
 }).extend({
   /**
    * 企画の埋め込み。`event_id` は NOT NULL FK + events は anon 公開なので
@@ -66,7 +71,8 @@ export const VenueOccurrenceRowSchema = OccurrenceViewSchema.pick({
 
 /** 上記に対応する PostgREST の select 句 (別名で camelCase へ揃える)。 */
 export const VENUE_OCCURRENCE_COLUMNS =
-  `id, eventId:event_id, slug, startsOn:starts_on, endsOn:ends_on, status, events(${EVENT_SUMMARY_COLUMNS})`;
+  'id, eventId:event_id, slug, startsOn:starts_on, endsOn:ends_on, status, ' +
+  `ratingSum:rating_sum, ratingCount:rating_count, events(${EVENT_SUMMARY_COLUMNS})`;
 
 type VenueOccurrenceRow = z.infer<typeof VenueOccurrenceRowSchema>;
 
@@ -76,6 +82,8 @@ type VenueOccurrenceRow = z.infer<typeof VenueOccurrenceRowSchema>;
  */
 export type VenueOccurrence = Omit<VenueOccurrenceRow, 'events'> & {
   events: NonNullable<VenueOccurrenceRow['events']>;
+  /** カードの評価の欄 (`withCardRatings` が付ける) */
+  rating?: CardRating;
 };
 
 /**
