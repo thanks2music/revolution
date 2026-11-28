@@ -37,8 +37,12 @@ describe('extractJsonObjectCandidates', () => {
     expect(extractJsonObjectCandidates('結果 (use { for blocks):\n```json\n{"a":1}\n```')).toEqual([{ a: 1 }]);
   });
 
-  it('壊れた JSON の内側の小さなオブジェクトは、候補にしない (答えと取り違えないため)', () => {
-    expect(extractJsonObjectCandidates('{"x": {"b": 2},}')).toEqual([]);
+  it('説明文の { と } が本物の JSON を挟んでいても、内側の JSON を取り出す', () => {
+    expect(extractJsonObjectCandidates('メモ: { を含む\n```json\n{"a":1}\n```\n説明 } 終わり')).toEqual([{ a: 1 }]);
+  });
+
+  it('取り出せた JSON の内側のオブジェクトは、別の候補にしない', () => {
+    expect(extractJsonObjectCandidates('{"x": {"b": 2}}')).toEqual([{ x: { b: 2 } }]);
   });
 
   it('閉じていない JSON や配列は候補にしない', () => {

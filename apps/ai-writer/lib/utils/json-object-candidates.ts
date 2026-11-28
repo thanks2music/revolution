@@ -28,10 +28,15 @@ export function extractJsonObjectCandidates(text: string): Record<string, unknow
     }
 
     const parsed = tryParseObject(text.slice(start, end + 1));
-    if (parsed) candidates.push(parsed);
-    // 対応は取れたが JSON ではなかった範囲 (末尾のカンマで壊れた JSON など) の内側は探さない。
-    // 内側の小さなオブジェクトを、答えの JSON と取り違えないため
-    index = end + 1;
+    if (parsed) {
+      candidates.push(parsed);
+      index = end + 1; // 取り出せた JSON の内側は探さない (一番外側だけを候補にする)
+    } else {
+      // 対応は取れたが JSON ではなかった (説明文の `{` と `}` が本物の JSON を挟んでいる時など)。
+      // 内側に本物があるかもしれないので、次の `{` から探し直す。壊れた JSON の内側の小さな
+      // オブジェクトも候補に入るので、使う側が中身で選ぶ (`pickExtractionJson`)
+      index = start + 1;
+    }
   }
 
   return candidates;

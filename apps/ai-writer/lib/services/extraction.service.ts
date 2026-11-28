@@ -95,12 +95,17 @@ export function toNoveltyNames(value: unknown): string[] | null {
   return toStringList(value);
 }
 
+/** 詳細抽出の答えらしい JSON が持つ項目 (どれか 1 つ) */
+const EXTRACTION_ANSWER_KEYS = ['works', '作品名', 'store', '店舗名', 'event_data'];
+
 /**
  * 答えの文章から、詳細抽出の JSON を 1 つ選ぶ (答えが JSON だけの時は呼ばれない)。
  *
  * 文章の中の JSON の候補のうち、`ExtractionResponseSchema` を通る物を使い、複数通れば最後の物
- * (Claude が書き直した版) を使う。通る物が無ければ、候補が 1 つの時だけそれを使い (従来の寛容な読み取りへ進む)、
- * 2 つ以上ならどれか決められないので失敗にする (omt #409、2026-11-29 BOSS 決定)。
+ * (Claude が書き直した版) を使う。通る物が無ければ (項目の欠けなどでよくある)、詳細抽出の答えらしい項目
+ * (`EXTRACTION_ANSWER_KEYS`) を持つ最後の物を使い、従来の寛容な読み取りへ進む。それらしい物も無ければ失敗にする。
+ * 説明文の小さな例や壊れた JSON の内側を答えと取り違え、「作品名が無い」(再試行しない対象外) にしないため
+ * (omt #409、2026-11-29 BOSS 決定)。
  */
 export function pickExtractionJson(response: string): Record<string, unknown> {
   const candidates = extractJsonObjectCandidates(response);
@@ -119,9 +124,12 @@ export function pickExtractionJson(response: string): Record<string, unknown> {
     return valid[valid.length - 1];
   }
 
-  if (candidates.length === 1) return candidates[0];
+  const plausible = candidates.filter((candidate) =>
+    EXTRACTION_ANSWER_KEYS.some((key) => Object.hasOwn(candidate, key))
+  );
+  if (plausible.length > 0) return plausible[plausible.length - 1];
   throw new Error(
-    `${candidates.length} JSON objects in the response and none passes the schema; cannot tell which to use`
+    `${candidates.length} JSON objects in the response and none looks like a detail extraction answer`
   );
 }
 
@@ -487,7 +495,8 @@ export class ExtractionService {
       // AI Provider経由でAPI呼び出し。OpenAI Provider は responseSchema を honor して Structured
       // Outputs (strict mode) で event_data object の完全出力を強制する。
       // Gemini は responseJsonSchema で縛る。Anthropic には、このスキーマは複雑さの上限を超えるので
-      // 送らない (型が複数ある項目 53、上限 16。lib/ai/claude-output-format.ts)。その分は parseResponse が拾う。
+      // 送らない (`_reasoning` を除いても型が複数ある項目 35、上限 16。lib/ai/claude-output-format.ts)。
+      // その分は parseResponse が拾う。
       // ★ Phase 3.5 F: 「どの URL を使い、どの候補を使わなかったか」を入力ハッシュ
       //   とともに 1 レコードへ残す。
       //

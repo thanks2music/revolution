@@ -356,13 +356,15 @@ describe('pickExtractionJson — 答えに JSON が複数ある時 (omt #409)', 
     expect(picked.works).toEqual([{ title: 'テスト作品', title_en: null, is_primary: true }]);
   });
 
-  it('通る物が無くても候補が 1 つなら、それを使う (従来の寛容な読み取りへ進む)', () => {
-    expect(pickExtractionJson('前置き {"作品名": "x"} 後書き')).toEqual({ 作品名: 'x' });
+  it('通る物が無ければ、詳細抽出らしい最後の物を使う (従来の寛容な読み取りへ進む)', () => {
+    expect(pickExtractionJson('{"作品名": "a"} 直します {"作品名": "b"} 例: {"price": 500}')).toEqual({
+      作品名: 'b',
+    });
   });
 
-  it('通る物が無く候補が 2 つ以上なら、どれか決められないので失敗にする', () => {
-    expect(() => pickExtractionJson('{"作品名": "a"} 直します {"作品名": "b"}')).toThrow(
-      'none passes the schema'
+  it('壊れた JSON の内側の小さなオブジェクトを、答えと取り違えない', () => {
+    expect(() => pickExtractionJson('{"works": [{"title": "x"}], "price": {"b": 2},}')).toThrow(
+      'none looks like a detail extraction answer'
     );
   });
 
