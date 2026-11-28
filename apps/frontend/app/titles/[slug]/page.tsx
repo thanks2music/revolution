@@ -26,6 +26,12 @@ import { notFound } from 'next/navigation';
 
 import { ArticleGrid } from '@/components/organisms/ArticleGrid';
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
+import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptCard';
+import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCard';
+import { EXCERPT_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
+import { getTitleReviewsPath, reviewPickerPathFor } from '@/lib/reviews/paths';
+import { averageRating } from '@/lib/reviews/queries';
+import * as Sentry from '@sentry/nextjs';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
 import { getAllArticles } from '@/lib/mdx/articles';
@@ -83,6 +89,21 @@ export default async function TitlePage(props: TitlePageProps) {
   const articles = selectTitleArticles(getAllArticles(), eventSlugs, title.slug);
   const occurrenceCount = eventGroups.reduce((sum, group) => sum + group.occurrences.length, 0);
   const reviewCount = eventGroups.reduce((sum, group) => sum + group.event.ratingCount, 0);
+  const reviewAverage = averageRating(
+    eventGroups.reduce((sum, group) => sum + group.event.ratingSum, 0),
+    reviewCount,
+  );
+  // この作品の口コミ (one-more-time #173)。読めなくても作品のページは出す (欄は 0 件と同じに見せない)
+  const latestReviews =
+    reviewCount > 0
+      ? await listReviewExcerpts({
+          eventIds: eventGroups.map((group) => group.event.id),
+          limit: EXCERPT_REVIEWS_LIMIT,
+        }).catch((error) => {
+          Sentry.captureException(error, { tags: { query: 'title_review_excerpts' } });
+          return null;
+        })
+      : { reviews: [], total: 0 };
 
   return (
     <Layout>
@@ -127,6 +148,49 @@ export default async function TitlePage(props: TitlePageProps) {
             ))}
           </dl>
         </header>
+
+        {latestReviews && (
+          <section className="mb-12" data-testid="title-reviews" aria-labelledby="title-reviews-heading">
+            <div className="mb-4 flex items-baseline justify-between gap-2">
+              <h2
+                id="title-reviews-heading"
+                className="font-display text-2xl font-bold text-ink-strong"
+              >
+                この作品の口コミ
+              </h2>
+              {reviewAverage !== null && (
+                <p className="font-numeric text-sm font-bold tabular-nums text-primary-700">
+                  {reviewCount}件 ・ ★{reviewAverage.toFixed(1)}
+                </p>
+              )}
+            </div>
+            {latestReviews.reviews.length > 0 ? (
+              <>
+                <ul className="grid gap-2.5 md:grid-cols-2">
+                  {latestReviews.reviews.map((review) => (
+                    <li key={review.id}>
+                      <ReviewExcerptCard review={review} />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3">
+                  <Link
+                    href={getTitleReviewsPath(title.slug)}
+                    className="font-display text-sm font-bold text-primary-700 hover:underline"
+                  >
+                    この作品の口コミをすべて見る（{latestReviews.total}件）
+                  </Link>
+                </p>
+              </>
+            ) : (
+              <ReviewsEmptyCard
+                title="この作品の口コミはまだありません"
+                note="行った会場のページから、最初の口コミを書けます。"
+                href={reviewPickerPathFor(title.name)}
+              />
+            )}
+          </section>
+        )}
 
         <section className="mb-12">
           <h2 className="mb-1 font-display text-2xl font-bold text-ink-strong">この作品の企画</h2>

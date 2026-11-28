@@ -20,6 +20,7 @@ function event(id: number, name: string): TitleEvent {
     id,
     slug: `event-${id}`,
     name,
+    ratingSum: 0,
     ratingCount: 0,
     primaryCategory: { slug: 'collabo-cafe', name: 'コラボカフェ' },
   };

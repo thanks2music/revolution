@@ -32,6 +32,13 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
+import {
+  EVENT_VENUES_ANCHOR,
+  EventReviewBar,
+  EventReviewsSummary,
+} from '@/components/molecules/reviews/EventReviewsSummary';
+import { getEventReviewSummary } from '@/lib/reviews/event-summary';
+import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import { getCategory } from '@/lib/category/queries';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
@@ -92,9 +99,16 @@ export default async function EventPage(props: EventPageProps) {
 
   const { event, titles, occurrences, relatedEvents } = data;
   const groups = groupOccurrencesByStatus(occurrences);
+  // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
+  const reviewSummary = await getEventReviewSummary(event.id, occurrences);
+  // 書ける (開催中・終了の) 会場が 1 つも無ければ、固定ボタンは出さない
+  const canReview = occurrences.some(
+    (occurrence) => reviewSectionMode(occurrence.status) === 'full',
+  );
+  const ongoingCount = occurrences.filter((occurrence) => occurrence.status === 'ongoing').length;
 
   return (
-    <Layout>
+    <Layout bottomBar={canReview ? <EventReviewBar ongoingCount={ongoingCount} /> : undefined}>
       <article className="mx-auto w-main py-section-sp md:py-section-pc">
         <nav aria-label="パンくず" className="mb-6 text-sm text-ink-muted">
           <ol className="flex flex-wrap items-center gap-2">
@@ -138,7 +152,14 @@ export default async function EventPage(props: EventPageProps) {
           </p>
         )}
 
-        <section className="mb-12">
+        {occurrences.length > 0 && (
+          <EventReviewsSummary
+            summary={reviewSummary}
+            statuses={occurrences.map((occurrence) => occurrence.status)}
+          />
+        )}
+
+        <section className="mb-12 scroll-mt-24" id={EVENT_VENUES_ANCHOR}>
           <h2 className="mb-1 font-display text-2xl font-bold text-ink-strong">会場を選ぶ</h2>
           <p className="mb-6 text-sm text-ink-muted">
             {occurrences.length > 0
