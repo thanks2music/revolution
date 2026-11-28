@@ -263,11 +263,7 @@ export class ClaudeVisionService implements IVisionApiService {
           max_tokens: claudeMaxTokens(4096),
           ...CLAUDE_THINKING_SETTINGS,
           // 答えの形をカテゴリのスキーマで縛る (Claude にはスキーマなしの JSON モードが無い。omt #409)
-          output_config: buildClaudeOutputConfig(
-            CLAUDE_THINKING_SETTINGS.output_config,
-            claudeVisionResponseJsonSchema(category),
-            `vision ${category}`
-          ),
+          output_config: buildClaudeOutputConfig(claudeVisionResponseJsonSchema(category), `vision ${category}`),
           messages: [
             {
               role: 'user',

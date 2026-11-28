@@ -12,6 +12,8 @@
  */
 
 import type { Anthropic } from '@anthropic-ai/sdk';
+import { CLAUDE_THINKING_SETTINGS } from '../config/claude-models';
+import { isRecord, type RawRecord } from '../utils/llm-values';
 
 /** 型が複数ある項目 (`type` が配列、または `anyOf`) の上限。2026-11-29 に API の 400 の本文で確かめた */
 export const CLAUDE_SCHEMA_UNION_LIMIT = 16;
@@ -19,11 +21,7 @@ export const CLAUDE_SCHEMA_UNION_LIMIT = 16;
 /** `required` に入っていない項目の上限 (公式ドキュメントの表) */
 export const CLAUDE_SCHEMA_OPTIONAL_LIMIT = 24;
 
-type JsonSchema = Record<string, unknown>;
-
-function isRecord(value: unknown): value is JsonSchema {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+type JsonSchema = RawRecord;
 
 /** スキーマの下の全ての節を、自分も含めて返す */
 function collectNodes(schema: unknown, nodes: JsonSchema[] = []): JsonSchema[] {
@@ -100,18 +98,14 @@ export function claudeSchemaLimitViolation(schema: JsonSchema): string | null {
 }
 
 /**
- * `output_config` を作る。`base` (effort など) を残したまま、渡せるスキーマなら `format` を足す。
- * スキーマからは Claude に頼まない項目 (`_reasoning`) を除く。
- *
- * `output_config` は 1 つのオブジェクトなので、`...CLAUDE_THINKING_SETTINGS` の後に別の `output_config` を
- * 書くと effort が消える。必ずこの関数で 1 つにまとめる。
+ * 渡されたスキーマごとの、Claude に送る形 (送れなければ null)。スキーマは各 service のモジュールの定数なので、
+ * 判定と「送らない」の警告は 1 つのスキーマにつき 1 回で済む
  */
-export function buildClaudeOutputConfig(
-  base: Anthropic.OutputConfig,
-  schema: JsonSchema | undefined,
-  label: string
-): Anthropic.OutputConfig {
-  if (!schema) return base;
+const claudeSchemaCache = new WeakMap<JsonSchema, JsonSchema | null>();
+
+function claudeSchemaFor(schema: JsonSchema, label: string): JsonSchema | null {
+  const cached = claudeSchemaCache.get(schema);
+  if (cached !== undefined) return cached;
 
   const claudeSchema = omitPropertiesNotAskedOfClaude(schema) as JsonSchema;
   const violation = claudeSchemaLimitViolation(claudeSchema);
@@ -119,8 +113,25 @@ export function buildClaudeOutputConfig(
     console.warn(
       `[claude-output-format] ${label}: schema not sent to Claude (${violation}); the caller's parser validates the reply`
     );
-    return base;
   }
+  const result = violation ? null : claudeSchema;
+  claudeSchemaCache.set(schema, result);
+  return result;
+}
 
-  return { ...base, format: { type: 'json_schema', schema: claudeSchema } };
+/**
+ * `output_config` を作る。effort は `CLAUDE_THINKING_SETTINGS` の既定 (`effort` を渡せば上書き) で、
+ * 渡せるスキーマなら `format` を足す。スキーマからは Claude に頼まない項目 (`_reasoning`) を除く。
+ *
+ * `output_config` は 1 つのオブジェクトなので、`...CLAUDE_THINKING_SETTINGS` の後に別の `output_config` を
+ * 書くと effort が消える。必ずこの関数で 1 つにまとめる。
+ */
+export function buildClaudeOutputConfig(
+  schema: JsonSchema | undefined,
+  label: string,
+  effort: Anthropic.OutputConfig['effort'] = CLAUDE_THINKING_SETTINGS.output_config.effort
+): Anthropic.OutputConfig {
+  const base: Anthropic.OutputConfig = { ...CLAUDE_THINKING_SETTINGS.output_config, effort };
+  const claudeSchema = schema ? claudeSchemaFor(schema, label) : null;
+  return claudeSchema ? { ...base, format: { type: 'json_schema', schema: claudeSchema } } : base;
 }

@@ -154,11 +154,7 @@ JSON以外の説明文は出力しないでください。`;
         model: this.modelName,
         max_tokens: claudeMaxTokens(1024),
         ...CLAUDE_THINKING_SETTINGS,
-        output_config: buildClaudeOutputConfig(
-          CLAUDE_THINKING_SETTINGS.output_config,
-          RSS_EXTRACTION_RESPONSE_SCHEMA.schema,
-          'rss-extraction'
-        ),
+        output_config: buildClaudeOutputConfig(RSS_EXTRACTION_RESPONSE_SCHEMA.schema, 'rss-extraction'),
         messages: [{ role: 'user', content: prompt }],
       });
 
@@ -291,14 +287,7 @@ JSON以外の説明文は出力しないでください。`;
         model: this.modelName,
         max_tokens: claudeMaxTokens(options?.maxTokens ?? 2048),
         ...CLAUDE_THINKING_SETTINGS,
-        output_config: buildClaudeOutputConfig(
-          {
-            ...CLAUDE_THINKING_SETTINGS.output_config,
-            effort: options?.claudeEffort ?? CLAUDE_THINKING_SETTINGS.output_config.effort,
-          },
-          options?.responseSchema?.schema,
-          stepId
-        ),
+        output_config: buildClaudeOutputConfig(options?.responseSchema?.schema, stepId, options?.claudeEffort),
         system: options?.systemPrompt,
         messages,
       });

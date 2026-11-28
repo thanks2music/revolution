@@ -124,10 +124,10 @@ export function pickExtractionJson(response: string): Record<string, unknown> {
     return valid[valid.length - 1];
   }
 
-  const plausible = candidates.filter((candidate) =>
-    EXTRACTION_ANSWER_KEYS.some((key) => Object.hasOwn(candidate, key))
-  );
-  if (plausible.length > 0) return plausible[plausible.length - 1];
+  const plausible = candidates
+    .filter((candidate) => EXTRACTION_ANSWER_KEYS.some((key) => Object.hasOwn(candidate, key)))
+    .at(-1);
+  if (plausible) return plausible;
   throw new Error(
     `${candidates.length} JSON objects in the response and none looks like a detail extraction answer`
   );
@@ -495,8 +495,7 @@ export class ExtractionService {
       // AI Provider経由でAPI呼び出し。OpenAI Provider は responseSchema を honor して Structured
       // Outputs (strict mode) で event_data object の完全出力を強制する。
       // Gemini は responseJsonSchema で縛る。Anthropic には、このスキーマは複雑さの上限を超えるので
-      // 送らない (`_reasoning` を除いても型が複数ある項目 35、上限 16。lib/ai/claude-output-format.ts)。
-      // その分は parseResponse が拾う。
+      // 送らない (判定は lib/ai/claude-output-format.ts の claudeSchemaLimitViolation)。その分は parseResponse が拾う。
       // ★ Phase 3.5 F: 「どの URL を使い、どの候補を使わなかったか」を入力ハッシュ
       //   とともに 1 レコードへ残す。
       //

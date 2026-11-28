@@ -80,15 +80,29 @@ describe('claudeSchemaLimitViolation', () => {
 describe('buildClaudeOutputConfig', () => {
   const schema = { type: 'object', properties: {}, required: [], additionalProperties: false };
 
-  it('スキーマがあれば format を足し、effort を残す', () => {
-    expect(buildClaudeOutputConfig({ effort: 'low' }, schema, 'step')).toEqual({
+  it('スキーマがあれば format を足し、effort は既定の low を残す', () => {
+    expect(buildClaudeOutputConfig(schema, 'step')).toEqual({
       effort: 'low',
       format: { type: 'json_schema', schema },
     });
   });
 
-  it('スキーマが無ければ base のまま', () => {
-    expect(buildClaudeOutputConfig({ effort: 'low' }, undefined, 'step')).toEqual({ effort: 'low' });
+  it('スキーマが無ければ effort だけ', () => {
+    expect(buildClaudeOutputConfig(undefined, 'step')).toEqual({ effort: 'low' });
+  });
+
+  it('effort を渡せば上書きする', () => {
+    expect(buildClaudeOutputConfig(undefined, 'step', 'medium')).toEqual({ effort: 'medium' });
+  });
+
+  it('上限を超えるスキーマは送らず、警告は 1 つのスキーマにつき 1 回だけ', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const tooComplex = zodToOpenAiSchema(ExtractionResponseSchema, 'E').schema;
+
+    expect(buildClaudeOutputConfig(tooComplex, 'detail-extraction')).toEqual({ effort: 'low' });
+    expect(buildClaudeOutputConfig(tooComplex, 'detail-extraction')).toEqual({ effort: 'low' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 
@@ -130,7 +144,7 @@ describe('omitPropertiesNotAskedOfClaude', () => {
 
   it('buildClaudeOutputConfig は、タイトルのスキーマから _reasoning を除いて送る', () => {
     const schema = zodToOpenAiSchema(TitleResponseSchema, 'T').schema;
-    const config = buildClaudeOutputConfig({ effort: 'medium' }, schema, 'title-generation');
+    const config = buildClaudeOutputConfig(schema, 'title-generation', 'medium');
 
     expect(config.format?.schema).toMatchObject({ required: ['title'] });
     expect(Object.keys((config.format?.schema as { properties: object }).properties)).toEqual(['title']);
