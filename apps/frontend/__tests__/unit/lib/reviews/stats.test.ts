@@ -59,6 +59,7 @@ describe('topAttendance', () => {
       value: 'walk_in',
       count: 6,
       total: 11,
+      percent: 55,
     });
   });
 
@@ -68,7 +69,7 @@ describe('topAttendance', () => {
 
   it('入り方以外の次元は数えない', () => {
     expect(topAttendance([row('queue', 1), { dimension: 'rating', value: '5', count: 9 }])).toEqual(
-      { value: 'queue', count: 1, total: 1 }
+      { value: 'queue', count: 1, total: 1, percent: 100 }
     );
   });
 

@@ -80,6 +80,8 @@ export type TopAttendance = {
   count: number;
   /** 入り方に答えた人数 */
   total: number;
+  /** 答えた人のうち、いちばん多い答えの割合 (0〜100) */
+  percent: number;
 };
 
 /**
@@ -90,9 +92,7 @@ export function topAttendance(rows: StatRow[]): TopAttendance | null {
   const attendance = toReviewStats(rows).attendance;
   const value = mostCommon(attendance);
   if (value === null) return null;
-  return {
-    value,
-    count: attendance.find(bar => bar.value === value)?.count ?? 0,
-    total: totalOf(attendance),
-  };
+  const count = attendance.find(bar => bar.value === value)?.count ?? 0;
+  const total = totalOf(attendance);
+  return { value, count, total, percent: Math.round((count / total) * 100) };
 }

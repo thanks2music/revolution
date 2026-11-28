@@ -218,7 +218,7 @@ async function loadGallery(
   return { photos, total: result.count ?? photos.length };
 }
 
-function reportStatsFailure(error: { message: string }): [] {
+export function reportStatsFailure(error: { message: string }): [] {
   Sentry.captureException(new Error(`failed to load review stats: ${error.message}`), {
     tags: { query: 'occurrence_review_stats' },
   });
@@ -226,8 +226,11 @@ function reportStatsFailure(error: { message: string }): [] {
 }
 
 /** 集計の行を読む。形の合わない行があっても欄ごと落とさず、読めた行だけで出す (読めない行は Sentry へ) */
-function parseStatRows(rows: unknown[]) {
-  const parsed = rows.map(row => StatRowSchema.safeParse(row));
+export function parseStatRows<T extends z.ZodType = typeof StatRowSchema>(
+  rows: unknown[],
+  schema: T = StatRowSchema as unknown as T
+): z.infer<T>[] {
+  const parsed = rows.map(row => schema.safeParse(row));
   const failed = parsed.filter(result => !result.success);
   if (failed.length > 0) {
     Sentry.captureException(failed[0].error, { tags: { query: 'occurrence_review_stats' } });

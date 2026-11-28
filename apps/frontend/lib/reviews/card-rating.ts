@@ -31,7 +31,7 @@ export function cardRating(input: {
     kind: 'rated',
     average,
     count: input.ratingCount,
-    photoCount: input.status === 'ended' ? (input.photoCount ?? null) : null,
+    photoCount: input.status === 'ended' ? input.photoCount : null,
   };
 }
 

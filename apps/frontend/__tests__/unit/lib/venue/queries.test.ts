@@ -546,7 +546,7 @@ describe('getVenueDetail', () => {
     ]);
     // 入り方に答えのある開催だけ。同数は定義の順で先の物 (会場をまたいでまとめない)
     expect(data?.attendance.map(({ occurrence, top }) => [occurrence.id, top])).toEqual([
-      [51, { value: 'walk_in', count: 1, total: 2 }],
+      [51, { value: 'walk_in', count: 1, total: 2, percent: 50 }],
     ]);
   });
 

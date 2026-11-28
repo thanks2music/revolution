@@ -257,7 +257,7 @@ export const getOccurrenceDetail = cache(async function getOccurrenceDetail(
   // 企画が引けない開催は URL としては生きているが実体が無い。404 に倒す。
   if (!eventResult.data) return null;
 
-  const occurrences = await withCardRatings(supabase, toOccurrences(occurrenceResult.data));
+  const occurrences = toOccurrences(occurrenceResult.data);
   const occurrence = occurrences.find((row) => row.slug === occurrenceSlug);
   if (!occurrence) return null;
 
@@ -265,6 +265,10 @@ export const getOccurrenceDetail = cache(async function getOccurrenceDetail(
     occurrence,
     event: EventSchema.parse(eventResult.data),
     titles: parseEmbeddedTitles(titleResult.data),
-    siblings: occurrences.filter((row) => row.slug !== occurrenceSlug),
+    // カードに出すのは他の開催だけ (この開催の評価は口コミの欄が出す)
+    siblings: await withCardRatings(
+      supabase,
+      occurrences.filter((row) => row.slug !== occurrenceSlug),
+    ),
   };
 });

@@ -128,11 +128,7 @@ export const EventOccurrenceCard = ({
       <span className="font-numeric tabular-nums">{formatPeriod(startsOn, endsOn)}</span>
       {formatPeriodTense(status, startsOn)}
     </p>
-    {rating && rating.kind !== 'none' && (
-      <div className="mt-1.5">
-        <CardRating rating={rating} />
-      </div>
-    )}
+    {rating && <CardRating rating={rating} className="mt-1.5" />}
   </Link>
 );
 

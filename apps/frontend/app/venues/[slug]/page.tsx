@@ -185,7 +185,7 @@ export default async function VenuePage(props: VenuePageProps) {
                     <p className="text-sm text-ink-body">
                       {ATTENDANCE_SUMMARY_LABELS[top.value]}
                       <span className="font-numeric tabular-nums">
-                        （{Math.round((top.count / top.total) * 100)}%）
+                        （{top.percent}%）
                       </span>
                     </p>
                   </div>
