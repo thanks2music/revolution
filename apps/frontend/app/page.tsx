@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { getAllArticles } from '@/lib/mdx/articles';
 import { PaginatedArticleGrid } from '@/components/organisms/PaginatedArticleGrid';
 import { OngoingOccurrenceCard } from '@/components/molecules/OngoingOccurrenceCard';
+import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptCard';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
 import { SignupBenefit } from '@/components/molecules/SignupBenefit';
 import {
@@ -12,7 +13,10 @@ import {
   ONGOING_RAIL_LIMIT,
   pickOngoingTitles,
 } from '@/lib/home/queries';
+import { HOME_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
+import { REVIEWS_PATH } from '@/lib/reviews/paths';
 import { getTitleUrl } from '@/lib/title/title-url';
+import * as Sentry from '@sentry/nextjs';
 import { siteConfig } from '@/lib/metadata';
 
 export const revalidate = 120; // ISR
@@ -34,7 +38,17 @@ export default async function Home() {
   const articles = getAllArticles();
   // 開催中は rail とピックアップ作品の**両方**が使うので 1 回だけ引く
   // (`pickOngoingTitles` は純粋関数で、同じ `occurrence_view` を 2 周しない)。
-  const ongoing = await listOngoingOccurrences();
+  const [ongoing, latestReviews] = await Promise.all([
+    listOngoingOccurrences(),
+    // 新着の口コミ (one-more-time #173)。読めなくてもトップは出す (帯だけを出さない)
+    listReviewExcerpts({ limit: HOME_REVIEWS_LIMIT, withCount: false }).then(
+      page => page?.reviews ?? [],
+      error => {
+        Sentry.captureException(error, { tags: { query: 'home_review_excerpts' } });
+        return [];
+      }
+    ),
+  ]);
   // ピックアップ作品は**全件**から数える (rail の表示上限で集計が歪まないように)。
   const titlePicks = pickOngoingTitles(ongoing);
   const railOccurrences = ongoing.slice(0, ONGOING_RAIL_LIMIT);
@@ -47,6 +61,7 @@ export default async function Home() {
   const visibleSections = [
     'explore',
     ongoing.length > 0 && 'now',
+    latestReviews.length > 0 && 'reviews',
     'articles',
     titlePicks.length > 0 && 'titles',
     'about',
@@ -183,6 +198,38 @@ export default async function Home() {
             {railOccurrences.map((occurrence) => (
               <li key={occurrence.id} className="snap-start">
                 <OngoingOccurrenceCard occurrence={occurrence} rating={occurrence.rating} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/*
+        新着の口コミ (Figma #1 `94:121`、one-more-time #173)。横に流れる帯で、ネタバレの口コミは本文を出さない。
+        公開中の口コミが無いときは帯ごと出さない (⑨ R1 の 0 件)。
+      */}
+      {latestReviews.length > 0 && (
+        <section className="mt-section-sp md:mt-section-pc" data-testid="home-latest-reviews">
+          <div className="w-main mx-auto">
+            <SectionHeader
+              eyebrow={`No. ${sectionNo('reviews')} / Reviews`}
+              title="新着の口コミ"
+              subtitle="行った人の声を、新しい順に"
+              action={
+                <Link
+                  href={REVIEWS_PATH}
+                  className="font-display inline-flex items-center gap-1.5 text-sm tracking-wide text-primary-600 transition-colors hover:text-primary-700"
+                >
+                  すべて見る
+                  <span aria-hidden="true">→</span>
+                </Link>
+              }
+            />
+          </div>
+          <ul className="rail w-main mx-auto">
+            {latestReviews.map(review => (
+              <li key={review.id} className="w-68 shrink-0 snap-start">
+                <ReviewExcerptCard review={review} clampBody />
               </li>
             ))}
           </ul>

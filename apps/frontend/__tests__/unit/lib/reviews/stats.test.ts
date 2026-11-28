@@ -1,4 +1,11 @@
-import { barPercent, mostCommon, toReviewStats, topAttendance, totalOf } from '@/lib/reviews/stats';
+import {
+  averageOf,
+  barPercent,
+  mostCommon,
+  toReviewStats,
+  topAttendance,
+  totalOf,
+} from '@/lib/reviews/stats';
 
 describe('toReviewStats', () => {
   it('次元ごとに定義の順で並べ、0 件も含める。知らない値は捨てる', () => {
@@ -75,5 +82,29 @@ describe('topAttendance', () => {
 
   it('答えが無ければ null', () => {
     expect(topAttendance([])).toBeNull();
+  });
+});
+
+describe('toReviewStats (開催をまたいだ行)', () => {
+  it('同じ値の行は足す (#5 の全会場の合算)', () => {
+    const stats = toReviewStats([
+      { dimension: 'attendance', value: 'walk_in', count: 2 },
+      { dimension: 'attendance', value: 'walk_in', count: 3 },
+      { dimension: 'attendance', value: 'lottery', count: 1 },
+    ]);
+    expect(stats.attendance.find(bar => bar.value === 'walk_in')?.count).toBe(5);
+    expect(stats.attendance.find(bar => bar.value === 'lottery')?.count).toBe(1);
+  });
+});
+
+describe('averageOf', () => {
+  it('合計と件数をまとめてから平均する (件数の多い物ほど重い)', () => {
+    expect(
+      averageOf([
+        { ratingSum: 8, ratingCount: 2 },
+        { ratingSum: 3, ratingCount: 1 },
+      ])
+    ).toBe(3.7);
+    expect(averageOf([{ ratingSum: 0, ratingCount: 0 }])).toBeNull();
   });
 });

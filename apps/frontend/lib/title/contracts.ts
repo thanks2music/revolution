@@ -59,6 +59,7 @@ export const TitleEventSchema = EventRowSchema.pick({
   id: true,
   slug: true,
   name: true,
+  ratingSum: true,
   ratingCount: true,
 }).extend({
   /** リンク先 (`/{種別}/{id}`) の種別。null の扱いは `PrimaryCategorySchema`。 */
@@ -72,7 +73,7 @@ export type TitleEvent = z.infer<typeof TitleEventSchema>;
  * `titles!inner` は `.eq('titles.slug', …)` のフィルタを効かせるためだけに
  * 埋め込む (取り出しには使わない)。
  */
-export const TITLE_EVENT_COLUMNS = `events!inner(id, slug, name, ratingCount:rating_count, ${PRIMARY_CATEGORY_EMBED}), titles!inner(slug)`;
+export const TITLE_EVENT_COLUMNS = `events!inner(id, slug, name, ratingSum:rating_sum, ratingCount:rating_count, ${PRIMARY_CATEGORY_EMBED}), titles!inner(slug)`;
 
 /**
  * `event_titles` の埋め込み結果から企画だけを取り出す。

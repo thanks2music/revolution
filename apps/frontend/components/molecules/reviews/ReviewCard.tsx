@@ -1,12 +1,9 @@
 import { Avatar } from '@/components/molecules/profile/Avatar';
 import { formatJstDotDate } from '@/lib/date';
 import type { PublicReview } from '@/lib/reviews/queries';
-import {
-  ATTENDANCE_LABELS,
-  FOOD_COST_BAND_LABELS,
-  GOODS_COST_BAND_LABELS,
-  formatVisitedMonth,
-} from '@revolution/reviews/labels';
+import { WITHDRAWN_AUTHOR_NAME } from '@/lib/reviews/author';
+import { reviewFacts } from '@/lib/reviews/facts';
+import { formatVisitedMonth } from '@revolution/reviews/labels';
 
 import { HelpfulButton } from './HelpfulButton';
 import { ReportReviewMenu } from './ReportReviewMenu';
@@ -19,18 +16,14 @@ import { SpoilerBody } from './SpoilerBody';
  * 投稿者のプロフィール画像は、公開の時だけ出し、それ以外は頭文字 (#171)
  */
 export function ReviewCard({ review }: { review: PublicReview }) {
-  const facts = [
-    review.attendance && ATTENDANCE_LABELS[review.attendance],
-    review.foodCostBand && `飲食 ${FOOD_COST_BAND_LABELS[review.foodCostBand]}`,
-    review.goodsCostBand && `グッズ ${GOODS_COST_BAND_LABELS[review.goodsCostBand]}`,
-  ].filter(Boolean);
+  const facts = reviewFacts(review);
   const body = review.body && (
     <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-body">{review.body}</p>
   );
   const photos = review.photos.length > 0 && (
     <ul
       className="flex flex-wrap gap-1"
-      aria-label={`${review.authorName ?? '退会済みユーザー'}さんの口コミの写真`}
+      aria-label={`${review.authorName ?? WITHDRAWN_AUTHOR_NAME}さんの口コミの写真`}
     >
       {review.photos.map((photo, index) => (
         <li key={photo.id}>
@@ -55,7 +48,7 @@ export function ReviewCard({ review }: { review: PublicReview }) {
           <p
             className={`truncate text-[13px] font-bold ${review.authorName ? 'text-ink-strong' : 'text-ink-muted'}`}
           >
-            {review.authorName ?? '退会済みユーザー'}
+            {review.authorName ?? WITHDRAWN_AUTHOR_NAME}
           </p>
           {review.visitedMonth && (
             <p className="text-xs text-ink-muted">{formatVisitedMonth(review.visitedMonth)} 訪問</p>
@@ -64,7 +57,7 @@ export function ReviewCard({ review }: { review: PublicReview }) {
         <ReviewStars rating={review.rating} className="text-[15px]" />
         <ReportReviewMenu
           reviewId={review.id}
-          authorName={review.authorName ?? '退会済みユーザー'}
+          authorName={review.authorName ?? WITHDRAWN_AUTHOR_NAME}
           authorAvatar={review.authorAvatar}
         />
       </header>

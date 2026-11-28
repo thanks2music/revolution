@@ -24,6 +24,7 @@ export const APP_ROUTE_SEGMENTS = [
   'mypage',
   'onboarding',
   'review',
+  'reviews',
   'titles',
   'venues',
 ] as const;
