@@ -318,7 +318,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Banner({
+export function Banner({
   tone,
   title,
   children,

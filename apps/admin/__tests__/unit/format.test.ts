@@ -11,6 +11,7 @@ import {
   headlineOf,
   detailKind,
   historyLine,
+  imageReportReasonsLabel,
   reportReasonsLabel,
   queuePosition,
   queueOrder,
@@ -149,5 +150,16 @@ describe('reportReasonsLabel', () => {
         { code: 'spam', count: 1 },
       ])
     ).toBe('グッズの譲渡・転売の呼びかけ（2）、宣伝・スパム・開催と無関係（1）');
+  });
+});
+
+describe('imageReportReasonsLabel (#172)', () => {
+  it('画像向けの言葉で並べる (宣伝・スパムに「開催と無関係」を付けない)', () => {
+    expect(
+      imageReportReasonsLabel([
+        { code: 'spam', count: 2 },
+        { code: 'personal_info', count: 1 },
+      ])
+    ).toBe('宣伝・スパム（2）、個人情報・他人の顔（1）');
   });
 });

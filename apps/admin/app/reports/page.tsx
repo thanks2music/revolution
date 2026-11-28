@@ -18,7 +18,7 @@ export default async function ReportsPage({
 }) {
   const session = await getAdminSession();
   if (!session) redirect('/forbidden');
-  const { reports, counts } = await loadQueues(session.supabase);
+  const { reports, imageReports, counts } = await loadQueues(session.supabase);
   const { notice, title } = await searchParams;
 
   return (
@@ -27,7 +27,7 @@ export default async function ReportsPage({
       <main className="mx-auto max-w-6xl lg:grid lg:grid-cols-[minmax(320px,420px)_1fr] lg:gap-6 lg:p-6">
         <div className="bg-surface lg:self-start lg:rounded-2xl lg:border lg:border-line">
           <QueueTabs active="reports" counts={counts} />
-          <ReportList items={reports} />
+          <ReportList items={reports} imageItems={imageReports} />
         </div>
         <div className="hidden items-center justify-center rounded-2xl border border-dashed border-line text-sm text-ink-muted lg:flex">
           左の一覧から通報を選んでください

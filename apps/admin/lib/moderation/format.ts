@@ -1,8 +1,12 @@
-import { REPORT_REASON_LABELS } from '@revolution/reviews/labels';
+import {
+  PROFILE_IMAGE_REPORT_REASON_LABELS,
+  REPORT_REASON_LABELS,
+} from '@revolution/reviews/labels';
 import type { ReviewQueueItem } from '@revolution/reviews/moderation';
 import {
   REVIEW_REPORT_REASONS,
   REVIEW_SCREENING_REASONS,
+  type ProfileImageReportReason,
   type ReviewReportReason,
 } from '@revolution/schemas/review-constants';
 
@@ -217,4 +221,13 @@ export function reviewStateLabel(status: string): string {
 /** 通報の理由ごとの件数 (例: 「グッズの譲渡・転売の呼びかけ（2）、宣伝・スパム・開催と無関係（1）」、Figma 16) */
 export function reportReasonsLabel(reasons: { code: ReviewReportReason; count: number }[]): string {
   return reasons.map(({ code, count }) => `${REPORT_REASON_LABELS[code]}（${count}）`).join('、');
+}
+
+/** プロフィール画像の通報の理由と件数 (#172)。「個人情報・他人の顔（2）、その他（1）」 */
+export function imageReportReasonsLabel(
+  reasons: { code: ProfileImageReportReason; count: number }[]
+): string {
+  return reasons
+    .map(({ code, count }) => `${PROFILE_IMAGE_REPORT_REASON_LABELS[code]}（${count}）`)
+    .join('、');
 }

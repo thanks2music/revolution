@@ -7,6 +7,9 @@ const MESSAGES = {
   hidden: (title: string) => `${title} の口コミを非公開にしました`,
   kept: (title: string) => `${title} の口コミを直して、公開のままにしました`,
   dismissed: (title: string) => `${title} の通報を問題なしで閉じました`,
+  // プロフィール画像の通報の処理 (#172)。title は会員の名前
+  image_removed: (title: string) => `${title} さんのプロフィール画像を外しました`,
+  image_dismissed: (title: string) => `${title} さんのプロフィール画像の通報を問題なしで閉じました`,
 } as const;
 
 export type NoticeKind = keyof typeof MESSAGES;

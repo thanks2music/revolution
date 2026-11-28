@@ -27,7 +27,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
   const session = await getAdminSession();
   if (!session) redirect('/forbidden');
-  const [{ reports, counts: tabCounts }, detail] = await Promise.all([
+  const [{ reports, imageReports, counts: tabCounts }, detail] = await Promise.all([
     loadQueues(session.supabase),
     getReviewForModeration(session.supabase, getReviewPhotoStorage(), reviewId),
   ]);
@@ -55,7 +55,11 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       <main className="mx-auto max-w-6xl lg:grid lg:grid-cols-[minmax(320px,420px)_1fr] lg:gap-6 lg:p-6">
         <div className="hidden bg-surface lg:block lg:self-start lg:rounded-2xl lg:border lg:border-line">
           <QueueTabs active="reports" counts={tabCounts} />
-          <ReportList items={reports} selectedId={reviewId} />
+          <ReportList
+            items={reports}
+            imageItems={imageReports}
+            selected={{ kind: 'review', id: reviewId }}
+          />
         </div>
         {openReports.length === 0 ? (
           <div className="bg-surface px-4 py-6 text-sm text-ink-body lg:self-start lg:rounded-2xl lg:border lg:border-line lg:px-6">

@@ -2,6 +2,7 @@
 
 /**
  * BOSS の通報の処理 (one-more-time #168)。非公開にする / 直して公開のままにする / 問題なしにする。
+ * プロフィール画像の通報 (#172) は、外す / 問題なしにする。
  *
  * - admin かは Auth のサーバーに聞いて確かめ (getAdminSession)、DB の関数の中でも確かめる (二段)
  * - 書けたら通報の一覧へ戻し、知らせを出す
@@ -11,7 +12,7 @@ import * as Sentry from '@sentry/nextjs';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { handleReviewReports } from '@revolution/reviews/reports';
+import { handleImageReports, handleReviewReports } from '@revolution/reviews/reports';
 import { REVIEW_REPORT_REASONS } from '@revolution/schemas/review';
 
 import { moderationDeps } from '@/lib/moderation/deps';
@@ -66,4 +67,37 @@ export async function handleReportsAction(
   // 知らせは DB が記録した処理から決める。redirect は例外で戻るので、try の外で呼ぶ
   const notice: NoticeKind = outcome.action;
   redirect(`/reports?${new URLSearchParams({ notice, title })}`);
+}
+
+const HandleImageSchema = z.object({
+  profileId: z.uuid(),
+  /** 知らせに出す名前 (会員の表示名) */
+  name: z.string().transform(name => name.slice(0, 200)),
+  /** 画面で見た未処理の通報 (これだけを閉じる) */
+  reportIds: z.array(z.number().int().positive()).min(1).max(500),
+  outcome: z.enum(['remove', 'dismiss']),
+});
+
+export type ImageReportActionResult =
+  { kind: 'superseded' } | { kind: 'forbidden' } | { kind: 'error' };
+
+/** プロフィール画像の通報を処理する (#172)。外すと本人は頭文字に戻り、以後は画像を設定できない */
+export async function handleImageReportsAction(
+  input: z.input<typeof HandleImageSchema>
+): Promise<ImageReportActionResult> {
+  const parsed = HandleImageSchema.safeParse(input);
+  if (!parsed.success) return { kind: 'error' };
+  const { name, ...rest } = parsed.data;
+  let outcome;
+  try {
+    const deps = await moderationDeps();
+    if (!deps) return { kind: 'forbidden' };
+    outcome = await handleImageReports(deps, rest);
+  } catch (error) {
+    Sentry.captureException(error, { tags: { action: 'admin.handleImageReports' } });
+    return { kind: 'error' };
+  }
+  if (outcome.kind !== 'applied') return outcome;
+  const notice: NoticeKind = outcome.action;
+  redirect(`/reports?${new URLSearchParams({ notice, title: name })}`);
 }
