@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 
 import {
@@ -95,4 +96,30 @@ export function topAttendance(rows: StatRow[]): TopAttendance | null {
   const count = attendance.find(bar => bar.value === value)?.count ?? 0;
   const total = totalOf(attendance);
   return { value, count, total, percent: Math.round((count / total) * 100) };
+}
+
+/** 星の平均 (小数 1 桁に丸める)。0 件なら null */
+export function averageRating(sum: number, count: number): number | null {
+  return count > 0 ? Math.round((sum / count) * 10) / 10 : null;
+}
+
+/** 集計のビューが読めなかった時。Sentry に送り、欄を出さない (空の行) */
+export function reportStatsFailure(error: { message: string }): [] {
+  Sentry.captureException(new Error(`failed to load review stats: ${error.message}`), {
+    tags: { query: 'occurrence_review_stats' },
+  });
+  return [];
+}
+
+/**
+ * 集計の行を読む。形の合わない行があっても欄ごと落とさず、読めた行だけで出す (読めない行は Sentry へ)。
+ * 開催をまたいで読む時は、`occurrence_id` を足したスキーマを渡す
+ */
+export function parseStatRows<T extends z.ZodType>(rows: unknown[], schema: T): z.infer<T>[] {
+  const parsed = rows.map(row => schema.safeParse(row));
+  const failed = parsed.filter(result => !result.success);
+  if (failed.length > 0) {
+    Sentry.captureException(failed[0].error, { tags: { query: 'occurrence_review_stats' } });
+  }
+  return parsed.flatMap(result => (result.success ? [result.data as z.infer<T>] : []));
 }

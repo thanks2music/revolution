@@ -3,7 +3,7 @@ import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import { z } from 'zod';
 
-import { averageRating } from '@/lib/reviews/queries';
+import { averageRating } from '@/lib/reviews/stats';
 import type { createPublicClient } from '@/lib/supabase/public';
 
 /**

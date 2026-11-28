@@ -3,8 +3,13 @@ import { cache } from 'react';
 import { z } from 'zod';
 
 import { withCardRatings } from '@/lib/reviews/card-rating';
-import { parseStatRows, reportStatsFailure } from '@/lib/reviews/queries';
-import { StatRowSchema, topAttendance, type TopAttendance } from '@/lib/reviews/stats';
+import {
+  parseStatRows,
+  reportStatsFailure,
+  StatRowSchema,
+  topAttendance,
+  type TopAttendance,
+} from '@/lib/reviews/stats';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
