@@ -26,7 +26,10 @@ export type EventReviewSummary = {
   /** 全会場の星の平均 (小数 1 桁)。0 件なら null */
   ratingAverage: number | null;
   ratingCount: number;
-  /** 全会場の写真の枚数 (ネタバレ・非公開を除く)。読めなかった時は null */
+  /**
+   * 全会場の写真の枚数 (ネタバレ・非公開を除く)。読めなかった時は null。カードの枚数は終わった開催だけに
+   * 出すが、企画全体の「投稿写真」は開催中の会場の写真も数える (Figma 5 の企画全体のサマリ)
+   */
   photoCount: number | null;
   /** 会場ごとの平均の幅。評価のある会場が 2 つ以上の時だけ */
   ratingRange: { min: number; max: number } | null;
@@ -82,7 +85,11 @@ export async function getEventReviewSummary(
     ratingRange: ratingRangeOf(occurrences),
   };
   const reviewed = occurrences.filter(occurrence => occurrence.ratingCount > 0).map(o => o.id);
-  if (reviewed.length === 0 || !hasPublicSupabaseCredentials()) {
+  if (!hasPublicSupabaseCredentials()) {
+    // 読めない環境 (資格情報の無いビルド)。写真の枚数は「読めなかった」として出さない
+    return { ...base, photoCount: null, stats: toReviewStats([]), excerpts: [] };
+  }
+  if (reviewed.length === 0) {
     return { ...base, photoCount: 0, stats: toReviewStats([]), excerpts: [] };
   }
 

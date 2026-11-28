@@ -134,7 +134,8 @@ test('口コミの無い作品は「行った開催を選んで口コミを書�
   await expect(page.getByText('この作品の口コミをすべて見る')).toHaveCount(0);
 });
 
-test('一覧の ?page= が正の整数でなければ 404', async ({ page }) => {
-  const response = await page.goto('/reviews?page=0');
-  expect(response?.status()).toBe(404);
+test('一覧の ?page= が正の整数でない時と、最後のページより先は 404', async ({ page }) => {
+  expect((await page.goto('/reviews?page=0'))?.status()).toBe(404);
+  // PostgREST は範囲が行を超えると 416 を返す。500 にせず 404 にする
+  expect((await page.goto('/reviews?page=9999'))?.status()).toBe(404);
 });

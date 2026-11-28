@@ -127,6 +127,9 @@ export async function listReviewExcerpts(input: {
     .order('submitted_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + input.limit - 1);
+  // 最後より先のページ: PostgREST は件数を数える時、範囲が行を超えると 416 (PGRST103) を返す。
+  // 空のページとして返し、ページの側で 404 にする (件数は 0 にし、1 ページ目より先を無いページにする)
+  if (result.error?.code === 'PGRST103') return { reviews: [], total: 0 };
   if (result.error) throw new Error(`failed to load review excerpts: ${result.error.message}`);
 
   return {

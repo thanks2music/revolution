@@ -99,12 +99,12 @@ export default async function EventPage(props: EventPageProps) {
 
   const { event, titles, occurrences, relatedEvents } = data;
   const groups = groupOccurrencesByStatus(occurrences);
-  // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
-  const reviewSummary = await getEventReviewSummary(event.id, occurrences);
-  // 書ける (開催中・終了の) 会場が 1 つも無ければ、固定ボタンは出さない
+  // 書ける (開催中・終了の) 会場が 1 つも無ければ、口コミの欄も固定ボタンも出さない
   const canReview = occurrences.some(
     (occurrence) => reviewSectionMode(occurrence.status) === 'full',
   );
+  // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
+  const reviewSummary = canReview ? await getEventReviewSummary(event.id, occurrences) : null;
   const ongoingCount = occurrences.filter((occurrence) => occurrence.status === 'ongoing').length;
 
   return (
@@ -152,7 +152,8 @@ export default async function EventPage(props: EventPageProps) {
           </p>
         )}
 
-        {occurrences.length > 0 && (
+        {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
+        {reviewSummary && (
           <EventReviewsSummary
             summary={reviewSummary}
             statuses={occurrences.map((occurrence) => occurrence.status)}

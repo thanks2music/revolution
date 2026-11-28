@@ -11,17 +11,23 @@ import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCar
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
 import { listReviewExcerpts, REVIEW_LIST_PAGE_SIZE } from '@/lib/reviews/excerpts';
-import { parsePageParam, REVIEW_PICKER_PATH, REVIEWS_PATH } from '@/lib/reviews/paths';
+import { parsePageParam, REVIEW_PICKER_PATH, REVIEWS_PATH, withPage } from '@/lib/reviews/paths';
 import type { PageProps } from '@/types/page-props';
 
-export const metadata: Metadata = generateContentMetadata({
-  title: '新着の口コミ',
-  description:
-    'コラボカフェ・ポップアップストア・展示会に行った人の口コミを、新しい順にまとめています。',
-  path: REVIEWS_PATH,
-});
+type ReviewsPageProps = PageProps<Record<string, never>>;
 
-export default async function ReviewsPage(props: PageProps<Record<string, never>>) {
+export async function generateMetadata(props: ReviewsPageProps): Promise<Metadata> {
+  const page = parsePageParam((await props.searchParams)?.page) ?? 1;
+  // 2 ページ目以降は、そのページ自身を正準にする (1 ページ目に寄せると、後のページの口コミが拾われない)
+  return generateContentMetadata({
+    title: page > 1 ? `新着の口コミ (${page} ページ目)` : '新着の口コミ',
+    description:
+      'コラボカフェ・ポップアップストア・展示会に行った人の口コミを、新しい順にまとめています。',
+    path: withPage(REVIEWS_PATH, page),
+  });
+}
+
+export default async function ReviewsPage(props: ReviewsPageProps) {
   const page = parsePageParam((await props.searchParams)?.page);
   if (page === null) notFound();
 

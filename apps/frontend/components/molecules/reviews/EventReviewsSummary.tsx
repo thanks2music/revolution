@@ -1,3 +1,4 @@
+import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 import Link from 'next/link';
 
@@ -38,7 +39,8 @@ export function EventReviewsSummary({
   /** 開催の状態 (開催の内訳の件数に使う) */
   statuses: OccurrenceStatus[];
 }) {
-  const venueCount = statuses.length;
+  // 合算に入るのは、口コミを書ける (開催中・終了の) 会場だけ
+  const venueCount = statuses.filter(status => reviewSectionMode(status) === 'full').length;
   const counts = STATUS_ORDER.map(status => ({
     status,
     count: statuses.filter(s => s === status).length,

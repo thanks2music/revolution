@@ -61,7 +61,7 @@ describe('isTabCurrent (探す)', () => {
     // 探す以外のルートを足したときに気づけるよう、全ルートの分類をここで固定する
     // (`APP_ROUTE_SEGMENTS` は `reserved-segments.test.ts` が `app/` と照合している)。
     // ルートを足してここが落ちたら、探すなら下の一覧へ、そうでなければ EXPLORE_EXCLUDES へ。
-    const EXPLORE_ROUTES = ['events', 'titles', 'venues'];
+    const EXPLORE_ROUTES = ['events', 'reviews', 'titles', 'venues'];
     const unclassified = APP_ROUTE_SEGMENTS.filter(
       (segment) => EXPLORE_ROUTES.includes(segment) === EXPLORE_EXCLUDES.includes(`/${segment}`),
     );

@@ -12,7 +12,12 @@ import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCar
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
 import { listReviewExcerpts, REVIEW_LIST_PAGE_SIZE } from '@/lib/reviews/excerpts';
-import { getTitleReviewsPath, parsePageParam, reviewPickerPathFor } from '@/lib/reviews/paths';
+import {
+  getTitleReviewsPath,
+  parsePageParam,
+  reviewPickerPathFor,
+  withPage,
+} from '@/lib/reviews/paths';
 import { averageRating } from '@/lib/reviews/stats';
 import { getTitleHubData } from '@/lib/title/queries';
 import { getTitleUrl } from '@/lib/title/title-url';
@@ -22,12 +27,14 @@ type TitleReviewsPageProps = PageProps<{ slug: string }>;
 
 export async function generateMetadata(props: TitleReviewsPageProps): Promise<Metadata> {
   const { slug } = await props.params;
+  const page = parsePageParam((await props.searchParams)?.page) ?? 1;
   const data = await getTitleHubData(slug);
   if (!data) return { title: '作品が見つかりません' };
+  // 2 ページ目以降は、そのページ自身を正準にする (`/reviews` と同じ)
   return generateContentMetadata({
-    title: `${data.title.name} の口コミ`,
+    title: `${data.title.name} の口コミ${page > 1 ? ` (${page} ページ目)` : ''}`,
     description: `${data.title.name} のコラボカフェ・イベントに行った人の口コミを、新しい順にまとめています。`,
-    path: getTitleReviewsPath(data.title.slug),
+    path: withPage(getTitleReviewsPath(data.title.slug), page),
   });
 }
 

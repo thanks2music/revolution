@@ -116,6 +116,19 @@ describe('listReviewExcerpts', () => {
     expect(mockCreatePublicClient).not.toHaveBeenCalled();
   });
 
+  it('最後より先のページ (PostgREST の 416、PGRST103) は空のページにする', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: 'PGRST103', message: 'offset' },
+      count: null,
+    });
+    mockCreatePublicClient.mockReturnValue(client);
+    await expect(listReviewExcerpts({ limit: 20, offset: 980 })).resolves.toEqual({
+      reviews: [],
+      total: 0,
+    });
+  });
+
   it('読めなかった時は投げる', async () => {
     const { client } = fakeClient({ data: null, error: { message: 'boom' }, count: null });
     mockCreatePublicClient.mockReturnValue(client);

@@ -28,7 +28,7 @@ export function getTitleReviewsPath(titleSlug: string): string {
   return `${getTitleUrl(titleSlug)}/reviews`;
 }
 
-/** 一覧の 2 ページ目以降 (`?page=N`)。1 ページ目はクエリを付けない (ISR のページ) */
+/** 一覧の 2 ページ目以降 (`?page=N`)。1 ページ目はクエリを付けない (正準の URL を 1 つにする) */
 export function withPage(path: string, page: number): string {
   return page <= 1 ? path : `${path}?page=${page}`;
 }

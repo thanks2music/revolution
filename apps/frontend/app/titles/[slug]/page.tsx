@@ -158,9 +158,10 @@ export default async function TitlePage(props: TitlePageProps) {
               >
                 この作品の口コミ
               </h2>
-              {reviewAverage !== null && (
+              {reviewAverage !== null && latestReviews.total > 0 && (
+                // 件数は一覧と同じ数え方 (公開のページで見える口コミ) にそろえる
                 <p className="font-numeric text-sm font-bold tabular-nums text-primary-700">
-                  {reviewCount}件 ・ ★{reviewAverage.toFixed(1)}
+                  {latestReviews.total}件 ・ ★{reviewAverage.toFixed(1)}
                 </p>
               )}
             </div>
