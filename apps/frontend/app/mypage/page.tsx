@@ -122,6 +122,15 @@ export default async function MyPage() {
               「プロフィールを編集」から別の画像を選べます。
             </p>
           )}
+          {/* 通報を受けて BOSS が外した時 (#172、Figma ⑧ `217:414`)。審査で落ちた時と同じ場所・同じ形 */}
+          {avatar?.removed && (
+            <p
+              role="status"
+              className="rounded-[10px] bg-status-cancelled-surface px-3 py-2.5 text-[11px] text-status-cancelled"
+            >
+              プロフィール画像は、通報を受けて表示をやめました。今後プロフィール画像は設定できません。
+            </p>
+          )}
         </div>
 
         {/* 自分の口コミ (Figma #12 `83:191`) */}

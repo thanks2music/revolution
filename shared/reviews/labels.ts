@@ -1,6 +1,7 @@
 import {
   REVIEW_REPORT_REASONS,
   REVIEW_SCREENING_REASONS,
+  type ProfileImageReportReason,
   type ReviewAttendance,
   type ReviewFoodCostBand,
   type ReviewGoodsCostBand,
@@ -73,6 +74,18 @@ export const REPORT_REASON_LABELS: Record<ReviewReportReason, string> = {
   spoiler_unmarked: 'ネタバレなのに印が無い',
   photo_reposted: '写真の無断転載',
   not_attended: '行っていない人の口コミ',
+  other: 'その他',
+};
+
+/**
+ * プロフィール画像の通報の理由 (仕様 #156、one-more-time #172)。口コミの通報と同じ言葉を使うが、
+ * 「宣伝・スパム」には口コミ向けの「開催と無関係」を付けない
+ */
+export const PROFILE_IMAGE_REPORT_REASON_LABELS: Record<ProfileImageReportReason, string> = {
+  personal_info: '個人情報・他人の顔',
+  abuse: '誹謗中傷・差別・性的表現',
+  spam: '宣伝・スパム',
+  photo_reposted: '写真の無断転載',
   other: 'その他',
 };
 

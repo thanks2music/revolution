@@ -45,6 +45,7 @@ describe('buildSlackMessage の宛先', () => {
       'attention',
     ],
     [{ type: 'review_reported', review: REVIEW, reasonCode: 'resale' }, 'attention'],
+    [{ type: 'profile_image_reported', review: REVIEW, reasonCode: 'spam' }, 'attention'],
     [{ type: 'member_joined', displayName: 'あにめ太郎' }, 'notice'],
     [{ type: 'article_liked', displayName: 'あにめ太郎', articleTitle: '記事' }, 'notice'],
   ])('%o → %s', (notification, destination) => {
@@ -69,6 +70,24 @@ describe('buildSlackMessage の中身', () => {
     const text = sectionText({ type: 'review_reported', review: REVIEW, reasonCode: 'resale' });
     expect(text).toContain('口コミが通報されました (グッズの譲渡・転売の呼びかけ)');
     expect(text).toContain('<https://admin.example.test/reports/42|管理アプリで開く>');
+  });
+
+  it('画像の通報は、画像向けの理由と会員のページへのリンクを載せる。本文と画像は載せない (#172)', () => {
+    const text = sectionText({
+      type: 'profile_image_reported',
+      review: { ...REVIEW, authorId: 'profile-7' },
+      reasonCode: 'spam',
+    });
+    expect(text).toContain('プロフィール画像が通報されました (宣伝・スパム)');
+    expect(text).toContain('あにめ太郎 ・ コラボカフェ 渋谷店');
+    expect(text).not.toContain('楽しかった');
+    expect(text).toContain(
+      '<https://admin.example.test/reports/profiles/profile-7|管理アプリで開く>'
+    );
+    // 投稿者が分からなければリンクを付けない
+    expect(
+      sectionText({ type: 'profile_image_reported', review: REVIEW, reasonCode: 'other' })
+    ).not.toContain('管理アプリで開く');
   });
 
   it('AI の審査の失敗と、迷ったのを見出しで分ける', () => {

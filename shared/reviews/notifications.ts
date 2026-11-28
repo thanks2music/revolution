@@ -6,15 +6,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { presentEnvValue } from '@revolution/slack/env';
 import type { SlackMessage } from '@revolution/slack/post-message';
 import { escapeAndTruncate } from '@revolution/slack/text';
-import type { ReviewReportReason } from '@revolution/schemas/review-constants';
+import type {
+  ProfileImageReportReason,
+  ReviewReportReason,
+} from '@revolution/schemas/review-constants';
 
-import { REPORT_REASON_LABELS } from './labels';
+import { PROFILE_IMAGE_REPORT_REASON_LABELS, REPORT_REASON_LABELS } from './labels';
 import { notifySlack, type SlackDestination, type SlackEnv } from './notify-slack';
 
 /**
  * 会員の動作を Slack で BOSS に知らせる (S4 / one-more-time #169)。
  *
- * - 要対応 (`attention`、BOSS へのメンション): 新しい通報 / AI の審査で BOSS の確認待ちになった口コミ
+ * - 要対応 (`attention`、BOSS へのメンション): 新しい通報 (口コミ・プロフィール画像) / AI の審査で BOSS の
+ *   確認待ちになった口コミ
  * - お知らせ (`notice`): 口コミの投稿・編集して出し直し・削除 / AI の審査の結果 (公開・差し戻し) /
  *   会員登録 / 記事へのいいね
  * - 載せるのは表示名・開催名・星・本文の冒頭・管理アプリへのリンクだけ。メールアドレス・写真・通報した人・
@@ -28,6 +32,8 @@ import { notifySlack, type SlackDestination, type SlackEnv } from './notify-slac
 /** 通知の文に使う口コミの中身 (service role で読む。loadReviewSummary) */
 export type ReviewSummary = {
   reviewId: number;
+  /** 投稿者の profiles.id (画像の通報の管理アプリへのリンクに使う) */
+  authorId?: string | null;
   /** 投稿者の表示名。退会済みなら null */
   authorName: string | null;
   eventName: string;
@@ -51,6 +57,8 @@ export type ReviewNotification =
       trigger?: 'submitted' | 'edited';
     }
   | { type: 'review_reported'; review: ReviewSummary; reasonCode: ReviewReportReason }
+  /** 口コミの投稿者のプロフィール画像が通報された (#172)。画像そのものは載せない */
+  | { type: 'profile_image_reported'; review: ReviewSummary; reasonCode: ProfileImageReportReason }
   | { type: 'member_joined'; displayName: string }
   | { type: 'article_liked'; displayName: string | null; articleTitle: string };
 
@@ -124,7 +132,22 @@ function describe(
         `口コミが通報されました (${REPORT_REASON_LABELS[notification.reasonCode]})`,
         notification.review,
         adminUrl,
-        'reports'
+        { adminPath: `reports/${notification.review.reviewId}` }
+      );
+    case 'profile_image_reported':
+      // 画像の通報は会員ごとのページ (投稿者が分からない時はリンクを付けない)。本文の冒頭は画像に関係ないので
+      // 載せない (投稿者と、どの口コミから通報されたかだけ)
+      return reviewMessage(
+        'attention',
+        `プロフィール画像が通報されました (${PROFILE_IMAGE_REPORT_REASON_LABELS[notification.reasonCode]})`,
+        notification.review,
+        adminUrl,
+        {
+          adminPath: notification.review.authorId
+            ? `reports/profiles/${notification.review.authorId}`
+            : null,
+          excerpt: false,
+        }
       );
     case 'member_joined':
       return {
@@ -150,15 +173,22 @@ function reviewMessage(
   headline: string,
   review: ReviewSummary,
   adminUrl: string | null,
-  adminPage: 'reviews' | 'reports' = 'reviews'
+  options: {
+    /** 管理アプリの中のパス (既定は口コミの確認のページ)。null ならリンクを付けない */
+    adminPath?: string | null;
+    /** 本文の冒頭を載せるか (既定は載せる) */
+    excerpt?: boolean;
+  } = {}
 ) {
+  const adminPath =
+    options.adminPath === undefined ? `reviews/${review.reviewId}` : options.adminPath;
   const place = [review.eventName, review.venueName].filter(Boolean).join(' ');
   const meta = [
     text(review.authorName ?? DELETED_MEMBER),
     text(place),
     review.rating ? `星 ${review.rating}` : null,
   ].filter(Boolean);
-  const excerpt = review.body?.replace(/\s+/g, ' ').trim();
+  const excerpt = options.excerpt === false ? null : review.body?.replace(/\s+/g, ' ').trim();
   return {
     destination,
     headline,
@@ -166,7 +196,7 @@ function reviewMessage(
       meta.join(' ・ '),
       excerpt ? `> ${escapeAndTruncate(excerpt, BODY_EXCERPT_CHARS)}` : null,
     ].filter((line): line is string => Boolean(line)),
-    link: adminUrl ? `<${adminUrl}/${adminPage}/${review.reviewId}|管理アプリで開く>` : null,
+    link: adminUrl && adminPath ? `<${adminUrl}/${adminPath}|管理アプリで開く>` : null,
   };
 }
 
@@ -186,7 +216,7 @@ export async function loadReviewSummary(
   const { data, error } = await db
     .from('reviews')
     .select(
-      'id, rating, body, profiles!user_id(display_name, username, withdrawn_at), occurrences(venue_label, venues(name), events(name))'
+      'id, user_id, rating, body, profiles!user_id(display_name, username, withdrawn_at), occurrences(venue_label, venues(name), events(name))'
     )
     .eq('id', reviewId)
     .maybeSingle();
@@ -194,6 +224,7 @@ export async function loadReviewSummary(
   if (!data) return null;
   const row = data as unknown as {
     id: number;
+    user_id: string | null;
     rating: number | null;
     body: string | null;
     profiles: {
@@ -209,6 +240,7 @@ export async function loadReviewSummary(
   };
   return {
     reviewId: row.id,
+    authorId: row.user_id,
     // 退会した会員は名前を出さない (公開サイトの口コミの一覧と同じ扱い)
     authorName: row.profiles?.withdrawn_at
       ? null

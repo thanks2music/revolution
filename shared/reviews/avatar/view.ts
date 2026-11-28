@@ -9,7 +9,7 @@ import { storedVariantKey, type StoredPhotoFormat } from '../photos/storage';
 /**
  * 公開のプロフィール画像を `<picture>` で出す形 (one-more-time #171)。キーは `profiles.avatar_public_key`
  * (公開の時だけ値がある)。配信側には保管側と同じキーで、段ごとに `<key>/<幅>.<webp|avif>` が置いてある
- * (`./operations.ts` の `avatarVariantKeys`)。形はサーバーで作る。画面 (クライアント) からは型だけを読む
+ * (`./objects.ts` の `avatarVariantKeys`)。形はサーバーで作る。画面 (クライアント) からは型だけを読む
  */
 export type AvatarView = { avifSrcSet: string; webpSrcSet: string; src: string };
 

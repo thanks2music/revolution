@@ -1,15 +1,15 @@
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { getReviewForModeration } from '@revolution/reviews/moderation';
 import { getReviewPhotoStorage } from '@revolution/reviews/photos/storage';
 import { sortReasonCounts } from '@revolution/reviews/reports';
-import type { ReviewReportReason } from '@revolution/schemas/review-constants';
+import {
+  REVIEW_REPORT_REASONS,
+  type ReviewReportReason,
+} from '@revolution/schemas/review-constants';
 
-import { AdminBar } from '@/components/AdminBar';
-import { QueueTabs } from '@/components/QueueTabs';
-import { ReportList } from '@/components/ReportList';
 import { ReportDetail } from '@/components/report/ReportDetail';
+import { ReportPageShell } from '@/components/report/ReportPageShell';
 import { getAdminSession } from '@/lib/auth/admin';
 import { agoLabel } from '@/lib/moderation/format';
 import { loadQueues } from '@/lib/moderation/queues';
@@ -27,7 +27,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
   const session = await getAdminSession();
   if (!session) redirect('/forbidden');
-  const [{ reports, counts: tabCounts }, detail] = await Promise.all([
+  const [queues, detail] = await Promise.all([
     loadQueues(session.supabase),
     getReviewForModeration(session.supabase, getReviewPhotoStorage(), reviewId),
   ]);
@@ -40,55 +40,34 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     counts[report.reasonCode] = (counts[report.reasonCode] ?? 0) + 1;
 
   return (
-    <>
-      <div className="hidden lg:block">
-        <AdminBar email={session.email} />
-      </div>
-      <header className="flex items-center bg-bar px-4 py-3.5 lg:hidden">
-        <Link href="/reports" className="flex items-center gap-2 text-white">
-          <span aria-hidden className="text-base font-bold">
-            ←
-          </span>
-          <span className="font-display text-[15px] font-bold">通報の確認</span>
-        </Link>
-      </header>
-      <main className="mx-auto max-w-6xl lg:grid lg:grid-cols-[minmax(320px,420px)_1fr] lg:gap-6 lg:p-6">
-        <div className="hidden bg-surface lg:block lg:self-start lg:rounded-2xl lg:border lg:border-line">
-          <QueueTabs active="reports" counts={tabCounts} />
-          <ReportList items={reports} selectedId={reviewId} />
-        </div>
-        {openReports.length === 0 ? (
-          <div className="bg-surface px-4 py-6 text-sm text-ink-body lg:self-start lg:rounded-2xl lg:border lg:border-line lg:px-6">
-            この口コミに未処理の通報はありません。
-            <Link href="/reports" className="mt-3 block font-bold text-primary">
-              ‹ 通報の一覧に戻る
-            </Link>
-          </div>
-        ) : (
-          // 読み直した時 (写真・状態・通報が変わった) に、印と知らせを作り直す
-          <ReportDetail
-            key={`${review.id}:${review.submitted_at}:${review.status}:${photos.map(photo => photo.id).join(',')}:${openReports.map(report => report.id).join(',')}`}
-            review={{
-              id: review.id,
-              status: review.status,
-              rating: review.rating,
-              body: review.body,
-              visitedOn: review.visited_on,
-              attendance: review.attendance,
-              foodCostBand: review.food_cost_band,
-              goodsCostBand: review.goods_cost_band,
-              hasSpoiler: review.has_spoiler,
-              submittedAt: review.submitted_at,
-            }}
-            title={[event.name, occurrence.venue_name].filter(Boolean).join(' ')}
-            authorName={authorName}
-            photos={photos}
-            reportIds={openReports.map(report => report.id)}
-            reasons={sortReasonCounts(counts)}
-            firstReportedLabel={openReports[0] ? agoLabel(openReports[0].createdAt) : null}
-          />
-        )}
-      </main>
-    </>
+    <ReportPageShell
+      email={session.email}
+      queues={queues}
+      selected={{ kind: 'review', id: reviewId }}
+      emptyText={openReports.length === 0 ? 'この口コミに未処理の通報はありません。' : null}
+    >
+      {/* 読み直した時 (写真・状態・通報が変わった) に、印と知らせを作り直す */}
+      <ReportDetail
+        key={`${review.id}:${review.submitted_at}:${review.status}:${photos.map(photo => photo.id).join(',')}:${openReports.map(report => report.id).join(',')}`}
+        review={{
+          id: review.id,
+          status: review.status,
+          rating: review.rating,
+          body: review.body,
+          visitedOn: review.visited_on,
+          attendance: review.attendance,
+          foodCostBand: review.food_cost_band,
+          goodsCostBand: review.goods_cost_band,
+          hasSpoiler: review.has_spoiler,
+          submittedAt: review.submitted_at,
+        }}
+        title={[event.name, occurrence.venue_name].filter(Boolean).join(' ')}
+        authorName={authorName}
+        photos={photos}
+        reportIds={openReports.map(report => report.id)}
+        reasons={sortReasonCounts(counts, REVIEW_REPORT_REASONS)}
+        firstReportedLabel={openReports[0] ? agoLabel(openReports[0].createdAt) : null}
+      />
+    </ReportPageShell>
   );
 }

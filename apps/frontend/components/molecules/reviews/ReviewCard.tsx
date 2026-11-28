@@ -65,6 +65,7 @@ export function ReviewCard({ review }: { review: PublicReview }) {
         <ReportReviewMenu
           reviewId={review.id}
           authorName={review.authorName ?? '退会済みユーザー'}
+          authorAvatar={review.authorAvatar}
         />
       </header>
 

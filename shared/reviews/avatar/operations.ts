@@ -19,8 +19,9 @@ import {
 } from '@revolution/schemas/review-photo';
 
 import { convertSquareImage, type ConvertReviewPhotoFailure } from '../photos/convert';
-import { storedVariantKey, variantKeys, type ReviewPhotoStorage } from '../photos/storage';
+import { storedVariantKey, type ReviewPhotoStorage } from '../photos/storage';
 
+import { avatarVariantKeys, deleteAvatarObjects } from './objects';
 import type { AvatarScreener } from './screener';
 
 /**
@@ -44,11 +45,6 @@ export type AvatarContext = {
 
 export function avatarKey(prefix: string, profileId: string, imageId: string): string {
   return `${prefix}profiles/${profileId}/${imageId}`;
-}
-
-/** 1 つの画像の、保管側・配信側の物のキー全部 */
-export function avatarVariantKeys(key: string): string[] {
-  return variantKeys(key, AVATAR_WIDTHS);
 }
 
 const ImageIdSchema = z.uuid();
@@ -333,15 +329,6 @@ export async function screenAvatar(
   if (publishFailure !== null) throw publishFailure;
   if (!updated?.length) return { kind: 'skipped' };
   return { kind: 'rejected', reasonCode };
-}
-
-/**
- * 画像の物を保管側と配信側から消す (外した・替えた・落ちた・退会の時)。配信側は CDN のキャッシュも消える。
- * 退会の処理は、auth の会員を消す前にキーを読み、消した後にこれを呼ぶ (退会のトリガがキーを空にするため)
- */
-export async function deleteAvatarObjects(storage: ReviewPhotoStorage, key: string): Promise<void> {
-  const keys = avatarVariantKeys(key);
-  await Promise.all([storage.deleteStored(keys), storage.unpublish(keys)]);
 }
 
 async function deleteTicket(db: SupabaseClient, imageId: string): Promise<void> {

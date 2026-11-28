@@ -28,13 +28,13 @@ test.afterEach(async () => {
   await data.cleanup();
 });
 
-/** 「…」→「通報する」で通報のダイアログを開く */
+/** 「…」→「口コミを通報する」で通報のダイアログを開く */
 async function openReportDialog(page: Page) {
   await page
     .getByTestId('review-card')
     .getByRole('button', { name: /口コミのメニュー/ })
     .click();
-  await page.getByRole('menuitem', { name: '通報する' }).click();
+  await page.getByRole('menuitem', { name: '口コミを通報する' }).click();
   return page.getByTestId('report-dialog');
 }
 

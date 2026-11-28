@@ -126,3 +126,83 @@ test('ネタバレの印を付けて、公開のまま閉じる', async ({ page,
     .single();
   expect(review).toEqual({ status: 'published', has_spoiler: true });
 });
+
+/** 公開中の口コミと、その投稿者の公開中の画像。未ログインの端末から画像を通報する (#172) */
+async function reportedAvatar(reasons: string[]) {
+  const review = await data.createReview({ body: '画像の通報' });
+  const { error } = await data.admin
+    .from('profiles')
+    .update({
+      avatar_key: `preview/profiles/${review.author.userId}/${randomUUID()}`,
+      avatar_status: 'published',
+    })
+    .eq('id', review.author.userId);
+  if (error) throw error;
+  for (const reason of reasons) {
+    const { data: result, error: reportError } = await data.admin.rpc(
+      'submit_profile_image_report',
+      {
+        p_review_id: review.reviewId,
+        p_reason_code: reason,
+        p_reporter_profile_id: null,
+        p_reporter_device_id: randomUUID(),
+      }
+    );
+    if (reportError) throw reportError;
+    expect(result).toBe('accepted');
+  }
+  return review;
+}
+
+test('通報されたプロフィール画像を外すと、本人は以後設定できない (#172)', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { author } = await reportedAvatar(['personal_info', 'personal_info', 'other']);
+  const boss = await data.createMember({ admin: true });
+  await signIn(context, boss, baseURL!);
+
+  await page.goto('/reports');
+  const row = page
+    .getByRole('link')
+    .filter({ hasText: `${author.username} さんのプロフィール画像` });
+  await expect(row).toContainText('画像の通報 3 件');
+  await expect(row).toContainText('個人情報・他人の顔（2）、その他（1）');
+  await row.click();
+
+  await expect(page.getByRole('img', { name: /今のプロフィール画像/ })).toBeVisible();
+  await page.getByRole('button', { name: '画像を外す' }).click();
+
+  await expect(page).toHaveURL(/\/reports\?notice=image_removed/);
+  await expect(page.getByRole('status')).toContainText('さんのプロフィール画像を外しました');
+  await expect(page.getByRole('link').filter({ hasText: 'さんのプロフィール画像' })).toHaveCount(0);
+
+  const { data: profile } = await data.admin
+    .from('profiles')
+    .select('avatar_key, avatar_status, avatar_removed_at')
+    .eq('id', author.userId)
+    .single();
+  expect(profile).toMatchObject({ avatar_key: null, avatar_status: 'removed' });
+  expect(profile!.avatar_removed_at).not.toBeNull();
+});
+
+test('通報されたプロフィール画像を、問題なしで閉じる (#172)', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { author } = await reportedAvatar(['spam']);
+  const boss = await data.createMember({ admin: true });
+  await signIn(context, boss, baseURL!);
+
+  await page.goto(`/reports/profiles/${author.userId}`);
+  await page.getByRole('button', { name: '問題なしにする' }).click();
+  await expect(page).toHaveURL(/\/reports\?notice=image_dismissed/);
+  const { data: profile } = await data.admin
+    .from('profiles')
+    .select('avatar_status')
+    .eq('id', author.userId)
+    .single();
+  expect(profile).toEqual({ avatar_status: 'published' });
+});
