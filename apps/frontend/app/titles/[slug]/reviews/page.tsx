@@ -13,7 +13,7 @@ import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
 import { listReviewExcerpts, REVIEW_LIST_PAGE_SIZE } from '@/lib/reviews/excerpts';
 import { getTitleReviewsPath, parsePageParam, reviewPickerPathFor } from '@/lib/reviews/paths';
-import { averageRating } from '@/lib/reviews/queries';
+import { averageRating } from '@/lib/reviews/stats';
 import { getTitleHubData } from '@/lib/title/queries';
 import { getTitleUrl } from '@/lib/title/title-url';
 import type { PageProps } from '@/types/page-props';

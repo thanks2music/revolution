@@ -130,7 +130,10 @@ export async function listReviewExcerpts(input: {
   if (result.error) throw new Error(`failed to load review excerpts: ${result.error.message}`);
 
   return {
-    reviews: z.array(ExcerptRowSchema).parse(result.data ?? []).map(toReviewExcerpt),
+    reviews: z
+      .array(ExcerptRowSchema)
+      .parse(result.data ?? [])
+      .map(toReviewExcerpt),
     total: result.count ?? 0,
   };
 }

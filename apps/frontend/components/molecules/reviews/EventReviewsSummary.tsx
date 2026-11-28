@@ -11,7 +11,13 @@ import { VisitorData } from './ReviewStatsBars';
 /** 「会場を選ぶ」の見出しの id (#5 の「会場ごとに見る」と固定ボタンの飛び先) */
 export const EVENT_VENUES_ANCHOR = 'venues';
 
-const STATUS_ORDER: OccurrenceStatus[] = ['ongoing', 'scheduled', 'unscheduled', 'ended', 'cancelled'];
+const STATUS_ORDER: OccurrenceStatus[] = [
+  'ongoing',
+  'scheduled',
+  'unscheduled',
+  'ended',
+  'cancelled',
+];
 const STATUS_DOT: Record<OccurrenceStatus, string> = {
   ongoing: 'bg-primary-500',
   scheduled: 'bg-ink-muted',
@@ -75,7 +81,10 @@ export function EventReviewsSummary({
             <ul className="flex flex-col gap-0.5 text-xs text-ink-body">
               {counts.map(({ status, count }) => (
                 <li key={status} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className={`size-2 rounded-full ${STATUS_DOT[status]}`} />
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 rounded-full ${STATUS_DOT[status]}`}
+                  />
                   {OCCURRENCE_STATUS_LABELS[status]} {count}
                 </li>
               ))}

@@ -30,7 +30,7 @@ import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptC
 import { ReviewsEmptyCard } from '@/components/molecules/reviews/ReviewsEmptyCard';
 import { EXCERPT_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
 import { getTitleReviewsPath, reviewPickerPathFor } from '@/lib/reviews/paths';
-import { averageRating } from '@/lib/reviews/queries';
+import { averageRating } from '@/lib/reviews/stats';
 import * as Sentry from '@sentry/nextjs';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';

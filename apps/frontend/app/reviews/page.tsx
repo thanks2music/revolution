@@ -16,7 +16,8 @@ import type { PageProps } from '@/types/page-props';
 
 export const metadata: Metadata = generateContentMetadata({
   title: '新着の口コミ',
-  description: 'コラボカフェ・ポップアップストア・展示会に行った人の口コミを、新しい順にまとめています。',
+  description:
+    'コラボカフェ・ポップアップストア・展示会に行った人の口コミを、新しい順にまとめています。',
   path: REVIEWS_PATH,
 });
 

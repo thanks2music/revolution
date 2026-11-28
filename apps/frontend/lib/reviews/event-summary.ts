@@ -8,8 +8,14 @@ import {
   listReviewExcerpts,
   type ReviewExcerpt,
 } from '@/lib/reviews/excerpts';
-import { averageRating, parseStatRows, reportStatsFailure } from '@/lib/reviews/queries';
-import { StatRowSchema, toReviewStats, type ReviewStats } from '@/lib/reviews/stats';
+import {
+  averageRating,
+  parseStatRows,
+  reportStatsFailure,
+  StatRowSchema,
+  toReviewStats,
+  type ReviewStats,
+} from '@/lib/reviews/stats';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
 /**
