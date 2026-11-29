@@ -7,11 +7,7 @@ import { ArticleCard } from '@/components/molecules/ArticleCard';
 import { OngoingOccurrenceCard } from '@/components/molecules/OngoingOccurrenceCard';
 import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptCard';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
-import {
-  listOngoingOccurrences,
-  ONGOING_RAIL_LIMIT,
-  pickOngoingTitles,
-} from '@/lib/home/queries';
+import { listOngoingOccurrences, ONGOING_RAIL_LIMIT, pickOngoingTitles } from '@/lib/home/queries';
 import { HOME_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
 import { REVIEWS_PATH } from '@/lib/reviews/paths';
 import { getTitleUrl } from '@/lib/title/title-url';
@@ -77,7 +73,6 @@ export default async function Home() {
   const exploreHints = buildExploreHints(ongoing);
   const { firstLine, secondLine } = CATCH_COPY_LONG;
 
-
   return (
     <Layout hidePt headerVariant="home">
       {/*
@@ -99,7 +94,10 @@ export default async function Home() {
             <span className="text-primary-600">{secondLine.accent}</span>
             {secondLine.after}
           </h1>
-          <p data-hero-after className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]">
+          <p
+            data-hero-after
+            className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]"
+          >
             {TAGLINE}
           </p>
           {tickerItems.length > 0 && (
@@ -136,7 +134,7 @@ export default async function Home() {
             `snap-x` でカード単位に止まる。
           */}
           <ul className="rail w-main mx-auto">
-            {railOccurrences.map((occurrence) => (
+            {railOccurrences.map(occurrence => (
               <li key={occurrence.id} className="snap-start">
                 <OngoingOccurrenceCard occurrence={occurrence} rating={occurrence.rating} />
               </li>
@@ -187,7 +185,7 @@ export default async function Home() {
               action={<MoreLink href="/articles">記事一覧</MoreLink>}
             />
             <ul className="grid gap-3 md:grid-cols-3">
-              {latestArticles.map((article) => (
+              {latestArticles.map(article => (
                 <li key={article.slug}>
                   <ArticleCard article={article} showExcerpt />
                 </li>
@@ -211,7 +209,7 @@ export default async function Home() {
             />
           </div>
           <ul className="rail w-main mx-auto">
-            {titlePicks.map((pick) => (
+            {titlePicks.map(pick => (
               <li key={pick.slug} className="snap-start">
                 <Link
                   href={getTitleUrl(pick.slug)}
@@ -221,8 +219,7 @@ export default async function Home() {
                     {pick.name}
                   </span>
                   <span className="mt-1 text-xs text-ink-muted">
-                    開催中{' '}
-                    <span className="font-numeric tabular-nums">{pick.ongoingCount}</span> 件
+                    開催中 <span className="font-numeric tabular-nums">{pick.ongoingCount}</span> 件
                   </span>
                 </Link>
               </li>

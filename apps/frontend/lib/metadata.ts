@@ -20,7 +20,7 @@ export const siteConfig = {
 };
 
 /**
- * 記事の署名。AI ライターの記事は、MDX の author の値によらず一律でこの名前を出す (2026-11-29 BOSS 確定)
+ * 記事の署名。どの記事も、MDX の author の値によらず一律でこの名前を出す (2026-11-29 BOSS 確定)
  */
 export const EDITORIAL_AUTHOR = `${siteConfig.name}編集部`;
 
