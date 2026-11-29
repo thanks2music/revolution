@@ -41,9 +41,9 @@ for env_name in staging production; do
   outcome_var="${prefix}_INGEST_OUTCOME"
   outcome="${!outcome_var:-}"
   # 動かなかった環境 (手で片方だけを選んだ・staging の失敗で production を止めた) は文面を作らない。
-  # 取り込みの前に cancelled になった環境も送らない: 記事を続けてマージすると、待っていた job は
-  # 新しい run の job に置き換えられて cancelled になる (concurrency の既定)。新しい run が全件を
-  # 取り込むので、対応は要らない
+  # 取り込みの前に cancelled になった環境も送らない: 記事を続けてマージすると、待っていた書き込みの job は
+  # 後の書き込みの run に置き換えられて cancelled になる (concurrency の既定)。後の run が全件を取り込むので、
+  # 対応は要らない。取り込みが止まった時は、composite の timeout で failure になって届く
   if [[ -z "${result}" || "${result}" == "skipped" ]]; then
     continue
   fi
@@ -75,9 +75,12 @@ done
 # staging が失敗して production を止めた時は、production に書いていないことも伝える。
 # staging の文面が無い時 (取り込みの後の step だけが落ち、キューも無い) も、これだけで送る
 if [[ "${DRY_RUN}" != "true" && "${PRODUCTION_PLANNED:-false}" == "true" \
-      && "${PRODUCTION_RESULT:-}" == "skipped" && "${STAGING_RESULT:-}" == "failure" ]]; then
+      && "${PRODUCTION_RESULT:-}" == "skipped" \
+      && ( "${STAGING_RESULT:-}" == "failure" \
+           || ( "${STAGING_RESULT:-}" == "cancelled" \
+                && ( "${STAGING_INGEST_OUTCOME:-}" == "cancelled" || "${STAGING_INGEST_OUTCOME:-}" == "success" ) ) ) ]]; then
   if (( ${#texts[@]} == 0 )); then
-    texts+=("⚠️ staging の取り込みの job が失敗したため、production には取り込んでいません")
+    texts+=("⚠️ staging の取り込みの job が成功しなかったため、production には取り込んでいません")
   fi
   bodies+=("*production*: staging が成功しなかったため、本番には書き込んでいない。staging を直してから target=both で再実行する")
 fi

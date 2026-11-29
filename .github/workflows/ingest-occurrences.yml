@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "取り込み先 (both は staging → production の順)"
+        description: "取り込み先 (both は staging → production の順。production は main からだけ動く)"
         type: choice
         options: [staging, production, both]
         default: staging
@@ -51,8 +51,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: staging
+    # 書き込む run だけを 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの run に
+    # 置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は run ごとの
+    # グループにして、待っていた書き込みの job を押し出さないようにする
     concurrency:
-      group: ingest-staging
+      group: ingest-staging-${{ inputs.dry_run && github.run_id || 'write' }}
       cancel-in-progress: false
     outputs:
       ingest-outcome: ${{ steps.sync.outputs.ingest-outcome }}
@@ -87,18 +90,21 @@ jobs:
   production:
     needs: staging
     # staging を通した時は、staging が成功した時だけ。production だけを手で動かした時は staging は skipped。
-    # main 以外のブランチからの手動実行では、本番には dry-run しか許さない (ブランチのコードで本番に書かないように)
+    # 本番は main からの実行だけ (dry-run も含む)。ブランチのコードに、本番に書けるパスワードを渡さない
     if: >-
       !cancelled()
+      && github.ref == 'refs/heads/main'
       && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both')
       && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
-      && (github.ref == 'refs/heads/main' || inputs.dry_run)
     runs-on: ubuntu-latest
-    # 本番の migration を待つ時間 (最長 20 分) を含む
-    timeout-minutes: 35
+    # 本番の migration を待つ時間 (最長 45 分) を含む
+    timeout-minutes: 60
     environment: production
+    # 書き込む run だけを 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの run に
+    # 置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は run ごとの
+    # グループにして、待っていた書き込みの job を押し出さないようにする
     concurrency:
-      group: ingest-production
+      group: ingest-production-${{ inputs.dry_run && github.run_id || 'write' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -129,7 +135,9 @@ jobs:
             exit 0
           fi
           echo "本番の migration (run $run_id) を待ちます"
-          for _ in $(seq 1 60); do
+          # migration の run は、前の migration の run の後ろで待つことがある (concurrency)。
+          # 1 つの run が最長 13 分ほどなので、2 つ分と待ちを見て 45 分待つ
+          for _ in $(seq 1 135); do
             status=$(gh run view "$run_id" -R "$REPO" --json status --jq .status)
             [ "$status" = "completed" ] && break
             sleep 20
@@ -183,6 +191,11 @@ jobs:
           sparse-checkout: .github
           persist-credentials: false
 
+      # main 以外から production を選んだ時は、production の job が動かない。黙って飛ばさず、注意を残す
+      - name: Warn that production runs only from main
+        if: github.ref != 'refs/heads/main' && (inputs.target == 'production' || inputs.target == 'both')
+        run: echo "::warning title=Production skipped::production への取り込みは main からだけ動きます。このブランチの実行では production に触れていません。"
+
       - name: Build the Slack message
         id: msg
         env:
@@ -197,7 +210,7 @@ jobs:
           PRODUCTION_QUEUE_WARNINGS: ${{ needs.production.outputs.queue-warnings }}
           PRODUCTION_QUEUE_BREAKDOWN: ${{ needs.production.outputs.queue-breakdown }}
           # production に書く予定だった実行か (staging の失敗で production が skipped になったことを伝えるため)
-          PRODUCTION_PLANNED: ${{ github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both' }}
+          PRODUCTION_PLANNED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both') }}
         run: bash .github/scripts/notify/ingest-result-combined.sh
 
       - name: Notify Slack

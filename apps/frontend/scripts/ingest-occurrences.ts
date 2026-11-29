@@ -40,6 +40,8 @@ import {
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const TARGET = process.env.INGEST_TARGET || '対象の DB';
+/** 取り込みの advisory lock の鍵。この DB でほかに advisory lock は使っていない */
+const INGEST_ADVISORY_LOCK_KEY = 7_301_001;
 const indexFlag = process.argv.indexOf('--index');
 const INDEX_PATH =
   indexFlag >= 0 && process.argv[indexFlag + 1]
@@ -156,8 +158,17 @@ async function main(): Promise<void> {
   }
   const client = postgres(dbUrl, { prepare: false });
   const db = drizzle(client);
+  let lockConnection: postgres.ReservedSql | undefined;
 
   try {
+    // 書き込む時は、同じ DB への取り込みを 1 つずつにする。revolution (記事のマージ) と revolution-templates
+    // (一覧の YAML のマージ) の workflow は、GitHub の concurrency では互いを待たない。並ぶと、両方が同じ
+    // 開催を「無い」と読んで insert し、後の方が (event_id, slug) の一意制約で失敗する。
+    // スナップショットはロックを取った後に読む。ロックは接続が閉じると外れる (session pooler で 1 対 1)
+    if (!DRY_RUN) {
+      lockConnection = await client.reserve();
+      await lockConnection`select pg_advisory_lock(${INGEST_ADVISORY_LOCK_KEY})`;
+    }
     const snapshot = await fetchSnapshot(db);
     const plan = planIngest(articles, snapshot);
     const summary = summarizeQueue(plan.queue);
@@ -203,6 +214,8 @@ async function main(): Promise<void> {
     );
     console.log('\n✅ 取り込み完了 (冪等 upsert)。');
   } finally {
+    // ロックを持った接続も、client.end() で閉じる時にロックごと外れる
+    lockConnection?.release();
     await client.end();
   }
 }

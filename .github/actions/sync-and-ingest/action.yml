@@ -57,12 +57,12 @@ runs:
   using: composite
   steps:
     - name: Setup pnpm
-      uses: pnpm/action-setup@v6
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
         package_json_file: ${{ inputs.revolution-path }}/package.json
 
     - name: Setup Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
         node-version-file: ${{ inputs.revolution-path }}/.tool-versions
         cache: pnpm
@@ -120,10 +120,12 @@ runs:
         DRY_RUN: ${{ inputs.dry-run }}
       run: |
         set -euo pipefail
+        # composite の step は timeout-minutes を持てない。止まった時に job の上限 (cancelled) まで待たず、
+        # failure で終わらせて通知に乗せる (通常は 1 分かからない)
         if [ "${DRY_RUN}" = "true" ]; then
-          pnpm seed:masters --dry-run
+          timeout 10m pnpm seed:masters --dry-run
         else
-          pnpm seed:masters
+          timeout 10m pnpm seed:masters
         fi
 
     - name: Ingest occurrences
@@ -135,10 +137,11 @@ runs:
         DRY_RUN: ${{ inputs.dry-run }}
       run: |
         set -euo pipefail
+        # 止まった時は failure で終わらせる (上の seed と同じ理由)
         if [ "${DRY_RUN}" = "true" ]; then
-          pnpm ingest:occurrences --dry-run
+          timeout 10m pnpm ingest:occurrences --dry-run
         else
-          pnpm ingest:occurrences
+          timeout 10m pnpm ingest:occurrences
         fi
 
     - name: Upload manual-review queue
