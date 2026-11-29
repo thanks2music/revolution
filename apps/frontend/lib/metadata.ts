@@ -20,6 +20,11 @@ export const siteConfig = {
 };
 
 /**
+ * 記事の署名。どの記事も、MDX の author の値によらず一律でこの名前を出す (2026-11-29 BOSS 確定)
+ */
+export const EDITORIAL_AUTHOR = `${siteConfig.name}編集部`;
+
+/**
  * 基本メタデータを生成
  */
 export function generateBasicMetadata(): Metadata {
@@ -192,8 +197,8 @@ export function generateContentMetadata({
      *
      * ## 対象がここで過不足なく決まる理由
      *
-     * 本関数の呼び出し元は **S2 の 11 ルートのみ** (`/titles` `/events` `/venues` と
-     * それぞれの配下、2026-11-03 からは企画・開催の `/{種別}/…` と種別の一覧 `/{種別}`)。
+     * 本関数の呼び出し元は **S2 のルート群** (作品・企画・開催・会場とそれぞれの一覧) と、
+     * 公開と一緒に載せるページ (`/about` など)。
      * 記事詳細は `generateArticleMetadata` を使うため**影響しない**。
      * よって 1 箇所で正しい範囲を覆える。
      *

@@ -3,7 +3,7 @@
  *
  * - キャッチコピー: 短い版はホーム以外のヘッダーに、長い版はホームの最初の画面 (h1) だけに出す
  * - タグライン: ホームのキャッチコピーの下に出す
- * - ブランドの式: ホームの「サイトについて」の節に出す
+ * - ブランドの式とフッターの一文: 全ページのフッターに出す
  *
  * env を import しない (Client Component からも読むため。`lib/env.ts` は import の時点で env を検証する)。
  */
@@ -18,6 +18,16 @@ export const CATCH_COPY_LONG = {
   secondLine: { before: '体験した', accent: '思い出', after: 'は残っている。' },
 } as const;
 
+/** 長い版を 1 文につないだ物 (強調の飾りを付けない所で使う) */
+export const CATCH_COPY_LONG_TEXT =
+  CATCH_COPY_LONG.firstLine +
+  CATCH_COPY_LONG.secondLine.before +
+  CATCH_COPY_LONG.secondLine.accent +
+  CATCH_COPY_LONG.secondLine.after;
+
 export const TAGLINE = '行った人の口コミが、次に行くファンの手がかりになる。';
 
-export const BRAND_FORMULA = '体験×推し=思い出';
+export const BRAND_FORMULA = '体験 × 推し = 思い出';
+
+/** フッターでブランドの式の下に置く一文 (キャッチコピーとタグラインを 1 行にした物) */
+export const FOOTER_LINE = '終わったイベントの体験が、次に行くファンの手がかりになる。';

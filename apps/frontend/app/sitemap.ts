@@ -258,6 +258,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             changeFrequency: 'daily',
             priority: 0.8,
           },
+          // サイトについて。S2 のページと同じく、公開 (noindex の解除) と一緒に載せる
+          {
+            url: `${baseUrl}/about`,
+            lastModified: new Date(),
+            changeFrequency: 'monthly',
+            priority: 0.5,
+          },
         ] satisfies MetadataRoute.Sitemap)
       : []),
   ];

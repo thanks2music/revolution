@@ -16,7 +16,9 @@
 
 /** `app/` 直下の静的ルート (ディレクトリ)。 */
 export const APP_ROUTE_SEGMENTS = [
+  'about',
   'api',
+  'areas',
   'articles',
   'auth',
   'events',

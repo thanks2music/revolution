@@ -1,17 +1,13 @@
 import Layout from '@/components/templates/Layout';
 import { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getAllArticles } from '@/lib/mdx/articles';
-import { PaginatedArticleGrid } from '@/components/organisms/PaginatedArticleGrid';
+import { ArticleCard } from '@/components/molecules/ArticleCard';
 import { OngoingOccurrenceCard } from '@/components/molecules/OngoingOccurrenceCard';
 import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptCard';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
-import { SignupBenefit } from '@/components/molecules/SignupBenefit';
-import {
-  listOngoingOccurrences,
-  ONGOING_RAIL_LIMIT,
-  pickOngoingTitles,
-} from '@/lib/home/queries';
+import { listOngoingOccurrences, ONGOING_RAIL_LIMIT, pickOngoingTitles } from '@/lib/home/queries';
 import { HOME_REVIEWS_LIMIT, listReviewExcerpts } from '@/lib/reviews/excerpts';
 import { REVIEWS_PATH } from '@/lib/reviews/paths';
 import { getTitleUrl } from '@/lib/title/title-url';
@@ -20,9 +16,27 @@ import { siteConfig } from '@/lib/metadata';
 import { HeroIntro } from '@/components/organisms/home/HeroIntro';
 import { ReviewTicker } from '@/components/organisms/home/ReviewTicker';
 import { toReviewTickerItems } from '@/lib/home/review-ticker';
-import { BRAND_FORMULA, CATCH_COPY_LONG, TAGLINE } from '@/lib/site-copy';
+import { CATCH_COPY_LONG, TAGLINE } from '@/lib/site-copy';
+import { ExploreBlock } from '@/components/organisms/home/ExploreBlock';
+import { buildExploreHints } from '@/lib/home/explore';
 
 export const revalidate = 120; // ISR
+
+/** ホームの新着記事の件数 (Figma v5、PC は 3 列 × 2 段。2026-11-29 BOSS 確定) */
+const HOME_ARTICLES_LIMIT = 6;
+
+/** ホームの節の見出しの右に置く「すべて見る →」 */
+function MoreLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="font-display inline-flex items-center gap-1 text-xs tracking-wide text-primary-600 transition-colors hover:text-primary-700 md:text-sm"
+    >
+      {children}
+      <span aria-hidden="true">→</span>
+    </Link>
+  );
+}
 
 // トップは root layout と同一セグメントのため `title.template` が適用されない。
 // 他ページと違いサイト名を自分で持つ必要があるので、リテラルではなく
@@ -38,7 +52,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const articles = getAllArticles();
+  const latestArticles = getAllArticles(HOME_ARTICLES_LIMIT);
   // 開催中は rail とピックアップ作品の**両方**が使うので 1 回だけ引く
   // (`pickOngoingTitles` は純粋関数で、同じ `occurrence_view` を 2 周しない)。
   const [ongoing, latestReviews] = await Promise.all([
@@ -56,23 +70,8 @@ export default async function Home() {
   const titlePicks = pickOngoingTitles(ongoing);
   const railOccurrences = ongoing.slice(0, ONGOING_RAIL_LIMIT);
   const tickerItems = toReviewTickerItems(latestReviews);
+  const exploreHints = buildExploreHints(ongoing);
   const { firstLine, secondLine } = CATCH_COPY_LONG;
-
-  /*
-   * セクション番号は**実際に描くセクションから採番する**。
-   * 開催が 0 件のとき (資格情報の無いビルドを含む) は 002 / 004 が出ないので、
-   * ベタ書きだと 001 → 003 → 005 と歯抜けになる (2026-08-22 `/code-review` 指摘)。
-   */
-  const visibleSections = [
-    'explore',
-    ongoing.length > 0 && 'now',
-    latestReviews.length > 0 && 'reviews',
-    'articles',
-    titlePicks.length > 0 && 'titles',
-    'about',
-  ].filter(Boolean) as string[];
-  const sectionNo = (key: string) =>
-    String(visibleSections.indexOf(key) + 1).padStart(3, '0');
 
   return (
     <Layout hidePt headerVariant="home">
@@ -95,7 +94,10 @@ export default async function Home() {
             <span className="text-primary-600">{secondLine.accent}</span>
             {secondLine.after}
           </h1>
-          <p data-hero-after className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]">
+          <p
+            data-hero-after
+            className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]"
+          >
             {TAGLINE}
           </p>
           {tickerItems.length > 0 && (
@@ -107,56 +109,23 @@ export default async function Home() {
       </section>
 
       {/*
-        ⚠️ ここだけ通常のセクション間隔 (`mt-section-*` = 3.5rem / 7rem) を使わない。
-        v5 #1 はヒーローの直下に探す導線を**密着**させて 1 つのブロックとして
-        見せており、間隔を空けるとファーストビューから探す導線が押し出される
-        (2026-08-22 BOSS 指摘「開催中はファーストビューから下げる / 探すを置く」)。
+        探す (Figma v5 のホーム): 検索欄と 4 つのタイル。ヒーローの直下に密着させ、ファーストビューに収める
+        (間隔を空けると探す導線が押し出される。2026-08-22 BOSS 指摘)
       */}
-      <section className="w-main mx-auto mt-8 md:mt-10">
-        <SectionHeader
-          eyebrow={`No. ${sectionNo('explore')} / Explore`}
-          title="探す"
-          subtitle="作品・企画・会場ごとに、開催情報とレビューを集約しています。"
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Link
-            href="/titles"
-            className="block border border-(--line-soft) bg-bg-elevated p-6 transition-colors hover:border-(--line-strong)"
-          >
-            <span className="font-display text-lg font-bold text-ink-strong">作品から探す</span>
-            <p className="mt-2 text-sm leading-relaxed text-ink-body">
-              推し作品のイベント、いま何がやってる？ 作品ごとの開催・記事のまとめへ。
-            </p>
-          </Link>
-          <Link
-            href="/events"
-            className="block border border-(--line-soft) bg-bg-elevated p-6 transition-colors hover:border-(--line-strong)"
-          >
-            <span className="font-display text-lg font-bold text-ink-strong">企画から探す</span>
-            <p className="mt-2 text-sm leading-relaxed text-ink-body">
-              コラボカフェなどの企画ごとに、全会場の開催情報へ。
-            </p>
-          </Link>
-          <Link
-            href="/venues"
-            className="block border border-(--line-soft) bg-bg-elevated p-6 transition-colors hover:border-(--line-strong)"
-          >
-            <span className="font-display text-lg font-bold text-ink-strong">会場から探す</span>
-            <p className="mt-2 text-sm leading-relaxed text-ink-body">
-              行きたい会場・近くの会場で、いま何がやってる？ 会場ごとの開催情報へ。
-            </p>
-          </Link>
-        </div>
+      <section className="w-main mx-auto mt-4 md:mt-8">
+        <h2 className="sr-only">探す</h2>
+        <ExploreBlock hints={exploreHints} />
       </section>
 
-      {/* 開催中 rail (v5 #1)。開催が 0 件のときはセクションごと出さない。 */}
+      {/* 開催中 rail (Figma v5)。開催が 0 件のときはセクションごと出さない。 */}
       {ongoing.length > 0 && (
         <section className="mt-section-sp md:mt-section-pc">
           <div className="w-main mx-auto">
             <SectionHeader
-              eyebrow={`No. ${sectionNo('now')} / Now`}
+              variant="compact"
               title="開催中"
-              subtitle={`いま行けるイベント ${ongoing.length} 件`}
+              leading={<span aria-hidden="true" className="size-2 rounded-full bg-primary-500" />}
+              action={<MoreLink href="/events">すべての企画</MoreLink>}
             />
           </div>
           {/*
@@ -165,7 +134,7 @@ export default async function Home() {
             `snap-x` でカード単位に止まる。
           */}
           <ul className="rail w-main mx-auto">
-            {railOccurrences.map((occurrence) => (
+            {railOccurrences.map(occurrence => (
               <li key={occurrence.id} className="snap-start">
                 <OngoingOccurrenceCard occurrence={occurrence} rating={occurrence.rating} />
               </li>
@@ -182,18 +151,10 @@ export default async function Home() {
         <section className="mt-section-sp md:mt-section-pc" data-testid="home-latest-reviews">
           <div className="w-main mx-auto">
             <SectionHeader
-              eyebrow={`No. ${sectionNo('reviews')} / Reviews`}
+              variant="compact"
               title="新着の口コミ"
               subtitle="行った人の声を、新しい順に"
-              action={
-                <Link
-                  href={REVIEWS_PATH}
-                  className="font-display inline-flex items-center gap-1.5 text-sm tracking-wide text-primary-600 transition-colors hover:text-primary-700"
-                >
-                  すべて見る
-                  <span aria-hidden="true">→</span>
-                </Link>
-              }
+              action={<MoreLink href={REVIEWS_PATH}>すべて見る</MoreLink>}
             />
           </div>
           <ul className="rail w-main mx-auto">
@@ -207,57 +168,48 @@ export default async function Home() {
       )}
 
       {/*
-        記事セクション (v5 #1)。**クリーム地の帯**で「読み物」であることを面ごと
-        区別する (記事カード自体も同じトーン)。帯は画面幅いっぱいに敷き、
-        中身だけ `w-main` に収める。
+        新着記事 (Figma v5)。**クリーム地の帯**で「読み物」であることを面ごと区別する。
+        新しい順に 6 件 (PC は 3 列 × 2 段) で、続きは記事一覧へ (2026-11-29 BOSS 確定)。
       */}
-      <section className="mt-section-sp border-y border-article-line bg-article py-section-sp md:mt-section-pc md:py-section-pc">
-        <div className="w-main mx-auto">
-        <SectionHeader
-          eyebrow={`No. ${sectionNo('articles')} / Articles`}
-          title="AIライターの記事"
-          subtitle={`公開中: ${articles.length} 本`}
-          action={
-            articles.length > 1 ? (
-              <Link
-                href="/articles"
-                className="font-display inline-flex items-center gap-1.5 text-sm tracking-wide text-primary-600 transition-colors hover:text-primary-700"
-              >
-                すべて見る
-                <span aria-hidden="true">→</span>
-              </Link>
-            ) : undefined
-          }
-        />
-        <PaginatedArticleGrid articles={articles} mode="button" />
-        </div>
-      </section>
+      {latestArticles.length > 0 && (
+        <section className="mt-section-sp border-y border-article-line bg-article py-section-sp md:mt-section-pc md:py-section-pc">
+          <div className="w-main mx-auto">
+            <SectionHeader
+              variant="compact"
+              title="新着記事"
+              badge={
+                <span className="rounded-md border border-article-line px-1.5 py-0.5 text-[11px] text-article-muted">
+                  読み物
+                </span>
+              }
+              action={<MoreLink href="/articles">記事一覧</MoreLink>}
+            />
+            <ul className="grid gap-3 md:grid-cols-3">
+              {latestArticles.map(article => (
+                <li key={article.slug}>
+                  <ArticleCard article={article} showExcerpt />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/*
-        ピックアップ作品 (v5 #1)。「いま開催中の作品を開催数の多い順に最大 10 件」
-        (2026-08-22 BOSS 確定。v5 の 3 件固定はやめ、横スクロールで伸ばす)。
-        開催中が 0 件ならセクションごと出さない。
+        ピックアップ作品 (Figma v5)。「いま開催中の作品を開催数の多い順に最大 10 件」
+        (2026-08-22 BOSS 確定。横スクロールで伸ばす)。開催中が 0 件ならセクションごと出さない。
       */}
       {titlePicks.length > 0 && (
         <section className="mt-section-sp md:mt-section-pc">
           <div className="w-main mx-auto">
             <SectionHeader
-              eyebrow={`No. ${sectionNo('titles')} / Titles`}
-              title="いま開催中の作品"
-              subtitle="開催中のイベントが多い作品から。"
-              action={
-                <Link
-                  href="/titles"
-                  className="font-display inline-flex items-center gap-1.5 text-sm tracking-wide text-primary-600 transition-colors hover:text-primary-700"
-                >
-                  すべての作品
-                  <span aria-hidden="true">→</span>
-                </Link>
-              }
+              variant="compact"
+              title="ピックアップ作品"
+              action={<MoreLink href="/titles">すべての作品</MoreLink>}
             />
           </div>
           <ul className="rail w-main mx-auto">
-            {titlePicks.map((pick) => (
+            {titlePicks.map(pick => (
               <li key={pick.slug} className="snap-start">
                 <Link
                   href={getTitleUrl(pick.slug)}
@@ -267,8 +219,7 @@ export default async function Home() {
                     {pick.name}
                   </span>
                   <span className="mt-1 text-xs text-ink-muted">
-                    開催中{' '}
-                    <span className="font-numeric tabular-nums">{pick.ongoingCount}</span> 件
+                    開催中 <span className="font-numeric tabular-nums">{pick.ongoingCount}</span> 件
                   </span>
                 </Link>
               </li>
@@ -276,25 +227,6 @@ export default async function Home() {
           </ul>
         </section>
       )}
-
-      <section className="w-main mx-auto mt-section-sp md:mt-section-pc">
-        <SignupBenefit />
-      </section>
-
-      <section id="about" className="w-main mx-auto mt-section-sp md:mt-section-pc scroll-mt-24">
-        <SectionHeader eyebrow={`No. ${sectionNo('about')} / About`} title="アニイベとは" />
-        {/* ブランドの式 (2026-11-29 に Hero から移した。h1 はキャッチコピーなので見出しにしない) */}
-        <p className="font-display text-xl font-black text-ink-strong md:text-2xl">{BRAND_FORMULA}</p>
-        <div className="mt-3 max-w-prose space-y-3 text-base leading-relaxed text-ink-body md:text-lg/7">
-          <p>
-            {siteConfig.name}は、アニメ・漫画・音楽・映画などの推し活イベントで体験した思い出を記録・レビュー・口コミできるイベント情報サービスです。
-          </p>
-          <p>
-            コラボカフェ・ポップアップ・コラボグッズなど、作品と街が交わるイベントを AI
-            が集め、「いつ・どこで」を最短で届けます。そして、行った人が残した体験とレビューが、そこに積み重なっていきます。
-          </p>
-        </div>
-      </section>
     </Layout>
   );
 }

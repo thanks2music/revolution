@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og';
 // Import article index directly for efficient data access
 import articleIndex from '@/lib/mdx/article-index.json';
 import type { ArticlePageParams } from '@/types/page-props';
-import { siteConfig } from '@/lib/metadata';
+import { EDITORIAL_AUTHOR, siteConfig } from '@/lib/metadata';
 import { formatJstDate } from '@/lib/date';
 
 // Image metadata
@@ -135,7 +135,8 @@ export default async function Image({
               fontFamily: 'sans-serif',
             }}
           >
-            <span>{article.author}</span>
+            {/* 署名は MDX の author ではなく編集部の名前 (記事の索引を直接読むので、ここで揃える) */}
+            <span>{EDITORIAL_AUTHOR}</span>
             <span style={{ margin: '0 15px' }}>·</span>
             <span>{formattedDate}</span>
           </div>

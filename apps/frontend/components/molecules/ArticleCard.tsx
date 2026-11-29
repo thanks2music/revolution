@@ -45,6 +45,8 @@ type Variant = 'default' | 'feature';
 type Props = {
   article: ArticleIndexItem;
   variant?: Variant;
+  /** 見出しの下に抜粋を 2 行で出す (ホームの新着記事、Figma v5) */
+  showExcerpt?: boolean;
 };
 
 /** サムネイルの大きさ。表示 (className) と取得する画像の幅 (sizes) を同じ所で揃える。md 未満は小さく出す */
@@ -56,7 +58,7 @@ const THUMB: Record<Variant, { px: number; sizes: string; className: string }> =
 // 日本時間で出す (サーバーは UTC、ブラウザは日本時間で描くため、指定しないと表示がずれる)
 const formatDate = (iso: string) => formatJstDate(iso, 'numeric');
 
-export const ArticleCard = ({ article, variant = 'default' }: Props) => {
+export const ArticleCard = ({ article, variant = 'default', showExcerpt = false }: Props) => {
   const isFeature = variant === 'feature';
   const eyecatch = isArticleEyecatch(article.ogImage) ? article.ogImage : null;
   const thumb = THUMB[variant];
@@ -88,9 +90,7 @@ export const ArticleCard = ({ article, variant = 'default' }: Props) => {
           <div className="flex min-w-0 flex-col gap-2">
             {/*
               メタ行 (日付 ・ 署名) を見出しの上に置く。v6 の記事カードの構成。
-              ⚠️ 署名は実データの author をそのまま出す。v5/v6 が描く
-                 「AIライター『イベ子』」への読み替えは別タスク
-                 (Todoist 6hJWGP8jm4h688m8) で、本 PR では触らない。
+              署名は記事の索引を読む時に編集部の名前に揃えてある (`lib/mdx/articles.ts`)
             */}
             <div className="flex items-center gap-2 text-xs text-article-muted">
               <time className="font-numeric tabular-nums tracking-wide" dateTime={article.date}>
@@ -107,6 +107,9 @@ export const ArticleCard = ({ article, variant = 'default' }: Props) => {
             >
               {article.title}
             </h3>
+            {showExcerpt && article.excerpt && (
+              <p className="line-clamp-2 text-sm leading-relaxed text-article-muted">{article.excerpt}</p>
+            )}
           </div>
         </div>
       </Link>

@@ -46,6 +46,11 @@ jest.mock('@/lib/reviews/notifier', () => ({
   getReviewNotifier: () => ({ enabled: false, notify: jest.fn() }),
 }));
 
+// 記事の索引は署名のためにサイト名 (lib/metadata 経由で env) を読み込むので差し替える (CI には env が無い)
+jest.mock('@/lib/env', () => ({
+  env: { NEXT_PUBLIC_SITE_NAME: 'テストサイト', NEXT_PUBLIC_SITE_URL: 'https://example.com' },
+}));
+
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { getFavorites, getFavoriteState } = require('@/actions/favorite');
 

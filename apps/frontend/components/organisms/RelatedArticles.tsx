@@ -12,7 +12,6 @@ export const RelatedArticles = ({ related }: Props) => {
   return (
     <section className="mt-section-sp md:mt-section-pc">
       <SectionHeader
-        eyebrow="No. 003 / Related"
         title="関連記事"
         subtitle="同じ作品や同じカテゴリの最新。"
       />
