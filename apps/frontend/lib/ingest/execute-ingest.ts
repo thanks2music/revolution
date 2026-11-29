@@ -1,7 +1,7 @@
 /**
  * occurrence 取り込みの実行層 (Layer 2、外部副作用境界)
  *
- * `plan-ingest.ts` (純粋関数) が算出した実行計画を staging Supabase へ書く。
+ * `plan-ingest.ts` (純粋関数) が算出した実行計画を Supabase (staging / production) へ書く。
  * - snapshot 取得と書き込みだけを担い、判断ロジックは持たない
  * - **event 単位のトランザクション**: 1 event の失敗が他 event の取り込みを止めない
  * - 冪等: events は slug、occurrences は (event_id, slug) を自然キーに upsert

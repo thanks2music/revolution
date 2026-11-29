@@ -1,0 +1,139 @@
+name: Sync masters and ingest occurrences
+description: >-
+  作品と会場の一覧 (templates の YAML) を DB に反映し (seed:masters)、記事の event_data から
+  企画・開催を取り込む (ingest:occurrences)。1 回の呼び出しで 1 つの環境 (staging / production) に書く。
+
+# 呼び出し元:
+#   - revolution の .github/workflows/ingest-occurrences.yml (記事のマージ)
+#   - revolution-templates の workflow (作品と会場の一覧の YAML のマージ)
+#
+# 呼び出し側が先に用意する物:
+#   - revolution の checkout (inputs.revolution-path)。記事の MDX と、seed・取り込みのスクリプトを使う
+#   - revolution-templates の checkout (inputs.templates-path)。作品と会場の一覧の YAML を読む
+#
+# 書き込みは取り込み専用のロール ingest_writer で行う (migration 0034。postgres のパスワードは使わない)。
+# パスワードは各環境の secret に入れておく。運用は private の取り込みの運用手順書。
+#
+# dry-run の時は、seed は DB に接続せず計画だけを表示し、取り込みは DB を読んで計画と人手のキューを表示する。
+# seed をしないので、YAML に足したばかりの作品・会場は、dry-run の計画では人手のキューに残って見える。
+
+inputs:
+  target:
+    description: 書き込み先の環境 (staging / production)。ログと Job Summary の表示に使う
+    required: true
+  dry-run:
+    description: "'true' なら書き込まない"
+    required: false
+    default: 'true'
+  project-ref:
+    description: Supabase のプロジェクトの ref
+    required: true
+  db-password:
+    description: ingest_writer のパスワード
+    required: true
+  revolution-path:
+    description: revolution を checkout したディレクトリ (workspace からの相対パス)
+    required: false
+    default: '.'
+  templates-path:
+    description: revolution-templates を checkout したディレクトリ (workspace からの相対パス)
+    required: true
+
+outputs:
+  ingest-outcome:
+    description: 取り込みの step の結果 (success / failure / cancelled。そこまで進まなければ空)
+    value: ${{ steps.ingest.outcome }}
+  queue-actionable:
+    description: 対応が要る人手のキューの対象の数
+    value: ${{ steps.ingest.outputs.queue_actionable }}
+  queue-warnings:
+    description: 非ブロッキングの人手のキューの対象の数
+    value: ${{ steps.ingest.outputs.queue_warnings }}
+  queue-breakdown:
+    description: 対応が要る人手のキューの reason ごとの内訳
+    value: ${{ steps.ingest.outputs.queue_breakdown }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        package_json_file: ${{ inputs.revolution-path }}/package.json
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version-file: ${{ inputs.revolution-path }}/.tool-versions
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.revolution-path }}/pnpm-lock.yaml
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}
+      run: pnpm install --frozen-lockfile
+
+    - name: Build the Session Pooler URL
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        PROJECT_REF: ${{ inputs.project-ref }}
+        DB_PASSWORD: ${{ inputs.db-password }}
+      run: |
+        set -euo pipefail
+        if [ -z "${PROJECT_REF:-}" ]; then
+          echo "::error title=Missing secret::${TARGET} の project ref が空です。"
+          exit 1
+        fi
+        if [ -z "${DB_PASSWORD:-}" ]; then
+          echo "::error title=Missing secret::${TARGET} の ingest_writer のパスワードが空です。"
+          exit 1
+        fi
+        PASSWORD_ENCODED=$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')
+        echo "::add-mask::$PASSWORD_ENCODED"
+        # pooler では、独自のロールは <ロール>.<project ref> で接続する (Supabase の KB "tenant-or-user-not-found")
+        DATABASE_URL="postgresql://ingest_writer.${PROJECT_REF}:${PASSWORD_ENCODED}@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+        echo "::add-mask::$DATABASE_URL"
+        {
+          echo "SEED_DATABASE_URL=$DATABASE_URL"
+          echo "INGEST_DATABASE_URL=$DATABASE_URL"
+        } >> "$GITHUB_ENV"
+
+    - name: Seed masters
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}/apps/frontend
+      env:
+        TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
+        PUBLIC_LOG: '1'
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        if [ "${DRY_RUN}" = "true" ]; then
+          pnpm seed:masters --dry-run
+        else
+          pnpm seed:masters
+        fi
+
+    - name: Ingest occurrences
+      id: ingest
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}/apps/frontend
+      env:
+        INGEST_TARGET: ${{ inputs.target }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        if [ "${DRY_RUN}" = "true" ]; then
+          pnpm ingest:occurrences --dry-run
+        else
+          pnpm ingest:occurrences
+        fi
+
+    - name: Upload manual-review queue
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ingest-queue-report-${{ inputs.target }}
+        path: ${{ inputs.revolution-path }}/apps/frontend/ingest-queue.json
+        if-no-files-found: ignore
+        retention-days: 30

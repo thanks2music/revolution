@@ -273,6 +273,40 @@ jobs:
           # 件数が数字でなくても step を落とさない (0 として扱う)
           grep -qx 'notify=false' <<<"$(ingest_msg QUEUE_ACTIONABLE=1a QUEUE_WARNINGS=x)"
 
+          # --- 2 つの環境の結果を 1 通にまとめる (ingest-result-combined.sh)。既定は「両方成功・キューなし」 ---
+          combined_msg() {
+            run_script .github/scripts/notify/ingest-result-combined.sh DRY_RUN=false PRODUCTION_PLANNED=true \
+              STAGING_RESULT=success STAGING_INGEST_OUTCOME=success STAGING_QUEUE_ACTIONABLE=0 STAGING_QUEUE_WARNINGS=0 \
+              STAGING_QUEUE_BREAKDOWN= \
+              PRODUCTION_RESULT=success PRODUCTION_INGEST_OUTCOME=success PRODUCTION_QUEUE_ACTIONABLE=0 \
+              PRODUCTION_QUEUE_WARNINGS=0 PRODUCTION_QUEUE_BREAKDOWN= "$@"
+          }
+          grep -qx 'notify=false' <<<"$(combined_msg)"
+          # 両方に同じキューがあっても 1 通 (文面は環境ごとに並べる)
+          res="$(combined_msg STAGING_QUEUE_ACTIONABLE=1 'STAGING_QUEUE_BREAKDOWN=unknown_venue 1' \
+            PRODUCTION_QUEUE_ACTIONABLE=1 'PRODUCTION_QUEUE_BREAKDOWN=unknown_venue 1')"
+          grep -qx 'notify=true' <<<"${res}"
+          test "$(grep -c '^notify=' <<<"${res}")" = 1
+          grep -qxF 'text=⚠️ occurrence の取り込みで、対応が要る人手キューが 1 件あります (staging) / ⚠️ occurrence の取り込みで、対応が要る人手キューが 1 件あります (production)' <<<"${res}"
+          grep -qxF '*staging*' <<<"${res}"
+          grep -qxF '*production*' <<<"${res}"
+          grep -q 'ingest-queue-report-production' <<<"${res}"
+          # 片方だけ: production だけの失敗は production の文面だけ
+          res="$(combined_msg PRODUCTION_RESULT=failure PRODUCTION_INGEST_OUTCOME=failure)"
+          grep -qx 'text=❌ occurrence の取り込みが失敗しました (production)' <<<"${res}"
+          if grep -q '(staging)' <<<"${res}"; then echo "staging text without a reason" >&2; exit 1; fi
+          # staging の失敗で production を止めた時は、本番に書いていないことを添える
+          res="$(combined_msg STAGING_RESULT=failure STAGING_INGEST_OUTCOME=failure PRODUCTION_RESULT=skipped \
+            PRODUCTION_INGEST_OUTCOME=)"
+          grep -qx 'text=❌ occurrence の取り込みが失敗しました (staging)' <<<"${res}"
+          grep -q '本番には書き込んでいない' <<<"${res}"
+          # 手で staging だけを動かした時 (production は予定に無い) は添えない
+          res="$(combined_msg PRODUCTION_PLANNED=false STAGING_RESULT=failure STAGING_INGEST_OUTCOME=failure \
+            PRODUCTION_RESULT=skipped PRODUCTION_INGEST_OUTCOME=)"
+          if grep -q '本番には書き込んでいない' <<<"${res}"; then echo "production note without plan" >&2; exit 1; fi
+          # dry-run は送らない
+          grep -qx 'notify=false' <<<"$(combined_msg DRY_RUN=true PRODUCTION_RESULT=failure PRODUCTION_INGEST_OUTCOME=failure)"
+
           echo "message scripts OK"
 
       - name: Verify the Sentry digest scripts (no network)

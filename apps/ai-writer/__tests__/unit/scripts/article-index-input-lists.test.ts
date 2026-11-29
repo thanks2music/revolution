@@ -5,7 +5,7 @@
  * 実行時に読み込むファイルは、frontend の build の入力として次の 3 か所に手で並べてある:
  * - apps/frontend/turbo.json の build / type-check の inputs (turbo のキャッシュ)
  * - scripts/vercel-ignore-build.sh の FRONTEND_PATHS (frontend の Vercel の Preview を作るか)
- * - .github/workflows/ingest-occurrences.yml の push の paths (staging への取り込み)
+ * - .github/workflows/ingest-occurrences.yml の push の paths (staging と production への取り込み)
  * スクリプトの import を増やしてどれかに足し忘れると、古いキャッシュ・Preview のスキップ・
  * 取り込みの漏れが黙って起きるので、ここで止める。
  * apps/ai-writer/package.json は turbo の inputs にだけ置く (turbo は frontend が依存しない

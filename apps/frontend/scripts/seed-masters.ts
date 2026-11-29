@@ -1,18 +1,23 @@
 /**
- * titles / venues マスタの seed スクリプト (ローカル実行専用、CI には組み込まない)
+ * titles / venues マスタ (作品と会場の一覧) の seed スクリプト
  *
- * revolution-templates の YAML (真実源) を読み、staging Supabase へ upsert する。
+ * revolution-templates の YAML (真実源) を読み、Supabase (staging / production) へ upsert する。
+ * 記事のマージと templates の YAML のマージで、CI (composite action `.github/actions/sync-and-ingest`)
+ * が取り込みの前に回す。ローカルからも同じ形で実行できる。
  * S3 (occurrence 取り込み) の案 B「venues マスタを先に seed し venue_aliases で
  * venue_label を解決する」(2026-08-20 BOSS 確定) の前段。
  *
  * 使い方:
  *   TEMPLATES_SOURCE_PATH=/path/to/revolution-templates \
- *   SEED_DATABASE_URL='postgresql://...pooler...:6543/postgres' \
+ *   SEED_DATABASE_URL='postgresql://...pooler...:5432/postgres' \
  *   pnpm seed:masters [--dry-run] [--verify] [--show-renames]
  *
  * - `SEED_DATABASE_URL` は**あえて専用の env 名**にしている (`DATABASE_URL` に
  *   フォールバックしない)。`.env.local` の値で意図しない DB へ書く事故を防ぐため、
  *   毎回 inline で渡す運用 (lib/db/migrate.ts の MIGRATION_DATABASE_URL と同じ発想)。
+ * - `PUBLIC_LOG=1`: 別名 (private の辞書の中身) をログに出さず、件数だけを出す。public な
+ *   GitHub Actions のログはログインした誰でも読めるため、CI はこれを付ける。作品名・会場名・slug は
+ *   サイトに出る値なので伏せない
  * - `--dry-run`: DB へ接続せず、実行計画 (件数と内訳) だけを表示する
  * - `--verify`: seed 後の検証。article-index.json の全 venue_label / title_slugs が
  *   マスタで解決できるかを DB 照合で報告する (書き込みなし)
@@ -45,10 +50,13 @@ import {
   type VenueMasterYaml,
 } from '../lib/ingest/build-master-seed';
 import { normalizeAlias } from '../lib/ingest/normalize-alias';
+import { describeAliases as describeAliasesForLog } from '../lib/ingest/public-log';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const VERIFY = process.argv.includes('--verify');
 const SHOW_RENAMES = process.argv.includes('--show-renames');
+const PUBLIC_LOG = process.env.PUBLIC_LOG === '1';
+const describeAliases = (aliases: readonly string[]) => describeAliasesForLog(aliases, PUBLIC_LOG);
 
 /** DB の titles と照らして改名の計画を作る (読むだけ) */
 async function planRenames(
@@ -110,7 +118,7 @@ async function main(): Promise<void> {
   }
   if (plan.collisions.length > 0) {
     for (const c of plan.collisions) {
-      console.error(`  - ${c.table}: "${c.alias}" が複数エンティティを指す: ${c.slugs.join(', ')}`);
+      console.error(`  - ${c.table}: 別名 ${describeAliases([c.alias])} が複数エンティティを指す: ${c.slugs.join(', ')}`);
     }
     fail(
       `別エンティティ間の alias 衝突 ${plan.collisions.length} 件 (naming doc §3 帰結 3)。人手で解決してください。`,
@@ -127,7 +135,7 @@ async function main(): Promise<void> {
 
   const dbUrl = requireEnv(
     'SEED_DATABASE_URL',
-    'staging の Session/Transaction pooler URL を inline で渡してください (DATABASE_URL へはフォールバックしません)。',
+    '書き込み先の Session/Transaction pooler URL を inline で渡してください (DATABASE_URL へはフォールバックしません)。',
   );
   const client = postgres(dbUrl, { prepare: false });
   const db = drizzle(client);
@@ -205,9 +213,9 @@ async function main(): Promise<void> {
       });
       if (titleConflicts.length > 0) {
         throw new Error(
-          `title_aliases の既存行が別 title を指しています (付け替えは人手判断): ${titleConflicts
-            .map((c) => c.alias)
-            .join(', ')}`,
+          `title_aliases の既存行が別 title を指しています (付け替えは人手判断): ${describeAliases(
+            titleConflicts.map((c) => c.alias),
+          )}`,
         );
       }
       if (titleAliasRows.length > 0) {
@@ -228,9 +236,9 @@ async function main(): Promise<void> {
       });
       if (venueConflicts.length > 0) {
         throw new Error(
-          `venue_aliases の既存行が別 venue を指しています (付け替えは人手判断): ${venueConflicts
-            .map((c) => c.alias)
-            .join(', ')}`,
+          `venue_aliases の既存行が別 venue を指しています (付け替えは人手判断): ${describeAliases(
+            venueConflicts.map((c) => c.alias),
+          )}`,
         );
       }
       if (venueAliasRows.length > 0) {
