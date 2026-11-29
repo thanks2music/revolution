@@ -1,0 +1,75 @@
+/**
+ * AI の答えの文章から、JSON のオブジェクトの候補を取り出す (Layer 1、純粋関数)。
+ *
+ * 答えの形をスキーマで縛れない時のための読み取り。Claude は JSON を一度書いた後に、説明文と直した JSON を
+ * 続けて書くことがある (omt #409)。「最初の `{` から最後の `}` まで」を 1 つの JSON として読むと、
+ * 2 つの JSON と間の説明文がひとかたまりになって `JSON.parse` が失敗する。
+ *
+ * 文字列の中の `{` `}` を数えないように、括弧の対応を文字列とエスケープを見ながらたどる。
+ */
+
+import { isRecord, type RawRecord } from './llm-values';
+
+/**
+ * 文章の中の、一番外側の `{ ... }` を前から順にすべて取り出し、`JSON.parse` できた物だけを返す。
+ * コードフェンス (```json) の中の JSON も、フェンスを気にせず取り出せる。
+ */
+export function extractJsonObjectCandidates(text: string): RawRecord[] {
+  const candidates: RawRecord[] = [];
+  let index = 0;
+
+  while (index < text.length) {
+    const start = text.indexOf('{', index);
+    if (start === -1) break;
+
+    const end = findMatchingBrace(text, start);
+    const parsed = end === -1 ? null : tryParseObject(text.slice(start, end + 1));
+    if (parsed) {
+      candidates.push(parsed);
+      index = end + 1; // 取り出せた JSON の内側は探さない (一番外側だけを候補にする)
+    } else {
+      // 閉じていない `{` か、対応は取れたが JSON ではなかった (説明文の `{` と `}` が本物の JSON を
+      // 挟んでいる時など)。次の `{` から探し直す。壊れた JSON の内側の小さなオブジェクトも候補に
+      // 入るので、使う側が中身で選ぶ (`pickExtractionJson`)
+      index = start + 1;
+    }
+  }
+
+  return candidates;
+}
+
+/** `start` の `{` に対応する `}` の位置。対応が取れなければ -1 */
+function findMatchingBrace(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+
+  return -1;
+}
+
+function tryParseObject(text: string): RawRecord | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}

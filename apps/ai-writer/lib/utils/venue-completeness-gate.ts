@@ -336,8 +336,8 @@ function shouldStopEarly(args: { inputTruncated: boolean }): boolean {
  * 「系統的な会場欠落」に化けて原因を誤らせる**ため。
  *
  * ⚠️ **`absent` (キーが応答に無い) も `invalid` と同じ扱いにする** (claude[bot] 指摘、
- * 2026-08-14 採用)。`responseSchema` を適用しているのは `openai.provider.ts` だけで、
- * anthropic / gemini 経由では structured output が保証されないため
+ * 2026-08-14 採用)。詳細抽出のスキーマは、OpenAI と Gemini には渡るが、Anthropic には複雑さの
+ * 上限を超えるため渡らない (omt #409)。Anthropic 経由では structured output が保証されないため
  * `event_data` キーごと欠落しうる。実挙動で `systematic` と誤診断されることを再現した。
  *
  * ⚠️ **`systematic` の判定には `parseStatus === 'ok'` の試行だけを使う** (claude[bot]

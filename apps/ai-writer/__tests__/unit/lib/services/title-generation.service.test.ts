@@ -129,6 +129,24 @@ describe('TitleGenerationService の応答の検証と作り直し', () => {
     expect(options.responseSchema?.schema.additionalProperties).toBe(false);
   });
 
+  it('Claude には effort medium を頼む (low だと文字数の上限を超えて失敗した。omt #409)', async () => {
+    const { service, sendMessage } = setupSequence([json(VALID)]);
+    await service.generateTitle(REQUEST);
+
+    const options = sendMessage.mock.calls[0][1] as { claudeEffort?: string };
+    expect(options.claudeEffort).toBe('medium');
+  });
+
+  it('上限を超えた案は、足した「コラボ」を外して採用する (作り直さない)', async () => {
+    const over = '弱虫ペダル LIMIT BREAK カフェ in 東京 11月28日よりコラボ開催';
+    expect(over.length).toBe(41);
+    const { service, sendMessage } = setupSequence([json(over)]);
+    const result = await service.generateTitle(REQUEST);
+
+    expect(result.title).toBe('弱虫ペダル LIMIT BREAK カフェ in 東京 11月28日より開催');
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
   it('配列で包んだ応答は読まずに作り直し、2 回目のタイトルを使う', async () => {
     const { service, sendMessage } = setupSequence([`[\n${json(VALID)}\n]`, json(VALID)]);
     const result = await service.generateTitle(REQUEST);

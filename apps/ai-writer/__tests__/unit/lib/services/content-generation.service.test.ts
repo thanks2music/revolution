@@ -269,4 +269,26 @@ describe('ContentGenerationService', () => {
       expect(extractedData.TwitterURL).toBe('https://twitter.com/store_account');
     });
   });
+
+  describe('応答の形', () => {
+    it('content / generatedSections / skippedSections のスキーマを provider に渡す (omt #409)', async () => {
+      const aiProvider = createMockAiProvider();
+      aiProvider.sendMessage.mockResolvedValue({
+        content: JSON.stringify({ content: '本文', generatedSections: ['menu'], skippedSections: [] }),
+        model: 'mock-model',
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      });
+      const loader = createMockTemplateLoader();
+      loader.loadModularTemplate.mockResolvedValue(createMockTemplate() as never);
+      const service = new ContentGenerationService(loader as any, aiProvider);
+
+      await service.generateContent({ extractedData: { 作品名: '作品' } as any, generatedTitle: 'タイトル' });
+
+      const options = aiProvider.sendMessage.mock.calls[0][1] as {
+        responseSchema?: { name: string; schema: { required: string[] } };
+      };
+      expect(options.responseSchema?.name).toBe('ContentGenerationResponse');
+      expect(options.responseSchema?.schema.required).toEqual(['content', 'generatedSections', 'skippedSections']);
+    });
+  });
 });

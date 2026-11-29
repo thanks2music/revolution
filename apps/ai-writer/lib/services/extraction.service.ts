@@ -39,6 +39,7 @@ import { getStepContext } from './pipeline-steps';
 import { isRecord, toOptionalString } from '@/lib/utils/llm-values';
 import type { SubpageGoodsItem } from '@revolution/schemas/subpage-extraction-response';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
+import { extractJsonObjectCandidates } from '@/lib/utils/json-object-candidates';
 
 /**
  * The official page names no work (作品名). The page is a company's own collaboration
@@ -92,6 +93,44 @@ export function toNoveltyNames(value: unknown): string[] | null {
     return name ? [name] : null;
   }
   return toStringList(value);
+}
+
+/** 詳細抽出の答えらしい JSON が持つ項目 (どれか 1 つ) */
+const EXTRACTION_ANSWER_KEYS = ['works', '作品名', 'store', '店舗名', 'event_data'];
+
+/**
+ * 答えの文章から、詳細抽出の JSON を 1 つ選ぶ (答えが JSON だけの時は呼ばれない)。
+ *
+ * 文章の中の JSON の候補のうち、`ExtractionResponseSchema` を通る物を使い、複数通れば最後の物
+ * (Claude が書き直した版) を使う。通る物が無ければ (項目の欠けなどでよくある)、詳細抽出の答えらしい項目
+ * (`EXTRACTION_ANSWER_KEYS`) を持つ最後の物を使い、従来の寛容な読み取りへ進む。それらしい物も無ければ失敗にする。
+ * 説明文の小さな例や壊れた JSON の内側を答えと取り違え、「作品名が無い」(再試行しない対象外) にしないため
+ * (omt #409、2026-11-29 BOSS 決定)。
+ */
+export function pickExtractionJson(response: string): Record<string, unknown> {
+  const candidates = extractJsonObjectCandidates(response);
+  if (candidates.length === 0) {
+    console.error('[Extraction] JSON not found in response:', response);
+    throw new Error('No JSON found in response');
+  }
+
+  const valid = candidates.filter((candidate) => ExtractionResponseSchema.safeParse(candidate).success);
+  if (valid.length > 0) {
+    if (candidates.length > 1) {
+      console.warn(
+        `[Extraction] ${candidates.length} JSON objects in the response; using the last of ${valid.length} that pass the schema`
+      );
+    }
+    return valid[valid.length - 1];
+  }
+
+  const plausible = candidates
+    .filter((candidate) => EXTRACTION_ANSWER_KEYS.some((key) => Object.hasOwn(candidate, key)))
+    .at(-1);
+  if (plausible) return plausible;
+  throw new Error(
+    `${candidates.length} JSON objects in the response and none looks like a detail extraction answer`
+  );
 }
 
 /** HTML のメニューの品目をそろえる。name の無い品目は捨て、無い値 (`"null"` を含む) は null にする。 */
@@ -455,7 +494,8 @@ export class ExtractionService {
 
       // AI Provider経由でAPI呼び出し。OpenAI Provider は responseSchema を honor して Structured
       // Outputs (strict mode) で event_data object の完全出力を強制する。
-      // Anthropic / Gemini Provider は responseSchema を無視して responseFormat='json' fallback。
+      // Gemini は responseJsonSchema で縛る。Anthropic には、このスキーマは複雑さの上限を超えるので
+      // 送らない (判定は lib/ai/claude-output-format.ts の claudeSchemaLimitViolation)。その分は parseResponse が拾う。
       // ★ Phase 3.5 F: 「どの URL を使い、どの候補を使わなかったか」を入力ハッシュ
       //   とともに 1 レコードへ残す。
       //
@@ -673,23 +713,12 @@ ${schemaStr}
       try {
         jsonData = JSON.parse(response.trim());
       } catch (directParseError) {
-        // マークダウンコードブロックから抽出を試みる
-        const jsonMatch =
-          response.match(/```json\n([\s\S]*?)\n```/) ||
-          response.match(/```\n([\s\S]*?)\n```/) ||
-          response.match(/\{[\s\S]*\}/);
-
-        if (!jsonMatch) {
-          console.error('[Extraction] JSON not found in response:', response);
-          throw new Error('No JSON found in response');
-        }
-
-        jsonData = JSON.parse(jsonMatch[1] || jsonMatch[0]);
+        jsonData = pickExtractionJson(response);
       }
 
       // Runtime validation against ExtractionResponseSchema.
-      // OpenAI strict mode already enforces the schema server-side, but Anthropic/Gemini providers
-      // ignore `responseSchema` and only honor `responseFormat: 'json'` — this safeParse closes
+      // OpenAI strict mode and Gemini's responseJsonSchema enforce the schema server-side, but the
+      // schema is too complex for Anthropic structured outputs, so Claude is not bound — this safeParse closes
       // the gap so provider-agnostic downstream code sees the same contract. On mismatch we log
       // a warning and fall through to the lenient legacy path so a single hallucinated enum
       // value or missing optional field doesn't abort the whole extraction (defense-in-depth,

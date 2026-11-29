@@ -329,9 +329,31 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
       const params = mockMessagesCreate.mock.calls[0][0] as Record<string, unknown>;
       expect(params).not.toHaveProperty('temperature');
       expect(params.thinking).toEqual({ type: 'adaptive' });
-      expect(params.output_config).toEqual({ effort: 'low' });
+      expect((params.output_config as { effort: string }).effort).toBe('low');
       // 思考の分も max_tokens に含まれるため、返答の 4,096 より大きく取る
       expect(params.max_tokens).toBeGreaterThanOrEqual(16_000);
+    });
+
+    it.each([
+      ['menu', 'menuItems'],
+      ['goods', 'goodsItems'],
+      ['novelty', 'noveltyItems'],
+    ])('%s は生の答えのスキーマで形を縛る (omt #409)', async (category, itemsKey) => {
+      mockMessagesCreate.mockResolvedValueOnce(buildClaudeMessage({ [itemsKey]: [] }));
+
+      await service.extractFromImages({
+        images: [testImage('https://example.com/img1.webp')],
+        prompt: 'extract',
+        category: category as 'menu' | 'goods' | 'novelty',
+        maxRetries: 1,
+      });
+
+      const params = mockMessagesCreate.mock.calls[0][0] as {
+        output_config: { effort: string; format: { type: string; schema: { required: string[] } } };
+      };
+      expect(params.output_config.effort).toBe('low');
+      expect(params.output_config.format.type).toBe('json_schema');
+      expect(params.output_config.format.schema.required).toEqual([itemsKey, 'metadata']);
     });
 
     it('拒否はリトライせず 1 回で諦める (同じ入力で再送しても変わらない)', async () => {

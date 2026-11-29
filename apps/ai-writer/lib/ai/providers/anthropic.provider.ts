@@ -13,6 +13,9 @@ import type { Anthropic } from '@anthropic-ai/sdk';
 import { ClaudeAPIService } from '../../services/claude-api.service';
 import { CLAUDE_THINKING_SETTINGS, DEFAULT_CLAUDE_MODEL, claudeMaxTokens } from '../../config/claude-models';
 import { createAnthropicClient } from '../anthropic-client';
+import { buildClaudeOutputConfig } from '../claude-output-format';
+import { RssExtractionResponseSchema } from '@revolution/schemas/rss-extraction-response';
+import { zodToOpenAiSchema } from '../../utils/zod-to-openai-schema';
 import { ClaudeIncompleteResponseError, readClaudeText } from '../claude-response';
 import type {
   AiProvider,
@@ -24,6 +27,12 @@ import type {
   SendMessageResult,
 } from './ai-provider.interface';
 import { recordAiCall } from '@/lib/ai/observability/ai-call-recorder';
+
+/** RSS の抽出の応答の形。Claude には structured outputs のスキーマとして渡す */
+const RSS_EXTRACTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
+  RssExtractionResponseSchema,
+  'RssExtractionResponse'
+);
 
 /**
  * Anthropic Claude Provider
@@ -145,6 +154,7 @@ JSON以外の説明文は出力しないでください。`;
         model: this.modelName,
         max_tokens: claudeMaxTokens(1024),
         ...CLAUDE_THINKING_SETTINGS,
+        output_config: buildClaudeOutputConfig(RSS_EXTRACTION_RESPONSE_SCHEMA.schema, 'rss-extraction'),
         messages: [{ role: 'user', content: prompt }],
       });
 
@@ -270,11 +280,14 @@ JSON以外の説明文は出力しないでください。`;
     try {
       const messages: Anthropic.MessageParam[] = [{ role: 'user', content: prompt }];
 
-      // `options.temperature` は送らない (CLAUDE_THINKING_SETTINGS の JSDoc)
+      // `options.temperature` は送らない (CLAUDE_THINKING_SETTINGS の JSDoc)。
+      // `responseSchema` があれば structured outputs で答えの形を縛る。Claude には「スキーマなしの
+      // JSON モード」が無いので、`responseFormat: 'json'` だけの呼び出しは縛れない
       const response = await this.client.messages.create({
         model: this.modelName,
         max_tokens: claudeMaxTokens(options?.maxTokens ?? 2048),
         ...CLAUDE_THINKING_SETTINGS,
+        output_config: buildClaudeOutputConfig(options?.responseSchema?.schema, stepId, options?.claudeEffort),
         system: options?.systemPrompt,
         messages,
       });
