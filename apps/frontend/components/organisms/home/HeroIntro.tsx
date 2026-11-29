@@ -24,7 +24,7 @@ export const HERO_INTRO_MOTION = {
  *   JS が動き、かつ動きを減らす設定でない時だけ。GSAP が読めなくても 3 秒後に CSS で見せる
  * - 動きを減らす設定の人には、何もしない (最初から完成した文字のまま)
  * - SplitText の `aria: 'auto'` (既定) で、読み上げには分ける前の 1 文を渡す
- * - フォントの読み込みで分け直す時のため、動きは `onSplit` の中で作って返す (SplitText の公式の書き方)
+ * - 文字 (chars) だけを分けるので、フォントの読み込み後に分け直す必要は無い (`autoSplit` は行を分ける時だけ効く)
  */
 export function HeroIntro({ children }: { children: ReactNode }) {
   const scope = useRef<HTMLDivElement>(null);
@@ -42,7 +42,6 @@ export function HeroIntro({ children }: { children: ReactNode }) {
         gsap.set(root, { autoAlpha: 1 });
         SplitText.create(copy, {
           type: 'chars',
-          autoSplit: true,
           onSplit: self =>
             gsap
               .timeline({ delay: m.delay })

@@ -13,8 +13,8 @@ const navItems = [
 ];
 
 /**
- * - `home`: ロゴ (アニイベ / Anime Events) だけ。キャッチコピーは Hero に大きく出すので重ねない
- * - `default` (ホーム以外): スマホはアイコン + アニイベの小さいロゴの下に、キャッチコピー (短い版)。
+ * - `home`: 横長のロゴ (サイト名と英語の副題) だけ。キャッチコピーは Hero に大きく出すので重ねない
+ * - `default` (ホーム以外): スマホはアイコン + サイト名の小さいロゴの下に、キャッチコピー (短い版)。
  *   PC はロゴの右にキャッチコピー (Figma の SP/Header・PC/Header の「ページ=下層」)
  */
 export type HeaderVariant = 'home' | 'default';
@@ -40,7 +40,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               <Image src={logo} alt={alt} className="h-[34px] w-auto md:h-[42px]" loading="eager" />
             ) : (
               <>
-                {/* スマホは小さいロゴ (キャッチコピーを下に置くため、Anime Events の行を省く) */}
+                {/* スマホは小さいロゴ (キャッチコピーを下に置くため、英語の副題の行を省く) */}
                 <Image src={logoCompact} alt={alt} className="h-[22px] w-auto md:hidden" loading="eager" />
                 <Image src={logo} alt={alt} className="hidden h-[42px] w-auto md:block" loading="eager" />
               </>

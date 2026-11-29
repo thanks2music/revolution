@@ -88,7 +88,7 @@ export default async function Home() {
         <HeroIntro>
           <h1
             data-hero-copy
-            className="text-center font-display text-[22px]/[1.5] font-black text-ink-strong md:text-[40px]/[1.45]"
+            className="text-center font-display text-[min(22px,5.8vw)]/[1.5] font-black text-ink-strong md:text-[40px]/[1.45]"
           >
             {CATCH_COPY_LONG.lines[0]}
             <br />

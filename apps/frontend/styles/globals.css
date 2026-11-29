@@ -128,7 +128,8 @@
   }
 
   /*
-   * ホームの口コミの帯 (`ReviewTicker`)。中身を 2 回並べ、半分 (= 1 周分) 左へ流して繋ぎ目を消す。
+   * ホームの口コミの帯 (`ReviewTicker`)。同じ中身のコピーを並べ、コピー 1 つ分 (`--review-ticker-shift`、
+   * 使う側が帯の幅に対する割合で渡す) だけ左へ流して繋ぎ目を消す。
    * 使う側は必ず `motion-safe:` を付ける (reduce の利用者には流さない)
    */
   --animate-review-ticker: review-ticker 60s linear infinite;
@@ -138,7 +139,7 @@
       transform: translateX(0);
     }
     to {
-      transform: translateX(-50%);
+      transform: translateX(var(--review-ticker-shift, -50%));
     }
   }
 }
