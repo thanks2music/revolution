@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # occurrence 取り込みの結果から、Slack 通知の内容を組み立てる
-# (.github/workflows/ingest-occurrences.yml の notify job から、ingest-result-combined.sh 経由で
-# 環境ごとに呼ばれる)。ネットワークには出ない。
+# (.github/workflows/ingest-occurrences.yml の各環境の job から呼ばれ、文面は notify job の
+# ingest-result-combined.sh が 1 通にまとめる)。ネットワークには出ない。
 #
 # 入力 (env):
 #   JOB_STATUS        job.status (success / failure / cancelled)

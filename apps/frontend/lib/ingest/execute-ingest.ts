@@ -142,15 +142,30 @@ export async function executePlan(db: Db, plan: IngestPlan): Promise<ExecuteResu
 
         for (const occurrence of plan.occurrences.filter((o) => o.eventSlug === eventSlug)) {
           if (occurrence.action === 'insert') {
-            await tx.insert(occurrences).values({
-              eventId,
-              venueId: occurrence.venueId,
-              venueLabel: occurrence.venueLabel,
-              slug: occurrence.slug,
-              startsOn: occurrence.startsOn,
-              endsOn: occurrence.endsOn,
-              verified: occurrence.verified,
-            });
+            // 計画は insert でも、同じ DB に別の取り込み (revolution と revolution-templates の workflow は
+            // GitHub の concurrency で互いを待たない) が先に同じ開催を入れていることがある。一意キー
+            // (event_id, slug) で衝突したら、update の枝と同じ列を書く
+            await tx
+              .insert(occurrences)
+              .values({
+                eventId,
+                venueId: occurrence.venueId,
+                venueLabel: occurrence.venueLabel,
+                slug: occurrence.slug,
+                startsOn: occurrence.startsOn,
+                endsOn: occurrence.endsOn,
+                verified: occurrence.verified,
+              })
+              .onConflictDoUpdate({
+                target: [occurrences.eventId, occurrences.slug],
+                set: {
+                  venueId: sql`excluded.venue_id`,
+                  venueLabel: sql`excluded.venue_label`,
+                  startsOn: sql`excluded.starts_on`,
+                  endsOn: sql`excluded.ends_on`,
+                  verified: sql`excluded.verified`,
+                },
+              });
             result.occurrencesInserted += 1;
           } else {
             await tx

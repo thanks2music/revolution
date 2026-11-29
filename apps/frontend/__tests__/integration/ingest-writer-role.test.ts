@@ -77,6 +77,11 @@ describe('取り込み専用のロール ingest_writer', () => {
       const [occurrence] = await tx`
         INSERT INTO occurrences (event_id, slug, starts_on, verified)
         VALUES (${event.id}, 'test-ingest-writer-occ', '2026-12-01', false) RETURNING id`;
+      // 別の取り込みが先に同じ開催を入れていた時の upsert (execute-ingest.ts の insert の枝)
+      await tx`
+        INSERT INTO occurrences (event_id, slug, starts_on, verified)
+        VALUES (${event.id}, 'test-ingest-writer-occ', '2026-12-02', false)
+        ON CONFLICT (event_id, slug) DO UPDATE SET starts_on = excluded.starts_on, verified = excluded.verified`;
       const [updated] = await tx`UPDATE occurrences SET verified = true WHERE id = ${occurrence.id} RETURNING verified`;
 
       expect(updated.verified).toBe(true);

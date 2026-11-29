@@ -15,9 +15,8 @@
  * - `SEED_DATABASE_URL` は**あえて専用の env 名**にしている (`DATABASE_URL` に
  *   フォールバックしない)。`.env.local` の値で意図しない DB へ書く事故を防ぐため、
  *   毎回 inline で渡す運用 (lib/db/migrate.ts の MIGRATION_DATABASE_URL と同じ発想)。
- * - `PUBLIC_LOG=1`: 別名 (private の辞書の中身) をログに出さず、件数だけを出す。public な
- *   GitHub Actions のログはログインした誰でも読めるため、CI はこれを付ける。作品名・会場名・slug は
- *   サイトに出る値なので伏せない
+ * - ログに別名 (private の辞書の中身) の文字列は出さない。CI の public な GitHub Actions のログは
+ *   ログインした誰でも読めるため。出すのは件数と、作品・会場の名前と slug (サイトに出る値) だけ
  * - `--dry-run`: DB へ接続せず、実行計画 (件数と内訳) だけを表示する
  * - `--verify`: seed 後の検証。article-index.json の全 venue_label / title_slugs が
  *   マスタで解決できるかを DB 照合で報告する (書き込みなし)
@@ -50,13 +49,11 @@ import {
   type VenueMasterYaml,
 } from '../lib/ingest/build-master-seed';
 import { normalizeAlias } from '../lib/ingest/normalize-alias';
-import { describeAliases as describeAliasesForLog } from '../lib/ingest/public-log';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const VERIFY = process.argv.includes('--verify');
 const SHOW_RENAMES = process.argv.includes('--show-renames');
-const PUBLIC_LOG = process.env.PUBLIC_LOG === '1';
-const describeAliases = (aliases: readonly string[]) => describeAliasesForLog(aliases, PUBLIC_LOG);
+
 
 /** DB の titles と照らして改名の計画を作る (読むだけ) */
 async function planRenames(
@@ -118,7 +115,7 @@ async function main(): Promise<void> {
   }
   if (plan.collisions.length > 0) {
     for (const c of plan.collisions) {
-      console.error(`  - ${c.table}: 別名 ${describeAliases([c.alias])} が複数エンティティを指す: ${c.slugs.join(', ')}`);
+      console.error(`  - ${c.table}: 1 つの別名が複数エンティティを指す: ${c.slugs.join(', ')}`);
     }
     fail(
       `別エンティティ間の alias 衝突 ${plan.collisions.length} 件 (naming doc §3 帰結 3)。人手で解決してください。`,
@@ -213,9 +210,7 @@ async function main(): Promise<void> {
       });
       if (titleConflicts.length > 0) {
         throw new Error(
-          `title_aliases の既存行が別 title を指しています (付け替えは人手判断): ${describeAliases(
-            titleConflicts.map((c) => c.alias),
-          )}`,
+          `title_aliases の既存行が別 title を指しています (付け替えは人手判断): ${titleConflicts.length} 件`,
         );
       }
       if (titleAliasRows.length > 0) {
@@ -236,9 +231,7 @@ async function main(): Promise<void> {
       });
       if (venueConflicts.length > 0) {
         throw new Error(
-          `venue_aliases の既存行が別 venue を指しています (付け替えは人手判断): ${describeAliases(
-            venueConflicts.map((c) => c.alias),
-          )}`,
+          `venue_aliases の既存行が別 venue を指しています (付け替えは人手判断): ${venueConflicts.length} 件`,
         );
       }
       if (venueAliasRows.length > 0) {

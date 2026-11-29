@@ -51,17 +51,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: staging
-    # 書き込む run だけを 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの run に
-    # 置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は run ごとの
-    # グループにして、待っていた書き込みの job を押し出さないようにする
+    # 書き込む run だけを環境ごとに 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの
+    # run に置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は
+    # run ごとのグループにして、待っていた書き込みの job を押し出さないようにする (production も同じ)
     concurrency:
       group: ingest-staging-${{ inputs.dry_run && github.run_id || 'write' }}
       cancel-in-progress: false
     outputs:
-      ingest-outcome: ${{ steps.sync.outputs.ingest-outcome }}
-      queue-actionable: ${{ steps.sync.outputs.queue-actionable }}
-      queue-warnings: ${{ steps.sync.outputs.queue-warnings }}
-      queue-breakdown: ${{ steps.sync.outputs.queue-breakdown }}
+      notify: ${{ steps.msg.outputs.notify }}
+      text: ${{ steps.msg.outputs.text }}
+      body: ${{ steps.msg.outputs.body }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,10 +86,25 @@ jobs:
           db-password: ${{ secrets.SUPABASE_STG_INGEST_DB_PASSWORD }}
           templates-path: .templates-src
 
+      # この環境の文面を作り、job の出力で notify の job へ渡す。待っている間に置き換えられた job は
+      # step が動かないので、文面を作らない (後の run が全件を取り込むので、知らせることは無い)
+      - name: Build the Slack message
+        id: msg
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          INGEST_OUTCOME: ${{ steps.sync.outputs.ingest-outcome }}
+          QUEUE_ACTIONABLE: ${{ steps.sync.outputs.queue-actionable }}
+          QUEUE_WARNINGS: ${{ steps.sync.outputs.queue-warnings }}
+          QUEUE_BREAKDOWN: ${{ steps.sync.outputs.queue-breakdown }}
+          TARGET: staging
+        run: bash .github/scripts/notify/ingest-result-message.sh
+
   production:
     needs: staging
     # staging を通した時は、staging が成功した時だけ。production だけを手で動かした時は staging は skipped。
-    # 本番は main からの実行だけ (dry-run も含む)。ブランチのコードに、本番に書けるパスワードを渡さない
+    # 本番は main からの実行だけ (dry-run も含む)。ブランチのコードに、本番に書けるパスワードを渡さない。
+    # この条件を変えたら、notify の job の PRODUCTION_PLANNED と警告の step も合わせる
     if: >-
       !cancelled()
       && github.ref == 'refs/heads/main'
@@ -100,9 +114,6 @@ jobs:
     # 本番の migration を待つ時間 (最長 45 分) を含む
     timeout-minutes: 60
     environment: production
-    # 書き込む run だけを 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの run に
-    # 置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は run ごとの
-    # グループにして、待っていた書き込みの job を押し出さないようにする
     concurrency:
       group: ingest-production-${{ inputs.dry_run && github.run_id || 'write' }}
       cancel-in-progress: false
@@ -111,11 +122,16 @@ jobs:
       # 同じコミットの本番の migration の run を読む
       actions: read
     outputs:
-      ingest-outcome: ${{ steps.sync.outputs.ingest-outcome }}
-      queue-actionable: ${{ steps.sync.outputs.queue-actionable }}
-      queue-warnings: ${{ steps.sync.outputs.queue-warnings }}
-      queue-breakdown: ${{ steps.sync.outputs.queue-breakdown }}
+      notify: ${{ steps.msg.outputs.notify }}
+      text: ${{ steps.msg.outputs.text }}
+      body: ${{ steps.msg.outputs.body }}
     steps:
+      # 文面の script を使うので、migration を待つ前に checkout する (待ちで落ちた時も文面を作れるように)
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       # 記事と migration を同じ PR でマージすると、2 つの workflow が同時に走る。取り込みは新しい列を
       # 使うことがあるので、本番の migration が終わって成功してから書く。migration の run が無ければ待たない
       # (migration の workflow は push の時点で run が作られる。この job は staging の後に動くので、
@@ -156,11 +172,6 @@ jobs:
           fi
           echo "本番の migration は成功しました"
 
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Checkout templates
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,9 +190,22 @@ jobs:
           db-password: ${{ secrets.SUPABASE_PROD_INGEST_DB_PASSWORD }}
           templates-path: .templates-src
 
+      - name: Build the Slack message
+        id: msg
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          INGEST_OUTCOME: ${{ steps.sync.outputs.ingest-outcome }}
+          QUEUE_ACTIONABLE: ${{ steps.sync.outputs.queue-actionable }}
+          QUEUE_WARNINGS: ${{ steps.sync.outputs.queue-warnings }}
+          QUEUE_BREAKDOWN: ${{ steps.sync.outputs.queue-breakdown }}
+          TARGET: production
+        run: bash .github/scripts/notify/ingest-result-message.sh
+
   notify:
     needs: [staging, production]
-    if: always()
+    # dry-run は送らない (人が dispatch して結果を見ている)
+    if: always() && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -200,15 +224,13 @@ jobs:
         id: msg
         env:
           STAGING_RESULT: ${{ needs.staging.result }}
-          STAGING_INGEST_OUTCOME: ${{ needs.staging.outputs.ingest-outcome }}
-          STAGING_QUEUE_ACTIONABLE: ${{ needs.staging.outputs.queue-actionable }}
-          STAGING_QUEUE_WARNINGS: ${{ needs.staging.outputs.queue-warnings }}
-          STAGING_QUEUE_BREAKDOWN: ${{ needs.staging.outputs.queue-breakdown }}
+          STAGING_NOTIFY: ${{ needs.staging.outputs.notify }}
+          STAGING_TEXT: ${{ needs.staging.outputs.text }}
+          STAGING_BODY: ${{ needs.staging.outputs.body }}
           PRODUCTION_RESULT: ${{ needs.production.result }}
-          PRODUCTION_INGEST_OUTCOME: ${{ needs.production.outputs.ingest-outcome }}
-          PRODUCTION_QUEUE_ACTIONABLE: ${{ needs.production.outputs.queue-actionable }}
-          PRODUCTION_QUEUE_WARNINGS: ${{ needs.production.outputs.queue-warnings }}
-          PRODUCTION_QUEUE_BREAKDOWN: ${{ needs.production.outputs.queue-breakdown }}
+          PRODUCTION_NOTIFY: ${{ needs.production.outputs.notify }}
+          PRODUCTION_TEXT: ${{ needs.production.outputs.text }}
+          PRODUCTION_BODY: ${{ needs.production.outputs.body }}
           # production に書く予定だった実行か (staging の失敗で production が skipped になったことを伝えるため)
           PRODUCTION_PLANNED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both') }}
         run: bash .github/scripts/notify/ingest-result-combined.sh

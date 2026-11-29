@@ -73,7 +73,7 @@ runs:
       working-directory: ${{ inputs.revolution-path }}
       run: pnpm install --frozen-lockfile
 
-    - name: Build the Session Pooler URL
+    - name: Validate inputs and build the Session Pooler URL
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
@@ -109,24 +109,19 @@ runs:
         {
           echo "SEED_DATABASE_URL=$DATABASE_URL"
           echo "INGEST_DATABASE_URL=$DATABASE_URL"
+          # seed と取り込みに渡す引数 (dry-run の時だけ --dry-run)
+          if [ "${DRY_RUN}" = "true" ]; then echo "SYNC_ARGS=--dry-run"; else echo "SYNC_ARGS="; fi
         } >> "$GITHUB_ENV"
 
+    # composite の step は timeout-minutes を持てない。止まった時は job の上限 (cancelled) まで待たず、
+    # timeout で failure にして通知に乗せる (どちらも通常は 1 分かからない)
     - name: Seed masters
       shell: bash
       working-directory: ${{ inputs.revolution-path }}/apps/frontend
       env:
         TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
-        PUBLIC_LOG: '1'
-        DRY_RUN: ${{ inputs.dry-run }}
-      run: |
-        set -euo pipefail
-        # composite の step は timeout-minutes を持てない。止まった時に job の上限 (cancelled) まで待たず、
-        # failure で終わらせて通知に乗せる (通常は 1 分かからない)
-        if [ "${DRY_RUN}" = "true" ]; then
-          timeout 10m pnpm seed:masters --dry-run
-        else
-          timeout 10m pnpm seed:masters
-        fi
+      # pnpm seed:masters は記事の索引を先に作るが、索引を読むのは --verify だけなので、直接動かす
+      run: timeout 10m pnpm exec tsx scripts/seed-masters.ts ${SYNC_ARGS:+"$SYNC_ARGS"}
 
     - name: Ingest occurrences
       id: ingest
@@ -134,15 +129,7 @@ runs:
       working-directory: ${{ inputs.revolution-path }}/apps/frontend
       env:
         INGEST_TARGET: ${{ inputs.target }}
-        DRY_RUN: ${{ inputs.dry-run }}
-      run: |
-        set -euo pipefail
-        # 止まった時は failure で終わらせる (上の seed と同じ理由)
-        if [ "${DRY_RUN}" = "true" ]; then
-          timeout 10m pnpm ingest:occurrences --dry-run
-        else
-          timeout 10m pnpm ingest:occurrences
-        fi
+      run: timeout 10m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
 
     - name: Upload manual-review queue
       if: always()
