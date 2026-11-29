@@ -46,7 +46,7 @@ describe('countByPrefecture / filterByPrefecture', () => {
 });
 
 describe('buildExploreHints', () => {
-  it('多い順 (同数なら先に出た順) に上位 3 件', () => {
+  it('多い順 (同数なら先に出た順) に、続きの有無が分かるよう上位 4 件 (limit + 1)', () => {
     const list = [
       occ(1, '東京都 渋谷区', {
         eventName: 'A',
@@ -67,10 +67,10 @@ describe('buildExploreHints', () => {
       occ(5, '福岡県 福岡市', { eventName: 'D', venueName: 'W' }),
     ];
     expect(buildExploreHints(list)).toEqual({
-      areas: ['東京', '大阪', '愛知'],
+      areas: ['東京', '大阪', '愛知', '福岡'],
       titles: ['作品2', '作品1'],
-      events: ['A', 'B', 'C'],
-      venues: ['X', 'Y', 'Z'],
+      events: ['A', 'B', 'C', 'D'],
+      venues: ['X', 'Y', 'Z', 'W'],
     });
   });
 });

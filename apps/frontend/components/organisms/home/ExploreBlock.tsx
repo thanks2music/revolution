@@ -3,6 +3,9 @@ import { BookOpen, Building2, CalendarDays, MapPin, Search, type LucideIcon } fr
 
 import type { ExploreHints } from '@/lib/home/explore';
 
+/** タイルに出す件数 (`buildExploreHints` の既定の limit と同じ) */
+const HINTS_SHOWN = 3;
+
 type Tile = { title: string; href: string; hints: string[]; Icon: LucideIcon; iconClass: string };
 
 /**
@@ -47,6 +50,8 @@ export function ExploreBlock({ hints }: { hints: ExploreHints }) {
     <div className="flex flex-col gap-3 md:gap-4">
       <Link
         href="/titles"
+        // 見えている文言を先頭に置き (WCAG 2.5.3)、行き先も伝える (検索ではなく作品の一覧へ移る)
+        aria-label="作品名・イベント名・会場で検索 (作品の一覧へ)"
         className="flex items-center gap-2.5 rounded-2xl border border-primary-300 bg-bg-elevated px-3.5 py-3 text-sm text-ink-muted transition-colors hover:border-primary-500"
       >
         <Search aria-hidden="true" className="size-5 text-primary-600" />
@@ -68,7 +73,8 @@ export function ExploreBlock({ hints }: { hints: ExploreHints }) {
               <span className="font-display text-sm font-bold text-ink-strong">{title}</span>
               {tileHints.length > 0 && (
                 <span className="line-clamp-1 text-[11px] text-ink-muted">
-                  {tileHints.join(' / ')} …
+                  {tileHints.slice(0, HINTS_SHOWN).join(' / ')}
+                  {tileHints.length > HINTS_SHOWN && ' …'}
                 </span>
               )}
             </Link>

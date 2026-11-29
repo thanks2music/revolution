@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     path: '/areas',
   }),
   // 仮のページなので検索に載せない
-  robots: { index: false },
+  robots: { index: false, follow: true },
 };
 
 export default async function AreasPage() {

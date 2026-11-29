@@ -56,6 +56,9 @@ export type Prefecture = (typeof PREFECTURES)[number][0];
 
 const BY_NAME = new Map<string, string>(PREFECTURES.map(([name, slug]) => [name, slug]));
 const BY_SLUG = new Map<string, string>(PREFECTURES.map(([name, slug]) => [slug, name]));
+const BY_SHORT = new Map<string, string>(
+  PREFECTURES.map(([name]) => [name === '北海道' ? name : name.replace(/[都府県]$/, ''), name])
+);
 
 /** 都道府県名 → URL のローマ字。都道府県名でなければ null */
 export function toAreaSlug(prefecture: string): string | null {
@@ -75,7 +78,9 @@ export function shortPrefectureName(prefecture: string): string {
 /** 会場の地域の表示 (「東京都 渋谷区」) から都道府県を取り出す。都道府県名で始まらなければ null */
 export function prefectureOfRegion(region: string): string | null {
   const first = region.trim().split(/\s+/)[0] ?? '';
-  return BY_NAME.has(first) ? first : null;
+  if (BY_NAME.has(first)) return first;
+  // 都府県を付けずに登録された会場 (「東京」など) も拾う。会場の都道府県は列の制約が無く、書き方がゆれうるため
+  return BY_SHORT.get(first) ?? null;
 }
 
 export function getAreaUrl(prefecture: string): string | null {

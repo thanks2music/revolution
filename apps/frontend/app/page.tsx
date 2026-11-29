@@ -127,7 +127,7 @@ export default async function Home() {
               variant="compact"
               title="開催中"
               leading={<span aria-hidden="true" className="size-2 rounded-full bg-primary-500" />}
-              action={<MoreLink href="/events">すべて見る</MoreLink>}
+              action={<MoreLink href="/events">すべての企画</MoreLink>}
             />
           </div>
           {/*
@@ -173,27 +173,29 @@ export default async function Home() {
         新着記事 (Figma v5)。**クリーム地の帯**で「読み物」であることを面ごと区別する。
         新しい順に 6 件 (PC は 3 列 × 2 段) で、続きは記事一覧へ (2026-11-29 BOSS 確定)。
       */}
-      <section className="mt-section-sp border-y border-article-line bg-article py-section-sp md:mt-section-pc md:py-section-pc">
-        <div className="w-main mx-auto">
-          <SectionHeader
-            variant="compact"
-            title="新着記事"
-            badge={
-              <span className="rounded-md border border-article-line px-1.5 py-0.5 text-[11px] text-article-muted">
-                読み物
-              </span>
-            }
-            action={<MoreLink href="/articles">記事一覧</MoreLink>}
-          />
-          <ul className="grid gap-3 md:grid-cols-3">
-            {latestArticles.map((article) => (
-              <li key={article.slug}>
-                <ArticleCard article={article} showExcerpt />
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      {latestArticles.length > 0 && (
+        <section className="mt-section-sp border-y border-article-line bg-article py-section-sp md:mt-section-pc md:py-section-pc">
+          <div className="w-main mx-auto">
+            <SectionHeader
+              variant="compact"
+              title="新着記事"
+              badge={
+                <span className="rounded-md border border-article-line px-1.5 py-0.5 text-[11px] text-article-muted">
+                  読み物
+                </span>
+              }
+              action={<MoreLink href="/articles">記事一覧</MoreLink>}
+            />
+            <ul className="grid gap-3 md:grid-cols-3">
+              {latestArticles.map((article) => (
+                <li key={article.slug}>
+                  <ArticleCard article={article} showExcerpt />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/*
         ピックアップ作品 (Figma v5)。「いま開催中の作品を開催数の多い順に最大 10 件」

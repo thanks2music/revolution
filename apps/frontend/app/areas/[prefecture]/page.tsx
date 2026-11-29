@@ -31,7 +31,7 @@ export async function generateMetadata(props: AreaPageProps): Promise<Metadata> 
       path: `/areas/${(await props.params).prefecture}`,
     }),
     // 仮のページなので検索に載せない
-    robots: { index: false },
+    robots: { index: false, follow: true },
   };
 }
 

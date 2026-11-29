@@ -38,5 +38,9 @@ describe('prefectures', () => {
     expect(prefectureOfRegion('大阪府')).toBe('大阪府');
     expect(prefectureOfRegion('')).toBeNull();
     expect(prefectureOfRegion('渋谷区')).toBeNull();
+    // 都府県を付けずに登録された会場、全角の空白
+    expect(prefectureOfRegion('東京 渋谷区')).toBe('東京都');
+    expect(prefectureOfRegion('京都\u3000京都市')).toBe('京都府');
+    expect(prefectureOfRegion('北海道 札幌市')).toBe('北海道');
   });
 });
