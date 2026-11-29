@@ -45,7 +45,7 @@ export function ExploreBlock({ hints }: { hints: ExploreHints }) {
 
   return (
     <div className="flex flex-col gap-3 md:gap-4">
-      <SearchBox variant="home" id="home-search" />
+      <SearchBox variant="home" id="home-search" label="作品名・イベント名・会場で探す" />
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
         {tiles.map(({ title, href, hints: tileHints, Icon, iconClass }) => (
           <li key={href}>

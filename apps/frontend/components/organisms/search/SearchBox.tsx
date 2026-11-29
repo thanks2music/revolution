@@ -19,6 +19,11 @@ type Props = {
   inputRef?: Ref<HTMLInputElement>;
   /** 入力欄の id (同じページに複数置く時に、ラベルを取り違えないように分ける) */
   id: string;
+  /**
+   * 検索の領域と入力欄の名前。同じページに検索の領域が 2 つ並ぶことがあるので (ホームの PC はヘッダーと「探す」、
+   * SP の `/search` は開いたヘッダーの欄とページの欄)、置き場所ごとに違う名前にする (WAI-ARIA APG の landmark regions)
+   */
+  label: string;
 };
 
 export const SEARCH_PLACEHOLDER = '作品名・イベント名・会場で検索';
@@ -29,13 +34,13 @@ const frameClass: Record<Props['variant'], string> = {
   page: 'rounded-xl border border-(--line-soft) bg-bg-elevated px-3 py-2.5 focus-within:border-primary-500',
 };
 
-export function SearchBox({ variant, defaultValue = '', inputRef, id }: Props) {
+export function SearchBox({ variant, defaultValue = '', inputRef, id, label }: Props) {
   return (
-    <Form action={SEARCH_PATH} role="search" className="w-full">
+    <Form action={SEARCH_PATH} role="search" aria-label={label} className="w-full">
       <div className={`flex items-center gap-2.5 transition-colors ${frameClass[variant]}`}>
         <Search aria-hidden="true" className="size-5 shrink-0 text-primary-600" />
         <label htmlFor={id} className="sr-only">
-          サイト内を検索
+          {label}
         </label>
         <input
           ref={inputRef}

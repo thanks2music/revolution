@@ -78,7 +78,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
           ))}
           {/* Figma の PC/Header の検索欄。`/search` では今の語を入れておく (Suspense の中身は空の欄) */}
           <div className="w-48 lg:w-60">
-            <Suspense fallback={<SearchBox variant="header" id="header-search" />}>
+            <Suspense fallback={<SearchBox variant="header" id="header-search" label="サイト内を検索" />}>
               <HeaderSearchForm />
             </Suspense>
           </div>

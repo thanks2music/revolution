@@ -25,6 +25,11 @@ describe('normalizeForSearch', () => {
     expect(normalizeForSearch('呪術廻戦 × OH MY CAFE')).toBe(normalizeForSearch('呪術廻戦ohmycafe'));
   });
 
+  it('制御文字を除く (照合の対象の欄の区切りに使う文字を、語に入れさせない)', () => {
+    expect(normalizeForSearch('\u0001呪術\u0000廻戦')).toBe('呪術廻戦');
+    expect(toSearchTerms('\u0001')).toEqual([]);
+  });
+
   it('長音は残す', () => {
     expect(normalizeForSearch('カフェー')).not.toBe(normalizeForSearch('カフェ'));
   });

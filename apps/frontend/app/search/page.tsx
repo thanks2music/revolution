@@ -24,7 +24,6 @@ import {
 import { SearchFilterSheet } from '@/components/organisms/search/SearchFilterSheet';
 import { SearchResultCard } from '@/components/organisms/search/SearchResultCard';
 import { SearchSections } from '@/components/organisms/search/SearchSections';
-import { SortSelect } from '@/components/organisms/search/SortSelect';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
 import { withCardRatings } from '@/lib/reviews/card-rating';
@@ -42,6 +41,7 @@ import {
   type SearchState,
 } from '@/lib/search/params';
 import { loadSearchIndex } from '@/lib/search/queries';
+import { reviewScope, singleMatchedTitleSlug } from '@/lib/search/reviews';
 import { pageOf, searchSite, type SearchResult } from '@/lib/search/search';
 import { createPublicClient } from '@/lib/supabase/public';
 import type { PageProps } from '@/types/page-props';
@@ -49,8 +49,6 @@ import type { PageProps } from '@/types/page-props';
 /** 口コミの節に出す件数 (抜粋と同じ 2 件)。何も当たらない時の新着は 3 件 */
 const REVIEW_LIMIT = 2;
 const LATEST_REVIEW_LIMIT = 3;
-/** 口コミを引く時に渡す開催の id の数の上限 (URL を長くしすぎない)。超えた分は、並びの上から取る */
-const MAX_REVIEW_OCCURRENCE_IDS = 200;
 
 export async function generateMetadata(props: PageProps<Record<string, never>>): Promise<Metadata> {
   const state = parseSearchParams(await props.searchParams);
@@ -68,58 +66,38 @@ export async function generateMetadata(props: PageProps<Record<string, never>>):
 
 type ReviewBlock = { heading: string; reviews: ReviewExcerpt[]; moreHref: string; moreLabel: string };
 
-/** 「口コミをもっと見る」の行き先。当たった作品が 1 つならその作品の口コミ、それ以外は新着の口コミ */
-function moreReviewsHref(result: SearchResult): string {
-  const only = result.exactTitle ?? (result.titles.length === 1 ? result.titles[0] : null);
-  return only ? getTitleReviewsPath(only.slug) : REVIEWS_PATH;
-}
-
 /**
- * 口コミの節。開催が当たれば、その開催の口コミ。絞り込みのせいで 0 件なら、絞り込みを外した時の開催の口コミ。
- * 語が何にも当たらなければ、サイト全体の新着の口コミ (#427 の Q18・Q19)。ネタバレの口コミは出さない。
+ * 口コミの節 (#427 の Q18・Q19)。どの開催から引くかは `reviewScope` が決める。ネタバレの口コミは出さない。
  * 口コミは補助なので、読めなくてもページは出す (Sentry に送り、節を出さない)
  */
 async function loadReviewBlock(result: SearchResult, state: SearchState): Promise<ReviewBlock | null> {
-  const unfiltered = result.terms.length === 0 && !hasFacetFilters(state);
+  const scope = reviewScope(result, hasFacetFilters(state));
+  const titleSlug = singleMatchedTitleSlug(result);
+  // 当たった作品がちょうど 1 つならその作品の口コミ、それ以外は新着の口コミ
+  const moreHref = titleSlug ? getTitleReviewsPath(titleSlug) : REVIEWS_PATH;
   try {
-    if (result.occurrences.length > 0) {
-      const page = await listReviewExcerpts({
-        occurrenceIds: unfiltered
-          ? undefined
-          : result.occurrences.slice(0, MAX_REVIEW_OCCURRENCE_IDS).map(occurrence => occurrence.id),
-        excludeSpoilers: true,
-        limit: REVIEW_LIMIT,
-      });
+    if (scope.kind === 'latest') {
+      const page = await listReviewExcerpts({ excludeSpoilers: true, limit: LATEST_REVIEW_LIMIT, withCount: false });
       if (!page || page.reviews.length === 0) return null;
-      return {
-        heading: `口コミ (${page.total})`,
-        reviews: page.reviews,
-        moreHref: moreReviewsHref(result),
-        moreLabel: '口コミをもっと見る →',
-      };
-    }
-    if (hasFacetFilters(state) && result.matchedIds.length > 0) {
-      const page = await listReviewExcerpts({
-        occurrenceIds: result.matchedIds.slice(0, MAX_REVIEW_OCCURRENCE_IDS),
-        excludeSpoilers: true,
-        limit: REVIEW_LIMIT,
-        withCount: false,
-      });
-      if (!page || page.reviews.length === 0) return null;
-      return {
-        heading: '絞り込みを外すと、こんな口コミがあります',
-        reviews: page.reviews,
-        moreHref: moreReviewsHref(result),
-        moreLabel: 'もっと見る →',
-      };
+      return { heading: '新着の口コミ', reviews: page.reviews, moreHref: REVIEWS_PATH, moreLabel: '口コミの一覧へ →' };
     }
     const page = await listReviewExcerpts({
+      occurrenceIds: scope.occurrenceIds,
       excludeSpoilers: true,
-      limit: LATEST_REVIEW_LIMIT,
-      withCount: false,
+      limit: REVIEW_LIMIT,
+      // 件数を出すのは、当たった開催を切らずに渡せた時だけ
+      withCount: scope.kind === 'results' && !scope.truncated,
     });
     if (!page || page.reviews.length === 0) return null;
-    return { heading: '新着の口コミ', reviews: page.reviews, moreHref: REVIEWS_PATH, moreLabel: '口コミの一覧へ →' };
+    if (scope.kind === 'unfiltered') {
+      return { heading: '絞り込みを外すと、こんな口コミがあります', reviews: page.reviews, moreHref, moreLabel: 'もっと見る →' };
+    }
+    return {
+      heading: scope.truncated ? '口コミ' : `口コミ (${page.total})`,
+      reviews: page.reviews,
+      moreHref,
+      moreLabel: '口コミをもっと見る →',
+    };
   } catch (error) {
     Sentry.captureException(error, { tags: { page: 'search', section: 'reviews' } });
     return null;
@@ -202,6 +180,29 @@ function NoResults({ result, state }: { result: SearchResult; state: SearchState
   );
 }
 
+/** 並び替え (Figma の 2. 検索結果・2-PC)。リンクのチップなので、押した時だけ移る */
+function SortChips({ state, className }: { state: SearchState; className: string }) {
+  return (
+    <nav aria-label="並び替え" className={`flex-wrap gap-1.5 ${className}`}>
+      {SEARCH_SORTS.map(sort => (
+        <Link
+          key={sort}
+          href={searchHref(state, { sort })}
+          scroll={false}
+          aria-current={state.sort === sort ? 'true' : undefined}
+          className={`inline-flex min-h-7 items-center rounded-full border px-3 text-xs ${
+            state.sort === sort
+              ? 'border-primary-500 bg-primary-50 font-bold text-primary-700'
+              : 'border-(--line-soft) bg-bg-elevated text-ink-body'
+          }`}
+        >
+          {SORT_LABELS[sort]}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function Pager({ state, totalPages }: { state: SearchState; totalPages: number }) {
   if (totalPages <= 1) return null;
   return (
@@ -242,9 +243,6 @@ export default async function SearchPage(props: PageProps<Record<string, never>>
   const groups = facetGroups(result, state);
   const chips = activeChips(result, state);
   const clearHref = clearFiltersHref(state);
-  const sortHrefs = Object.fromEntries(
-    SEARCH_SORTS.map(sort => [sort, searchHref(state, { sort })])
-  ) as Record<(typeof SEARCH_SORTS)[number], string>;
   const total = result.occurrences.length;
 
   return (
@@ -256,7 +254,13 @@ export default async function SearchPage(props: PageProps<Record<string, never>>
         <div className="flex min-w-0 flex-col gap-5">
           {/* SP は上部に検索欄 (PC はヘッダーの検索欄を使う) */}
           <div className="md:hidden">
-            <SearchBox key={state.q} variant="page" id="search-page-q" defaultValue={state.q} />
+            <SearchBox
+              key={state.q}
+              variant="page"
+              id="search-page-q"
+              label="検索の言葉を変える"
+              defaultValue={state.q}
+            />
           </div>
 
           <SearchSections result={result} />
@@ -268,28 +272,14 @@ export default async function SearchPage(props: PageProps<Record<string, never>>
                 <span className="font-numeric tabular-nums">{total}</span>
                 <span className="text-sm">件</span>
               </h1>
-              <SortSelect value={state.sort} hrefs={sortHrefs} />
+              {/* PC の並び替えは見出しの右 (Figma の 2-PC)。セレクトにしない: 選んだ瞬間に移ると、キーボードで
+                  選び直すたびにページが移ってしまう (WCAG 3.2.2。2026-11-30 BOSS 確定) */}
+              <SortChips state={state} className="hidden md:flex" />
             </div>
             <ActiveFilterChips chips={chips} clearHref={clearHref} />
             <SearchFilterSheet groups={groups} total={total} clearHref={clearHref} />
-            {/* SP の並び替え (Figma の 2. 検索結果のチップ) */}
-            <nav aria-label="並び替え" className="flex flex-wrap gap-1.5 md:hidden">
-              {SEARCH_SORTS.map(sort => (
-                <Link
-                  key={sort}
-                  href={sortHrefs[sort]}
-                  scroll={false}
-                  aria-current={state.sort === sort ? 'true' : undefined}
-                  className={`inline-flex min-h-7 items-center rounded-full border px-3 text-xs ${
-                    state.sort === sort
-                      ? 'border-primary-500 bg-primary-50 font-bold text-primary-700'
-                      : 'border-(--line-soft) bg-bg-elevated text-ink-body'
-                  }`}
-                >
-                  {SORT_LABELS[sort]}
-                </Link>
-              ))}
-            </nav>
+            {/* SP の並び替えは、絞り込みの欄の下 (Figma の 2. 検索結果) */}
+            <SortChips state={state} className="flex md:hidden" />
           </div>
 
           {total === 0 && <NoResults result={result} state={state} />}

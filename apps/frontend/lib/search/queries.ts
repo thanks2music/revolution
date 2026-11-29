@@ -25,6 +25,10 @@ import type { SearchIndex, SearchOccurrence } from './search';
  *   管理クライアントでサーバーの中だけで読み、照合にだけ使う。画面には出さない
  *   (口コミを書く開催を選ぶ画面 `lib/reviews/picker.ts` と同じ扱い)。読めない時は別名なしで探す
  * - 2 分ごとに読み直す (ほかのページの `revalidate = 120` と揃える)。検索のたびに全件を読まない
+ *
+ * ⚠️ 全件を 1 つのキャッシュの項目に入れている。Vercel の Data Cache は 1 項目 2 MB までで、超えると黙って
+ *    キャッシュされなくなり、検索のたびに全件を読み直す (https://vercel.com/docs/data-cache の Limits)。
+ *    2026-11-30 の本番は開催 33 件で遠いが、開催が数千件に近づいたら DB の検索へ移す (one-more-time の Issue)
  */
 
 const SearchRowSchema = OccurrenceViewSchema.pick({

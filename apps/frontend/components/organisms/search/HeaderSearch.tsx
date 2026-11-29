@@ -23,7 +23,9 @@ function useCurrentQuery(): string {
 export function HeaderSearchForm() {
   const query = useCurrentQuery();
   // 語が変わったら入力欄を作り直して、今の語を出す (defaultValue は最初の描画にしか効かない)
-  return <SearchBox key={query} variant="header" id="header-search" defaultValue={query} />;
+  return (
+    <SearchBox key={query} variant="header" id="header-search" label="サイト内を検索" defaultValue={query} />
+  );
 }
 
 /**
@@ -41,16 +43,22 @@ export function HeaderSearchToggle() {
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const open = openedAt === location;
   const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const toggle = () => {
     flushSync(() => setOpenedAt(open ? null : location));
     if (!open) inputRef.current?.focus();
   };
-  const close = () => setOpenedAt(null);
+  // 閉じたら虫眼鏡にフォーカスを戻す (隠れた欄にフォーカスが残ると、キーボードの位置が分からなくなる)
+  const close = () => {
+    setOpenedAt(null);
+    buttonRef.current?.focus();
+  };
 
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={open ? '検索を閉じる' : '検索を開く'}
         aria-expanded={open}
@@ -70,7 +78,14 @@ export function HeaderSearchToggle() {
       >
         <div className="w-main mx-auto flex items-center gap-2 py-2.5">
           <div className="flex-1">
-            <SearchBox key={query} variant="page" id="header-search-sp" defaultValue={query} inputRef={inputRef} />
+            <SearchBox
+              key={query}
+              variant="page"
+              id="header-search-sp"
+              label="サイト内を検索"
+              defaultValue={query}
+              inputRef={inputRef}
+            />
           </div>
           <button
             type="button"

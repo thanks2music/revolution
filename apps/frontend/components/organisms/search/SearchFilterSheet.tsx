@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { FacetKey } from '@/lib/search/params';
 
@@ -36,6 +36,16 @@ export function SearchFilterSheet({
     document.getElementById(`facet-sheet-${key}`)?.scrollIntoView({ block: 'start' });
   };
   const close = () => dialogRef.current?.close();
+
+  // シートは SP だけ (md:hidden)。開いたまま幅が md 以上に広がると、見えないモーダルが残ってページを操作できなくなるので閉じる
+  useEffect(() => {
+    const md = window.matchMedia('(min-width: 48rem)');
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) dialogRef.current?.close();
+    };
+    md.addEventListener('change', onChange);
+    return () => md.removeEventListener('change', onChange);
+  }, []);
   const available = BUTTON_ORDER.filter(({ key }) =>
     groups.some(group => group.key === key && group.options.length > 0)
   );
