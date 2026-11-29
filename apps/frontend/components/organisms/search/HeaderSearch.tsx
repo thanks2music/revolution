@@ -1,0 +1,103 @@
+'use client';
+
+import { Search, X } from 'lucide-react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+
+import { SEARCH_PATH } from '@/lib/search/params';
+
+import { SearchBox } from './SearchBox';
+
+/** `/search` にいる時は、今の語を入力欄に残す (ほかのページでは空) */
+function useCurrentQuery(): string {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  return pathname === SEARCH_PATH ? (searchParams.get('q') ?? '') : '';
+}
+
+/**
+ * PC のヘッダーの検索欄 (Figma の PC/Header)。常に見えている。
+ * `useSearchParams` を使うので、呼び出し側で Suspense に包む (静的なページの描画を止めないため)
+ */
+export function HeaderSearchForm() {
+  const query = useCurrentQuery();
+  // 語が変わったら入力欄を作り直して、今の語を出す (defaultValue は最初の描画にしか効かない)
+  return <SearchBox key={query} variant="header" id="header-search" defaultValue={query} />;
+}
+
+/**
+ * SP のヘッダーの虫眼鏡 (Figma の SP/Header・2-C)。押すとヘッダーのすぐ下に検索欄が開き、すぐ打てる。
+ *
+ * iOS の Safari は、利用者の操作の中でフォーカスした時だけキーボードを出す。開いた後の描画 (useEffect)
+ * でフォーカスするとキーボードが出ないので、`flushSync` で欄を描いてから、押した処理の中でフォーカスする
+ */
+export function HeaderSearchToggle() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const query = useCurrentQuery();
+  // 開いた時の場所を覚え、今の場所と同じ時だけ開く。ページを移ると (送った後も) 自然に閉じる
+  const location = `${pathname}?${searchParams.toString()}`;
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const open = openedAt === location;
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const toggle = () => {
+    flushSync(() => setOpenedAt(open ? null : location));
+    if (!open) inputRef.current?.focus();
+  };
+  const close = () => setOpenedAt(null);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={open ? '検索を閉じる' : '検索を開く'}
+        aria-expanded={open}
+        aria-controls="header-search-panel"
+        onClick={toggle}
+        className="flex h-10 w-10 items-center justify-center rounded-full text-ink-strong transition-colors hover:bg-bg-tinted"
+      >
+        <Search aria-hidden="true" className="size-[22px]" strokeWidth={2} />
+      </button>
+      <div
+        id="header-search-panel"
+        hidden={!open}
+        className="absolute inset-x-0 top-full z-40 border-t bg-bg-elevated shadow-xs"
+        onKeyDown={event => {
+          if (event.key === 'Escape') close();
+        }}
+      >
+        <div className="w-main mx-auto flex items-center gap-2 py-2.5">
+          <div className="flex-1">
+            <SearchBox key={query} variant="page" id="header-search-sp" defaultValue={query} inputRef={inputRef} />
+          </div>
+          <button
+            type="button"
+            aria-label="検索を閉じる"
+            onClick={close}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-bg-tinted"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * 静的に描いたページで、HeaderSearchToggle が動き出すまでの代わり (同じ見た目。押すと `/search` へ移る)。
+ * 代わりを置かないと、読み込みの後に虫眼鏡が現れてヘッダーの並びがずれる
+ */
+export function HeaderSearchToggleFallback() {
+  return (
+    <a
+      href={SEARCH_PATH}
+      aria-label="検索を開く"
+      className="flex h-10 w-10 items-center justify-center rounded-full text-ink-strong"
+    >
+      <Search aria-hidden="true" className="size-[22px]" strokeWidth={2} />
+    </a>
+  );
+}
