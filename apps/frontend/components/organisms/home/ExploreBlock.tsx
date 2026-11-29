@@ -47,7 +47,6 @@ export function ExploreBlock({ hints }: { hints: ExploreHints }) {
     <div className="flex flex-col gap-3 md:gap-4">
       <Link
         href="/titles"
-        aria-label="作品の一覧から探す"
         className="flex items-center gap-2.5 rounded-2xl border border-primary-300 bg-bg-elevated px-3.5 py-3 text-sm text-ink-muted transition-colors hover:border-primary-500"
       >
         <Search aria-hidden="true" className="size-5 text-primary-600" />

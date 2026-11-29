@@ -89,7 +89,7 @@ export function getArticleIndex(): ArticleIndex {
   const indexData = fs.readFileSync(indexPath, 'utf-8');
   const parsed = JSON.parse(indexData) as ArticleIndex;
   // 署名は MDX の author (AI ライターの既定値) ではなく、表示用の編集部の名前に揃える。
-  // カード・記事詳細・metadata・OG 画像がすべてここを通る
+  // カード・記事詳細・metadata はここを通る (OG 画像は索引の JSON を直接読むので、そちらで揃えている)
   cachedIndex = {
     ...parsed,
     articles: parsed.articles.map((article) => ({ ...article, author: EDITORIAL_AUTHOR })),
