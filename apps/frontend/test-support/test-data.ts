@@ -37,6 +37,10 @@ export type TestDataScope = {
   createEvent(input?: {
     name?: string;
   }): Promise<{ id: number; slug: string; categorySlug: string }>;
+  /** 作品と、その作品の企画の結び付き (作品のページ `/titles/{slug}` の確認用) */
+  createTitle(input: { eventIds: number[]; name?: string }): Promise<{ id: number; slug: string }>;
+  /** 会場 (会場のページ `/venues/{slug}` の確認用) */
+  createVenue(input?: { name?: string }): Promise<{ id: number; slug: string }>;
   createOccurrence(input: {
     eventId: number;
     verified: boolean;
@@ -44,6 +48,8 @@ export type TestDataScope = {
     startsOn?: string | null;
     endsOn?: string;
     cancelled?: boolean;
+    /** 会場マスタの会場。省略すると会場なし */
+    venueId?: number;
   }): Promise<{ id: number; slug: string }>;
   createMember(input?: TestMemberInput): Promise<TestMember>;
   /**
@@ -106,12 +112,52 @@ export function createTestDataScope(): TestDataScope {
     return { ...(data as { id: number; slug: string }), categorySlug: category.slug };
   }
 
+  async function createTitle(input: { eventIds: number[]; name?: string }) {
+    const slug = uniqueSlug('title');
+    const { data, error } = await admin
+      .from('titles')
+      .insert({ slug, name: input.name ?? `テスト作品 ${slug}`, kind: 'anime' })
+      .select('id, slug')
+      .single();
+    if (error) throw new Error(`作品を作れませんでした: ${error.message}`);
+    undo.push(() => deleteById(admin, 'titles', data.id));
+
+    if (input.eventIds.length > 0) {
+      const { error: linkError } = await admin
+        .from('event_titles')
+        .insert(input.eventIds.map(eventId => ({ event_id: eventId, title_id: data.id })));
+      if (linkError) throw new Error(`作品と企画を結び付けられませんでした: ${linkError.message}`);
+      undo.push(async () => {
+        const { error: unlinkError } = await admin
+          .from('event_titles')
+          .delete()
+          .eq('title_id', data.id);
+        if (unlinkError) throw new Error(`作品の結び付きを消せませんでした: ${unlinkError.message}`);
+      });
+    }
+    return data as { id: number; slug: string };
+  }
+
+  async function createVenue(input: { name?: string } = {}) {
+    const slug = uniqueSlug('venue');
+    const { data, error } = await admin
+      .from('venues')
+      .insert({ slug, name: input.name ?? `テスト会場 ${slug}` })
+      .select('id, slug')
+      .single();
+    if (error) throw new Error(`会場を作れませんでした: ${error.message}`);
+
+    undo.push(() => deleteById(admin, 'venues', data.id));
+    return data as { id: number; slug: string };
+  }
+
   async function createOccurrence(input: {
     eventId: number;
     verified: boolean;
     startsOn?: string | null;
     endsOn?: string;
     cancelled?: boolean;
+    venueId?: number;
   }) {
     const slug = uniqueSlug('occ');
     const { data, error } = await admin
@@ -123,6 +169,7 @@ export function createTestDataScope(): TestDataScope {
         ends_on: input.endsOn ?? null,
         cancelled_at: input.cancelled ? new Date().toISOString() : null,
         verified: input.verified,
+        venue_id: input.venueId ?? null,
       })
       .select('id, slug')
       .single();
@@ -193,7 +240,16 @@ export function createTestDataScope(): TestDataScope {
     }
   }
 
-  return { admin, createEvent, createOccurrence, createMember, createReview, cleanup };
+  return {
+    admin,
+    createEvent,
+    createTitle,
+    createVenue,
+    createOccurrence,
+    createMember,
+    createReview,
+    cleanup,
+  };
 }
 
 /** ログインしていない利用者 (anon) として読むクライアント */

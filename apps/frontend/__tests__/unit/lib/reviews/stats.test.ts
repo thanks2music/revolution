@@ -1,4 +1,11 @@
-import { barPercent, mostCommon, toReviewStats, totalOf } from '@/lib/reviews/stats';
+import {
+  averageOf,
+  barPercent,
+  mostCommon,
+  toReviewStats,
+  topAttendance,
+  totalOf,
+} from '@/lib/reviews/stats';
 
 describe('toReviewStats', () => {
   it('次元ごとに定義の順で並べ、0 件も含める。知らない値は捨てる', () => {
@@ -48,5 +55,56 @@ describe('barPercent', () => {
     expect(barPercent(4, items)).toBe(100);
     expect(barPercent(2, items)).toBe(50);
     expect(barPercent(0, [{ count: 0 }])).toBe(0);
+  });
+});
+
+describe('topAttendance', () => {
+  const row = (value: string, count: number) => ({ dimension: 'attendance', value, count });
+
+  it('いちばん多い答えと、その人数・答えた人数を返す', () => {
+    expect(topAttendance([row('walk_in', 6), row('reservation', 3), row('lottery', 2)])).toEqual({
+      value: 'walk_in',
+      count: 6,
+      total: 11,
+      percent: 55,
+    });
+  });
+
+  it('同数は定義の順で先の物', () => {
+    expect(topAttendance([row('lottery', 2), row('reservation', 2)])?.value).toBe('reservation');
+  });
+
+  it('入り方以外の次元は数えない', () => {
+    expect(topAttendance([row('queue', 1), { dimension: 'rating', value: '5', count: 9 }])).toEqual(
+      { value: 'queue', count: 1, total: 1, percent: 100 }
+    );
+  });
+
+  it('答えが無ければ null', () => {
+    expect(topAttendance([])).toBeNull();
+  });
+});
+
+describe('toReviewStats (開催をまたいだ行)', () => {
+  it('同じ値の行は足す (#5 の全会場の合算)', () => {
+    const stats = toReviewStats([
+      { dimension: 'attendance', value: 'walk_in', count: 2 },
+      { dimension: 'attendance', value: 'walk_in', count: 3 },
+      { dimension: 'attendance', value: 'lottery', count: 1 },
+    ]);
+    expect(stats.attendance.find(bar => bar.value === 'walk_in')?.count).toBe(5);
+    expect(stats.attendance.find(bar => bar.value === 'lottery')?.count).toBe(1);
+  });
+});
+
+describe('averageOf', () => {
+  it('合計と件数をまとめてから平均する (件数の多い物ほど重い)', () => {
+    expect(
+      averageOf([
+        { ratingSum: 8, ratingCount: 2 },
+        { ratingSum: 3, ratingCount: 1 },
+      ])
+    ).toBe(3.7);
+    expect(averageOf([{ ratingSum: 0, ratingCount: 0 }])).toBeNull();
   });
 });

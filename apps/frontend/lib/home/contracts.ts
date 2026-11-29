@@ -1,5 +1,6 @@
 import { OccurrenceViewSchema } from '@revolution/schemas/occurrence';
 import { VenueSchema as VenueRowSchema } from '@revolution/schemas/venue';
+import type { CardRating } from '@/lib/reviews/card-rating';
 
 import {
   EVENT_LIST_COLUMNS,
@@ -26,7 +27,6 @@ import {
  * ## 読まない列とその理由 (v5 #1 にあるが MVP では描けないもの)
  *
  * - `event photo`: `occurrences` に画像列が無い
- * - 星評価: `OCCURRENCE_COLUMNS` と同じく rating を取らない (レビュー UI は S4)
  * - 補助タグ (「物販あり」「要予約」): `event_attributes` は決定 ⑨ で MVP スコープ外
  */
 
@@ -44,6 +44,9 @@ export const OngoingOccurrenceRowSchema = OccurrenceViewSchema.pick({
   slug: true,
   startsOn: true,
   endsOn: true,
+  // カードの評価の欄 (one-more-time #173)
+  ratingSum: true,
+  ratingCount: true,
 }).extend({
   /** 会場マスタを持たない開催 (オンライン / 一時会場) では null。 */
   venues: RailVenueSchema.nullable(),
@@ -66,6 +69,7 @@ export const OngoingOccurrenceRowSchema = OccurrenceViewSchema.pick({
  */
 export const ONGOING_OCCURRENCE_COLUMNS =
   'id, eventId:event_id, slug, startsOn:starts_on, endsOn:ends_on, ' +
+  'ratingSum:rating_sum, ratingCount:rating_count, ' +
   'venues(name, prefecture, city), ' +
   `events(${EVENT_LIST_COLUMNS})`;
 
@@ -89,4 +93,6 @@ export type OngoingOccurrence = {
   venueName: string | null;
   /** 「東京都 渋谷区」。両方 null なら空文字。 */
   venueRegion: string;
+  /** カードの評価の欄 (開催中なので写真の枚数は出さない) */
+  rating: CardRating;
 };

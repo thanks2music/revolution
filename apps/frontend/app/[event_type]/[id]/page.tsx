@@ -32,6 +32,13 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
+import {
+  EVENT_VENUES_ANCHOR,
+  EventReviewBar,
+  EventReviewsSummary,
+} from '@/components/molecules/reviews/EventReviewsSummary';
+import { getEventReviewSummary } from '@/lib/reviews/event-summary';
+import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import { getCategory } from '@/lib/category/queries';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
@@ -92,9 +99,16 @@ export default async function EventPage(props: EventPageProps) {
 
   const { event, titles, occurrences, relatedEvents } = data;
   const groups = groupOccurrencesByStatus(occurrences);
+  // 書ける (開催中・終了の) 会場が 1 つも無ければ、口コミの欄も固定ボタンも出さない
+  const canReview = occurrences.some(
+    (occurrence) => reviewSectionMode(occurrence.status) === 'full',
+  );
+  // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
+  const reviewSummary = canReview ? await getEventReviewSummary(event.id, occurrences) : null;
+  const ongoingCount = occurrences.filter((occurrence) => occurrence.status === 'ongoing').length;
 
   return (
-    <Layout>
+    <Layout bottomBar={canReview ? <EventReviewBar ongoingCount={ongoingCount} /> : undefined}>
       <article className="mx-auto w-main py-section-sp md:py-section-pc">
         <nav aria-label="パンくず" className="mb-6 text-sm text-ink-muted">
           <ol className="flex flex-wrap items-center gap-2">
@@ -138,7 +152,12 @@ export default async function EventPage(props: EventPageProps) {
           </p>
         )}
 
-        <section className="mb-12">
+        {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
+        {reviewSummary && (
+          <EventReviewsSummary summary={reviewSummary} />
+        )}
+
+        <section className="mb-12 scroll-mt-24" id={EVENT_VENUES_ANCHOR}>
           <h2 className="mb-1 font-display text-2xl font-bold text-ink-strong">会場を選ぶ</h2>
           <p className="mb-6 text-sm text-ink-muted">
             {occurrences.length > 0
@@ -156,7 +175,7 @@ export default async function EventPage(props: EventPageProps) {
               <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
                 {group.items.map((occurrence) => (
                   <li key={occurrence.id}>
-                    <OccurrenceCard event={event} occurrence={occurrence} />
+                    <OccurrenceCard event={event} occurrence={occurrence} rating={occurrence.rating} />
                   </li>
                 ))}
               </ul>

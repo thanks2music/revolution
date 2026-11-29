@@ -126,6 +126,7 @@ export default async function TitleOccurrencesPage(props: TitleOccurrencesPagePr
                           startsOn={occurrence.startsOn}
                           endsOn={occurrence.endsOn}
                           venueName={occurrence.venueName}
+                          rating={occurrence.rating}
                         />
                       </li>
                     );

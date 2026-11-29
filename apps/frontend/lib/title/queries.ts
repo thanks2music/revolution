@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { OCCURRENCE_COLUMNS, toOccurrences } from '@/lib/occurrence/queries';
 import { fetchAllRows } from '@/lib/supabase/paginate';
+import { withCardRatings } from '@/lib/reviews/card-rating';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 import {
   parseEmbeddedTitleEvents,
@@ -12,6 +13,7 @@ import {
   TITLE_EVENT_COLUMNS,
   TitleDetailSchema,
   type TitleDetail,
+  type TitleEvent,
 } from '@/lib/title/contracts';
 import { buildTitleEventGroups, type TitleEventGroup } from '@/lib/title/grouping';
 import type { TitleEventSlugPair } from '@/lib/title/article-links';
@@ -205,9 +207,13 @@ export const getTitleLinkSources = cache(async function getTitleLinkSources(): P
  * 問い合わせずに** null を返す (`parseCanonicalId` と同じ発想: `/titles/FOO` の
  * ような表記ゆれを 404 にして重複コンテンツを作らず、DB へ無駄に投げない)。
  */
-export const getTitleHubData = cache(async function getTitleHubData(
+/**
+ * 作品と、その作品の全企画 (名前順)。作品ハブ (`getTitleHubData`) と、開催を要らない作品の口コミの一覧
+ * (`/titles/{slug}/reviews`、one-more-time #173) が使う。見つからなければ null。リクエスト内でメモ化する
+ */
+export const getTitleEvents = cache(async function getTitleEvents(
   slugRaw: string,
-): Promise<TitleHubData | null> {
+): Promise<{ title: TitleDetail; events: TitleEvent[] } | null> {
   if (!TITLE_SLUG_REGEX.test(slugRaw)) return null;
 
   const supabase = createPublicClient();
@@ -258,6 +264,17 @@ export const getTitleHubData = cache(async function getTitleHubData(
   // 同順位タイブレークとして名前順が残る。
   const sortedEvents = [...events].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
 
+  return { title: TitleDetailSchema.parse(titleResult.data), events: sortedEvents };
+});
+
+export const getTitleHubData = cache(async function getTitleHubData(
+  slugRaw: string,
+): Promise<TitleHubData | null> {
+  const titleEvents = await getTitleEvents(slugRaw);
+  if (!titleEvents) return null;
+  const { title, events: sortedEvents } = titleEvents;
+  const supabase = createPublicClient();
+
   // 開催は企画 ID が出揃ってからでないと引けない (2 段目)。企画 0 件なら
   // クエリ自体を省く。
   let occurrences: ReturnType<typeof toOccurrences> = [];
@@ -277,11 +294,11 @@ export const getTitleHubData = cache(async function getTitleHubData(
           .order('id', { ascending: true })
           .range(from, to),
     });
-    occurrences = toOccurrences(occurrenceRows);
+    occurrences = await withCardRatings(supabase, toOccurrences(occurrenceRows));
   }
 
   return {
-    title: TitleDetailSchema.parse(titleResult.data),
+    title,
     eventGroups: buildTitleEventGroups(sortedEvents, occurrences),
     eventSlugs: new Set(sortedEvents.map((event) => event.slug)),
   };

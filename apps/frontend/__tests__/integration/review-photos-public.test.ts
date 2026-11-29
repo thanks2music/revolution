@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 
+import { loadPhotoCounts } from '@/lib/reviews/card-rating';
 import { getOccurrenceReviews } from '@/lib/reviews/queries';
 import {
   anonClient,
@@ -202,5 +203,26 @@ describe('口コミの写真の公開の読み出し', () => {
     const { gallery } = await getOccurrenceReviews(occ.id);
     expect(gallery.photos).toHaveLength(4);
     expect(gallery.total).toBe(6);
+  });
+
+  it('カードの写真の枚数は、公開中でネタバレでない口コミの、非公開でない写真だけを数える (one-more-time #173)', async () => {
+    const occ = await occurrence();
+    await reviewWithPhotos(occ.id, { photos: 3, hidden: [3] });
+    await reviewWithPhotos(occ.id, { photos: 1 });
+    await reviewWithPhotos(occ.id, { photos: 2, hasSpoiler: true });
+    await reviewWithPhotos(occ.id, { status: 'pending', photos: 1 });
+    await reviewWithPhotos(occ.id, { photos: 1, deleted: true });
+    const empty = await occurrence();
+
+    const counts = await loadPhotoCounts(
+      anonClient() as unknown as Parameters<typeof loadPhotoCounts>[0],
+      [occ.id, empty.id]
+    );
+    expect(counts).toEqual(
+      new Map([
+        [occ.id, 3],
+        [empty.id, 0],
+      ])
+    );
   });
 });

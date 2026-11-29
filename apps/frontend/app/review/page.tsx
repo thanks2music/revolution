@@ -18,7 +18,7 @@ import {
 import Layout from '@/components/templates/Layout';
 import { getCurrentMember, memberRedirect } from '@/lib/auth/member';
 import { listOwnReviews } from '@/lib/reviews/own-reviews';
-import { REVIEW_PICKER_PATH } from '@/lib/reviews/paths';
+import { REVIEW_PICKER_PATH, reviewPickerPathFor } from '@/lib/reviews/paths';
 import {
   MAX_QUERY_LENGTH,
   normalizeQuery,
@@ -37,9 +37,7 @@ export default async function ReviewPickerPage(props: { searchParams: Promise<{ 
   // middleware も止めるが、検索は service role を使うので、ページでも会員かを先に確かめる
   const member = await getCurrentMember();
   if (!member.ok) {
-    const returnTo = query
-      ? `${REVIEW_PICKER_PATH}?q=${encodeURIComponent(query)}`
-      : REVIEW_PICKER_PATH;
+    const returnTo = query ? reviewPickerPathFor(query) : REVIEW_PICKER_PATH;
     redirect(`/${memberRedirect(member.reason)}?next=${encodeURIComponent(returnTo)}`);
   }
   const [results, ownTargets] = await Promise.all([

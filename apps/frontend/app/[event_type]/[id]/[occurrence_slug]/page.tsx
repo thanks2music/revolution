@@ -234,7 +234,7 @@ export default async function OccurrenceDetailPage(props: OccurrencePageProps) {
             <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
               {siblings.map(sibling => (
                 <li key={sibling.id}>
-                  <OccurrenceCard event={event} occurrence={sibling} />
+                  <OccurrenceCard event={event} occurrence={sibling} rating={sibling.rating} />
                 </li>
               ))}
             </ul>
