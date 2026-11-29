@@ -1,12 +1,9 @@
 import Link from 'next/link';
 import { BookOpen, Building2, CalendarDays, MapPin, Search, type LucideIcon } from 'lucide-react';
 
-import type { ExploreHints } from '@/lib/home/explore';
+import type { ExploreHint, ExploreHints } from '@/lib/home/explore';
 
-/** タイルに出す件数 (`buildExploreHints` の既定の limit と同じ) */
-const HINTS_SHOWN = 3;
-
-type Tile = { title: string; href: string; hints: string[]; Icon: LucideIcon; iconClass: string };
+type Tile = { title: string; href: string; hints: ExploreHint; Icon: LucideIcon; iconClass: string };
 
 /**
  * ホームの「探す」(Figma v5 のホームの Hero の下)。検索欄と、4 つのタイル (エリア・作品・企画・会場)。
@@ -71,10 +68,10 @@ export function ExploreBlock({ hints }: { hints: ExploreHints }) {
                 <Icon className="size-4" />
               </span>
               <span className="font-display text-sm font-bold text-ink-strong">{title}</span>
-              {tileHints.length > 0 && (
+              {tileHints.items.length > 0 && (
                 <span className="line-clamp-1 text-[11px] text-ink-muted">
-                  {tileHints.slice(0, HINTS_SHOWN).join(' / ')}
-                  {tileHints.length > HINTS_SHOWN && ' …'}
+                  {tileHints.items.join(' / ')}
+                  {tileHints.hasMore && ' …'}
                 </span>
               )}
             </Link>

@@ -2,20 +2,10 @@ import Link from 'next/link';
 
 import { siteConfig } from '@/lib/metadata';
 import { BRAND_FORMULA, FOOTER_LINE } from '@/lib/site-copy';
+import { SITE_PAGES } from '@/lib/site-pages';
 
-/**
- * フッターに並べるページ (Figma v5 のフッター、`153:414` の各ページ)。`href` が無い物はページがまだ無いので、
- * リンクにせず名前だけを出す (2026-11-29 BOSS 確定。ページができたら `href` を足す)
- */
-const pages: { name: string; href?: string }[] = [
-  { name: `${siteConfig.name}について`, href: '/about' },
-  { name: '利用規約' },
-  { name: 'プライバシーポリシー' },
-  { name: '投稿ガイドライン' },
-  { name: 'お問い合わせ' },
-  { name: 'アップデート情報' },
-  { name: 'ご要望・不具合の報告' },
-];
+/** フッターに並べるページ。まだ無いページは名前だけ (`lib/site-pages.ts`) */
+const pages: { name: string; href?: string }[] = Object.values(SITE_PAGES);
 
 /**
  * 全ページのフッター (Figma v5)。ブランドの式 (黄色のマーカー) と一文、ページの名前、© を置く。

@@ -7,24 +7,21 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { EmptyState } from '@/components/molecules/EmptyState';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
 import Layout from '@/components/templates/Layout';
 import { countByPrefecture } from '@/lib/area/group';
 import { getAreaUrl } from '@/lib/area/prefectures';
 import { listOngoingOccurrences } from '@/lib/home/queries';
-import { generateContentMetadata } from '@/lib/metadata';
+import { areaMetadata } from '@/lib/area/metadata';
 
 export const revalidate = 120;
 
-export const metadata: Metadata = {
-  ...generateContentMetadata({
-    title: 'エリアから探す',
-    description: '開催中のコラボイベントを、都道府県ごとに探せます。',
-    path: '/areas',
-  }),
-  // 仮のページなので検索に載せない
-  robots: { index: false, follow: true },
-};
+export const metadata: Metadata = areaMetadata({
+  title: 'エリアから探す',
+  description: '開催中のコラボイベントを、都道府県ごとに探せます。',
+  path: '/areas',
+});
 
 export default async function AreasPage() {
   const counts = countByPrefecture(await listOngoingOccurrences());
@@ -38,7 +35,7 @@ export default async function AreasPage() {
           subtitle="開催中のイベントがある都道府県"
         />
         {counts.length === 0 ? (
-          <p className="text-sm text-ink-muted">いま開催中のイベントはありません。</p>
+          <EmptyState message="いま開催中のイベントはありません。" />
         ) : (
           <ul className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
             {counts.map(({ prefecture, count }) => (

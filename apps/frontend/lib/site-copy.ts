@@ -18,6 +18,13 @@ export const CATCH_COPY_LONG = {
   secondLine: { before: '体験した', accent: '思い出', after: 'は残っている。' },
 } as const;
 
+/** 長い版を 1 文につないだ物 (強調の飾りを付けない所で使う) */
+export const CATCH_COPY_LONG_TEXT =
+  CATCH_COPY_LONG.firstLine +
+  CATCH_COPY_LONG.secondLine.before +
+  CATCH_COPY_LONG.secondLine.accent +
+  CATCH_COPY_LONG.secondLine.after;
+
 export const TAGLINE = '行った人の口コミが、次に行くファンの手がかりになる。';
 
 export const BRAND_FORMULA = '体験 × 推し = 思い出';

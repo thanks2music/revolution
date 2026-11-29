@@ -8,18 +8,21 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { BookOpenText, Search, Star, type LucideIcon } from 'lucide-react';
 
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata, siteConfig } from '@/lib/metadata';
-import { CATCH_COPY_LONG } from '@/lib/site-copy';
+import { CATCH_COPY_LONG_TEXT } from '@/lib/site-copy';
+import { SITE_PAGES, type SitePageKey } from '@/lib/site-pages';
 import logo from '@/public/images/logo-compact.svg';
 
 const SITE = siteConfig.name;
+const SUMMARY = `${SITE}は、アニメのコラボカフェ・ポップアップストア・展示会などのコラボイベントを探して、行った人の口コミを残せるサイトです。`;
 
 export const metadata: Metadata = generateContentMetadata({
   title: `${SITE}について`,
-  description: `${SITE}は、アニメのコラボカフェ・ポップアップストア・展示会などのコラボイベントを探して、行った人の口コミを残せるサイトです。`,
+  description: SUMMARY,
   path: '/about',
 });
 
@@ -52,9 +55,17 @@ function Card({ children }: { children: ReactNode }) {
   );
 }
 
-/** まだページが無いので、リンクにせず (押せる色にもせず) 名前だけを出す */
-function PendingLink({ children }: { children: ReactNode }) {
-  return <span className="font-bold text-ink-strong">{children}</span>;
+/** サイトの案内のページ。ページがあればリンク、まだ無ければ (押せる色にもせず) 名前だけを出す */
+function SitePageLink({ page, label }: { page: SitePageKey; label?: string }) {
+  const { name, href } = SITE_PAGES[page] as { name: string; href?: string };
+  const text = label ?? name;
+  return href ? (
+    <Link href={href} className="font-bold text-primary-600 hover:underline">
+      {text}
+    </Link>
+  ) : (
+    <span className="font-bold text-ink-strong">{text}</span>
+  );
 }
 
 export default function AboutPage() {
@@ -64,14 +75,10 @@ export default function AboutPage() {
         <div className="w-main mx-auto py-8 md:py-12">
           <Image src={logo} alt={SITE} className="h-8 w-auto md:h-10" />
           <h1 className="mt-4 font-display text-xl font-black leading-snug text-ink-strong md:text-3xl">
-            {CATCH_COPY_LONG.firstLine}
-            {CATCH_COPY_LONG.secondLine.before}
-            {CATCH_COPY_LONG.secondLine.accent}
-            {CATCH_COPY_LONG.secondLine.after}
+            {CATCH_COPY_LONG_TEXT}
           </h1>
           <p className="mt-3 max-w-prose text-sm leading-relaxed text-ink-body md:text-base">
-            {SITE}
-            は、アニメのコラボカフェ・ポップアップストア・展示会などのコラボイベントを探して、行った人の口コミを残せるサイトです。
+            {SUMMARY}
           </p>
         </div>
       </section>
@@ -111,7 +118,7 @@ export default function AboutPage() {
               が書き、運営事務局が確かめてから公開しています。内容は主催者の都合で変わることがあるので、お出かけの前に公式の情報もご確認ください。
             </p>
             <p className="mt-3 text-sm">
-              誤りに気づいた時は <PendingLink>ご要望・不具合の報告</PendingLink>
+              誤りに気づいた時は <SitePageLink page="feedback" />
             </p>
           </Card>
         </section>
@@ -124,7 +131,7 @@ export default function AboutPage() {
               が判断に迷った物と、公開の後に通報された物は、運営事務局が確かめます。
             </p>
             <p className="mt-3 text-sm">
-              <PendingLink>投稿ガイドライン</PendingLink>
+              <SitePageLink page="guidelines" />
             </p>
           </Card>
         </section>
@@ -137,16 +144,15 @@ export default function AboutPage() {
               <dd className="text-ink-strong">{SITE}運営事務局</dd>
               <dt className="text-ink-muted">お問い合わせ</dt>
               <dd>
-                <PendingLink>お問い合わせフォーム</PendingLink>
+                <SitePageLink page="contact" label="お問い合わせフォーム" />
               </dd>
               <dt className="text-ink-muted">規約</dt>
               <dd>
-                <PendingLink>利用規約</PendingLink> ・{' '}
-                <PendingLink>プライバシーポリシー</PendingLink>
+                <SitePageLink page="terms" /> ・ <SitePageLink page="privacy" />
               </dd>
               <dt className="text-ink-muted">お知らせ</dt>
               <dd>
-                <PendingLink>アップデート情報</PendingLink>
+                <SitePageLink page="updates" />
               </dd>
             </dl>
           </Card>

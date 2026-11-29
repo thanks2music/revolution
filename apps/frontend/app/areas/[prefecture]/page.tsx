@@ -8,13 +8,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { EmptyState } from '@/components/molecules/EmptyState';
 import { OngoingOccurrenceCard } from '@/components/molecules/OngoingOccurrenceCard';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
 import Layout from '@/components/templates/Layout';
 import { filterByPrefecture } from '@/lib/area/group';
-import { fromAreaSlug } from '@/lib/area/prefectures';
+import { fromAreaSlug, getAreaUrl } from '@/lib/area/prefectures';
 import { listOngoingOccurrences } from '@/lib/home/queries';
-import { generateContentMetadata } from '@/lib/metadata';
+import { areaMetadata } from '@/lib/area/metadata';
 import type { PageProps } from '@/types/page-props';
 
 export const revalidate = 120;
@@ -24,15 +25,11 @@ type AreaPageProps = PageProps<{ prefecture: string }>;
 export async function generateMetadata(props: AreaPageProps): Promise<Metadata> {
   const prefecture = fromAreaSlug((await props.params).prefecture);
   if (!prefecture) return { title: 'エリアが見つかりません' };
-  return {
-    ...generateContentMetadata({
-      title: `${prefecture}のイベント`,
-      description: `${prefecture}で開催中のコラボカフェ・ポップアップなどのイベント。`,
-      path: `/areas/${(await props.params).prefecture}`,
-    }),
-    // 仮のページなので検索に載せない
-    robots: { index: false, follow: true },
-  };
+  return areaMetadata({
+    title: `${prefecture}のイベント`,
+    description: `${prefecture}で開催中のコラボカフェ・ポップアップなどのイベント。`,
+    path: getAreaUrl(prefecture)!,
+  });
 }
 
 export default async function AreaPage(props: AreaPageProps) {
@@ -51,13 +48,13 @@ export default async function AreaPage(props: AreaPageProps) {
                 ホーム
               </Link>
             </li>
-            <li aria-hidden="true">›</li>
+            <li aria-hidden="true">/</li>
             <li>
               <Link href="/areas" className="hover:underline">
                 エリア
               </Link>
             </li>
-            <li aria-hidden="true">›</li>
+            <li aria-hidden="true">/</li>
             <li aria-current="page">{prefecture}</li>
           </ol>
         </nav>
@@ -67,7 +64,7 @@ export default async function AreaPage(props: AreaPageProps) {
           subtitle={`開催中 ${occurrences.length} 件`}
         />
         {occurrences.length === 0 ? (
-          <p className="text-sm text-ink-muted">{prefecture}でいま開催中のイベントはありません。</p>
+          <EmptyState message={`${prefecture}でいま開催中のイベントはありません。`} />
         ) : (
           <ul className="flex flex-wrap gap-3">
             {occurrences.map(occurrence => (
