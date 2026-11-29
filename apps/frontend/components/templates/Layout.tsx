@@ -1,5 +1,5 @@
 import BottomTabBar from '../organisms/BottomTabBar';
-import Header from '../organisms/Header';
+import Header, { type HeaderVariant } from '../organisms/Header';
 import Footer from '../organisms/Footer';
 import { ReactNode } from 'react';
 
@@ -9,9 +9,12 @@ const Layout = ({
   children,
   hidePt = false,
   bottomBar,
+  headerVariant = 'default',
 }: {
   children: ReactNode;
   hidePt?: boolean;
+  /** ヘッダーの出し分け。ホームだけ `home` (ロゴだけ。キャッチコピーは Hero に大きく出すので重ねない) */
+  headerVariant?: HeaderVariant;
   /**
    * スマホで画面の下に固定するページの操作 (例: 開催のページの「口コミを書く」)。下のタブのバーの上に置き、
    * 隠れる分の余白も下に足す。ページの部品がタブのバーの高さを知らなくて済むよう、ここで持つ
@@ -37,7 +40,7 @@ const Layout = ({
           メインコンテンツへスキップ
         </a>
 
-        <Header />
+        <Header variant={headerVariant} />
 
         <main id="main-content" tabIndex={-1} className={`mb-auto ${hidePt ? '' : 'pt-10'}`}>
           {children}
