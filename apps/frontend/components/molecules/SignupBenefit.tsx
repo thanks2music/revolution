@@ -17,7 +17,7 @@ export const SignupBenefit = () => {
       {/*
         サービスタグライン (Claude Design v5 #1 のヒーローコピー)。
         2026-08-22 BOSS 指示で、旧「記録は、ここに残す。」からここへ置き換えた。
-        ヒーローの h1 は「体験×推し=思い出」なので文言が重複しない。
+        ヒーローの h1 はキャッチコピー (`CATCH_COPY_LONG`、`lib/site-copy.ts`) なので文言が重複しない。
       */}
       <h2 className="font-display text-2xl text-ink-strong md:text-3xl">
         行ったイベントを、ずっと残そう。

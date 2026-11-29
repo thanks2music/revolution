@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 
 import { RemainingDaysBadge } from '@/components/atoms/badge/RemainingDaysBadge';
@@ -7,6 +8,7 @@ import { getOccurrenceUrl } from '@/lib/event/event-url';
 import type { OngoingOccurrence } from '@/lib/home/contracts';
 import { formatPeriod } from '@/lib/occurrence/format';
 import type { CardRating as CardRatingValue } from '@/lib/reviews/card-rating';
+import { isOwnImageUrl } from '@/lib/mdx/article-image';
 
 /**
  * トップの「開催中」rail に並ぶカード (Claude Design v5 #1)。
@@ -26,17 +28,24 @@ import type { CardRating as CardRatingValue } from '@/lib/reviews/card-rating';
  *
  * ## v5 にあるが置かないもの
  *
- * `event photo` (画像列なし) / 補助タグ「物販あり」「要予約」
- * (`event_attributes` は MVP スコープ外)。データ源が無いものは描かない。
+ * 補助タグ「物販あり」「要予約」(`event_attributes` は MVP スコープ外)。データ源が無いものは描かない。
+ *
+ * ## 写真 (`event photo`)
+ *
+ * `imageUrl` を渡した時だけ、カードの上に写真を出す。渡さなければ今の文字だけのカード
+ * (2026-11-29 BOSS 確定)。開催の画像の置き場はまだ無い (`occurrences` に画像の列が無い) ので、
+ * 今はどこからも渡していない。出すのは自前の配信元の画像だけ (それ以外は next/image が変換できない)。
  */
 
 type Props = {
   occurrence: OngoingOccurrence;
   /** カードの評価の欄 (one-more-time #173)。渡さなければ出さない */
   rating?: CardRatingValue;
+  /** 開催の写真。自前の配信元 (R2) の URL の時だけ出す */
+  imageUrl?: string | null;
 };
 
-export const OngoingOccurrenceCard = ({ occurrence, rating }: Props) => (
+export const OngoingOccurrenceCard = ({ occurrence, rating, imageUrl }: Props) => (
   <Link
     href={getOccurrenceUrl(
       { id: occurrence.eventId, primaryCategory: occurrence.primaryCategory },
@@ -44,6 +53,11 @@ export const OngoingOccurrenceCard = ({ occurrence, rating }: Props) => (
     )}
     className="flex w-68 shrink-0 flex-col gap-2 rounded-2xl border border-(--line-soft) bg-bg-elevated p-3 shadow-xs transition-colors hover:border-primary-300"
   >
+    {imageUrl && isOwnImageUrl(imageUrl) && (
+      <div className="relative -mx-3 -mt-3 mb-1 aspect-[2/1] overflow-hidden rounded-t-2xl bg-bg-tinted">
+        <Image src={imageUrl} alt="" fill sizes="272px" className="object-cover" />
+      </div>
+    )}
     <div className="flex flex-wrap items-center gap-1">
       {/*
         `status` は問い合わせで `ongoing` に絞ってあるので、バッジは固定で「開催中」。
