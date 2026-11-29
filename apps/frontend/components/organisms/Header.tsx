@@ -9,7 +9,7 @@ import { AuthNav } from '@/components/molecules/AuthNav';
 
 const navItems = [
   { name: '記事一覧', href: '/articles' },
-  { name: 'About', href: '/#about' },
+  { name: 'About', href: '/about' },
 ];
 
 export type HeaderVariant = 'home' | 'default';
