@@ -38,21 +38,28 @@ for env_name in staging production; do
   prefix="$(printf '%s' "${env_name}" | tr '[:lower:]' '[:upper:]')"
   result_var="${prefix}_RESULT"
   result="${!result_var:-}"
-  # 動かなかった環境 (手で片方だけを選んだ・staging の失敗で production を止めた) は文面を作らない
+  outcome_var="${prefix}_INGEST_OUTCOME"
+  outcome="${!outcome_var:-}"
+  # 動かなかった環境 (手で片方だけを選んだ・staging の失敗で production を止めた) は文面を作らない。
+  # 取り込みの前に cancelled になった環境も送らない: 記事を続けてマージすると、待っていた job は
+  # 新しい run の job に置き換えられて cancelled になる (concurrency の既定)。新しい run が全件を
+  # 取り込むので、対応は要らない
   if [[ -z "${result}" || "${result}" == "skipped" ]]; then
+    continue
+  fi
+  if [[ "${result}" == "cancelled" && ( -z "${outcome}" || "${outcome}" == "skipped" ) ]]; then
     continue
   fi
   # job の結果を ingest-result-message.sh の JOB_STATUS の形 (success / failure / cancelled) にする
   job_status="${result}"
   output_file="${tmp_dir}/${env_name}"
   : > "${output_file}"
-  outcome_var="${prefix}_INGEST_OUTCOME"
   actionable_var="${prefix}_QUEUE_ACTIONABLE"
   warnings_var="${prefix}_QUEUE_WARNINGS"
   breakdown_var="${prefix}_QUEUE_BREAKDOWN"
   GITHUB_OUTPUT="${output_file}" \
     JOB_STATUS="${job_status}" \
-    INGEST_OUTCOME="${!outcome_var:-}" \
+    INGEST_OUTCOME="${outcome}" \
     DRY_RUN="${DRY_RUN}" \
     QUEUE_ACTIONABLE="${!actionable_var:-}" \
     QUEUE_WARNINGS="${!warnings_var:-}" \
@@ -65,10 +72,13 @@ for env_name in staging production; do
   fi
 done
 
-# staging が失敗して production を止めた時は、production に書いていないことも伝える
+# staging が失敗して production を止めた時は、production に書いていないことも伝える。
+# staging の文面が無い時 (取り込みの後の step だけが落ち、キューも無い) も、これだけで送る
 if [[ "${DRY_RUN}" != "true" && "${PRODUCTION_PLANNED:-false}" == "true" \
-      && "${PRODUCTION_RESULT:-}" == "skipped" && "${STAGING_RESULT:-}" != "success" \
-      && "${STAGING_RESULT:-}" != "skipped" && "${STAGING_RESULT:-}" != "" ]]; then
+      && "${PRODUCTION_RESULT:-}" == "skipped" && "${STAGING_RESULT:-}" == "failure" ]]; then
+  if (( ${#texts[@]} == 0 )); then
+    texts+=("⚠️ staging の取り込みの job が失敗したため、production には取り込んでいません")
+  fi
   bodies+=("*production*: staging が成功しなかったため、本番には書き込んでいない。staging を直してから target=both で再実行する")
 fi
 

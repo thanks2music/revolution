@@ -22,7 +22,7 @@ inputs:
     description: 書き込み先の環境 (staging / production)。ログと Job Summary の表示に使う
     required: true
   dry-run:
-    description: "'true' なら書き込まない"
+    description: "'true' なら書き込まない。書き込むのは 'false' の時だけ (それ以外の値は失敗にする)"
     required: false
     default: 'true'
   project-ref:
@@ -41,7 +41,7 @@ inputs:
 
 outputs:
   ingest-outcome:
-    description: 取り込みの step の結果 (success / failure / cancelled。そこまで進まなければ空)
+    description: 取り込みの step の結果 (success / failure / cancelled / skipped。seed で落ちて取り込みまで進まなければ skipped、その前で落ちれば空)
     value: ${{ steps.ingest.outcome }}
   queue-actionable:
     description: 対応が要る人手のキューの対象の数
@@ -79,8 +79,20 @@ runs:
         TARGET: ${{ inputs.target }}
         PROJECT_REF: ${{ inputs.project-ref }}
         DB_PASSWORD: ${{ inputs.db-password }}
+        TEMPLATES_PATH: ${{ inputs.templates-path }}
+        DRY_RUN: ${{ inputs.dry-run }}
       run: |
         set -euo pipefail
+        # composite action は required の input を確かめない (未指定でも空で進む) ので、ここで確かめる
+        if [ -z "${TEMPLATES_PATH:-}" ]; then
+          echo "::error title=Missing input::templates-path が空です。"
+          exit 1
+        fi
+        # 本番に書くので、書き込みは 'false' と明示された時だけにする (空や別の表記で書き込みにならないように)
+        if [ "${DRY_RUN}" != "true" ] && [ "${DRY_RUN}" != "false" ]; then
+          echo "::error title=Invalid input::dry-run は 'true' か 'false' にしてください (${DRY_RUN:-空})。"
+          exit 1
+        fi
         if [ -z "${PROJECT_REF:-}" ]; then
           echo "::error title=Missing secret::${TARGET} の project ref が空です。"
           exit 1

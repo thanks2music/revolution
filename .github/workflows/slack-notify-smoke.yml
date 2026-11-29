@@ -306,6 +306,17 @@ jobs:
           if grep -q '本番には書き込んでいない' <<<"${res}"; then echo "production note without plan" >&2; exit 1; fi
           # dry-run は送らない
           grep -qx 'notify=false' <<<"$(combined_msg DRY_RUN=true PRODUCTION_RESULT=failure PRODUCTION_INGEST_OUTCOME=failure)"
+          # 取り込みの前に cancelled (後の run に置き換えられた) は送らない。取り込みの途中の中断は送る
+          grep -qx 'notify=false' <<<"$(combined_msg STAGING_RESULT=cancelled STAGING_INGEST_OUTCOME= \
+            PRODUCTION_RESULT=skipped PRODUCTION_INGEST_OUTCOME=)"
+          grep -qx 'notify=false' <<<"$(combined_msg PRODUCTION_RESULT=cancelled PRODUCTION_INGEST_OUTCOME=skipped)"
+          grep -q '取り込みが中断されました (production)' <<<"$(combined_msg PRODUCTION_RESULT=cancelled \
+            PRODUCTION_INGEST_OUTCOME=cancelled)"
+          # 取り込みの後の step だけが落ちて (キューなし) production を止めた時も、production を止めたことを送る
+          res="$(combined_msg STAGING_RESULT=failure STAGING_INGEST_OUTCOME=success PRODUCTION_RESULT=skipped \
+            PRODUCTION_INGEST_OUTCOME=)"
+          grep -qx 'notify=true' <<<"${res}"
+          grep -q 'production には取り込んでいません' <<<"${res}"
 
           echo "message scripts OK"
 

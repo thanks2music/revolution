@@ -86,12 +86,15 @@ describe('取り込み専用のロール ingest_writer', () => {
     });
   });
 
-  it('消す操作・種別への書き込み・別名の書き換えは拒まれる', async () => {
+  it('消す操作・種別への書き込み・別名と取り込みに関係の無い列の書き換えは拒まれる', async () => {
     await asIngestWriter(sql, async (tx) => {
       await denied(tx, (sp) => sp`DELETE FROM events WHERE slug = 'test-ingest-writer-none'`);
       await denied(tx, (sp) => sp`DELETE FROM occurrences WHERE slug = 'test-ingest-writer-none'`);
       await denied(tx, (sp) => sp`INSERT INTO categories (slug, name) VALUES ('test-x', 'x')`);
       await denied(tx, (sp) => sp`UPDATE title_aliases SET alias = 'test-y' WHERE alias = 'test-x'`);
+      // UPDATE は取り込みが書き換える列だけ。口コミの集計と中止の列は書き換えられない
+      await denied(tx, (sp) => sp`UPDATE occurrences SET rating_sum = 0 WHERE slug = 'test-ingest-writer-none'`);
+      await denied(tx, (sp) => sp`UPDATE occurrences SET cancelled_at = now() WHERE slug = 'test-ingest-writer-none'`);
     });
   });
 

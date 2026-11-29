@@ -27,10 +27,21 @@ GRANT USAGE ON SCHEMA "public" TO ingest_writer;
 --> statement-breakpoint
 GRANT SELECT ON TABLE "public"."categories" TO ingest_writer;
 --> statement-breakpoint
--- upsert で更新する表 (ON CONFLICT DO UPDATE / 改名 / 開催の訂正)
-GRANT SELECT, INSERT, UPDATE ON TABLE
+-- upsert で更新する表 (ON CONFLICT DO UPDATE / 改名 / 開催の訂正)。INSERT は表の単位で渡す
+-- (drizzle の INSERT は、値を渡さない列も DEFAULT として列の一覧に並べるため、列の単位にすると通らない)。
+-- UPDATE は、取り込みと seed が書き換える列だけにする (口コミの集計 rating_sum / rating_count や
+-- 中止 cancelled_at などは書き換えられない)
+GRANT SELECT, INSERT ON TABLE
   "public"."titles", "public"."venues", "public"."events", "public"."occurrences"
   TO ingest_writer;
+--> statement-breakpoint
+GRANT UPDATE ("slug", "name", "kind") ON TABLE "public"."titles" TO ingest_writer;
+--> statement-breakpoint
+GRANT UPDATE ("name", "prefecture", "city", "address") ON TABLE "public"."venues" TO ingest_writer;
+--> statement-breakpoint
+GRANT UPDATE ("name", "primary_category_id", "official_url") ON TABLE "public"."events" TO ingest_writer;
+--> statement-breakpoint
+GRANT UPDATE ("venue_id", "venue_label", "starts_on", "ends_on", "verified") ON TABLE "public"."occurrences" TO ingest_writer;
 --> statement-breakpoint
 -- 足すだけの表 (ON CONFLICT DO NOTHING。更新しない)
 GRANT SELECT, INSERT ON TABLE

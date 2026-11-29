@@ -86,11 +86,13 @@ jobs:
 
   production:
     needs: staging
-    # staging を通した時は、staging が成功した時だけ。production だけを手で動かした時は staging は skipped
+    # staging を通した時は、staging が成功した時だけ。production だけを手で動かした時は staging は skipped。
+    # main 以外のブランチからの手動実行では、本番には dry-run しか許さない (ブランチのコードで本番に書かないように)
     if: >-
       !cancelled()
       && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both')
       && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
+      && (github.ref == 'refs/heads/main' || inputs.dry_run)
     runs-on: ubuntu-latest
     # 本番の migration を待つ時間 (最長 20 分) を含む
     timeout-minutes: 35
@@ -134,6 +136,12 @@ jobs:
           done
           conclusion=$(gh run view "$run_id" -R "$REPO" --json status,jobs \
             --jq 'if .status != "completed" then "timeout" else ([.jobs[] | select(.name == "deploy-production") | .conclusion] | first // "missing") end')
+          if [ "$conclusion" = "cancelled" ]; then
+            # migration の workflow の concurrency で、後の push の run に置き換えられた時。後の push の
+            # 取り込みが、その migration の後に全件を取り込む
+            echo "::error title=Production migration cancelled::本番の migration (run $run_id) が cancelled のため、本番には取り込みません。後の push の run に置き換えられた時は、その run の取り込みが全件を入れます。そうでなければ、migration を確かめてから target=production で手動実行してください。"
+            exit 1
+          fi
           if [ "$conclusion" != "success" ]; then
             echo "::error title=Production migration not successful::本番の migration (run $run_id) の deploy-production が ${conclusion} のため、本番には取り込みません。migration を直してから、この workflow を target=production で手動実行してください。"
             exit 1
