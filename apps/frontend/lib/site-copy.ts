@@ -8,10 +8,13 @@
  */
 export const CATCH_COPY_SHORT = '期間限定イベントは終わっても、体験は残る。';
 
-/** 長い版。2 行で見せるため行に分けて持つ。強調する語 (`accent`) は 2 行目の中にある */
+/**
+ * 長い版。2 行で見せるため行に分けて持つ。2 行目は、強調する語 (`accent`) の前・語・後ろに分けて持つ
+ * (文字列を語で分けると、語の書き換えで文が欠けるため)
+ */
 export const CATCH_COPY_LONG = {
-  lines: ['期間限定イベントは終わっても、', '体験した思い出は残っている。'],
-  accent: '思い出',
+  firstLine: '期間限定イベントは終わっても、',
+  secondLine: { before: '体験した', accent: '思い出', after: 'は残っている。' },
 } as const;
 
 export const TAGLINE = '行った人の口コミが、次に行くファンの手がかりになる。';

@@ -15,7 +15,8 @@ const navItems = [
 /**
  * - `home`: 横長のロゴ (サイト名と英語の副題) だけ。キャッチコピーは Hero に大きく出すので重ねない
  * - `default` (ホーム以外): スマホはアイコン + サイト名の小さいロゴの下に、キャッチコピー (短い版)。
- *   PC はロゴの右にキャッチコピー (Figma の SP/Header・PC/Header の「ページ=下層」)
+ *   PC (lg 以上) はロゴの右にキャッチコピー (Figma の SP/Header・PC/Header の「ページ=下層」)。
+ *   md〜lg 未満 (タブレット) はキャッチコピーを出さない: Figma に無い幅で、ナビと並べると窮屈なため
  */
 export type HeaderVariant = 'home' | 'default';
 
@@ -30,11 +31,12 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
             {/*
               画像だけのリンクなので、名前は alt に持たせる (HTML の仕様。aria-label だと画像が
               読み込めないときに文字が残らない)。フッターのロゴと同じ名前にする。
-              高さはモバイル 34px・PC 42px (ホーム以外のモバイルは、小さいロゴ 22px + キャッチコピー)。
-              ヘッダーの高さはメニューボタン (40px、md 未満) と
+              高さはモバイル 34px・PC 42px。ヘッダーの高さはメニューボタン (40px、md 未満) と
               AuthNav (44px、md 以上) が決めるので、42px にするのは md から (sm だと 640〜767px
               でヘッダーが伸びる)。LCP ではないので Next.js の preload は付けず eager にする
               (React は遅延読み込みでない img の preload を SSR で自動で出す)。
+              ホーム以外のモバイルは、小さいロゴ (22px) + 間 4px + キャッチコピー (約 15px) で約 41px になり、
+              メニューボタンより 1px 高い。幅 320px 前後ではキャッチコピーが 2 行になり、さらに伸びる。
             */}
             {isHome ? (
               <Image src={logo} alt={alt} className="h-[34px] w-auto md:h-[42px]" loading="eager" />
@@ -42,7 +44,8 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               <>
                 {/* スマホは小さいロゴ (キャッチコピーを下に置くため、英語の副題の行を省く) */}
                 <Image src={logoCompact} alt={alt} className="h-[22px] w-auto md:hidden" loading="eager" />
-                <Image src={logo} alt={alt} className="hidden h-[42px] w-auto md:block" loading="eager" />
+                {/* md 以上でしか出さないので eager にしない (隠れている img も eager だと読み込まれる) */}
+                <Image src={logo} alt={alt} className="hidden h-[42px] w-auto md:block" />
               </>
             )}
           </Link>

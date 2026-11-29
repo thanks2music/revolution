@@ -22,6 +22,7 @@ export const HERO_INTRO_MOTION = {
  *
  * - 文字は SSR の HTML に最初から入っている。隠すのは CSS (`.hero-intro`、`styles/globals.css`) で、
  *   JS が動き、かつ動きを減らす設定でない時だけ。GSAP が読めなくても 3 秒後に CSS で見せる
+ *   (その後に GSAP が動いた時は、出ている文字を隠し直さない)
  * - 動きを減らす設定の人には、何もしない (最初から完成した文字のまま)
  * - SplitText の `aria: 'auto'` (既定) で、読み上げには分ける前の 1 文を渡す
  * - 文字 (chars) だけを分けるので、フォントの読み込み後に分け直す必要は無い (`autoSplit` は行を分ける時だけ効く)
@@ -39,6 +40,8 @@ export function HeroIntro({ children }: { children: ReactNode }) {
 
       const mm = gsap.matchMedia();
       mm.add('(prefers-reduced-motion: no-preference)', () => {
+        // 読み込みが遅く、CSS の安全網 (3 秒) で先に文字が出ていたら、隠して出し直すとちらつくので動かさない
+        if (getComputedStyle(root).visibility === 'visible') return;
         gsap.set(root, { autoAlpha: 1 });
         SplitText.create(copy, {
           type: 'chars',

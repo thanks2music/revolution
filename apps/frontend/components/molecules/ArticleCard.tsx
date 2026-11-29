@@ -53,7 +53,9 @@ const formatDate = (iso: string) => formatJstDate(iso, 'numeric');
 export const ArticleCard = ({ article, variant = 'default' }: Props) => {
   const isFeature = variant === 'feature';
   const eyecatch = isArticleEyecatch(article.ogImage) ? article.ogImage : null;
+  // 表示の大きさ (下の size-*) と揃える: md 未満は小さく出す
   const thumbPx = isFeature ? 128 : 80;
+  const thumbSizes = isFeature ? '(min-width: 768px) 128px, 96px' : '(min-width: 768px) 80px, 64px';
 
   return (
     <article
@@ -75,7 +77,7 @@ export const ArticleCard = ({ article, variant = 'default' }: Props) => {
               alt=""
               width={thumbPx}
               height={thumbPx}
-              sizes={`${thumbPx}px`}
+              sizes={thumbSizes}
               className={`shrink-0 rounded-md border border-article-line object-cover ${
                 isFeature ? 'size-24 md:size-32' : 'size-16 md:size-20'
               }`}

@@ -56,8 +56,7 @@ export default async function Home() {
   const titlePicks = pickOngoingTitles(ongoing);
   const railOccurrences = ongoing.slice(0, ONGOING_RAIL_LIMIT);
   const tickerItems = toReviewTickerItems(latestReviews);
-  // 2 行目のうち、強調する語の前と後ろ
-  const heroSecondLine = CATCH_COPY_LONG.lines[1].split(CATCH_COPY_LONG.accent);
+  const { firstLine, secondLine } = CATCH_COPY_LONG;
 
   /*
    * セクション番号は**実際に描くセクションから採番する**。
@@ -90,11 +89,11 @@ export default async function Home() {
             data-hero-copy
             className="text-center font-display text-[min(22px,5.8vw)]/[1.5] font-black text-ink-strong md:text-[40px]/[1.45]"
           >
-            {CATCH_COPY_LONG.lines[0]}
+            {firstLine}
             <br />
-            {heroSecondLine[0]}
-            <span className="text-primary-600">{CATCH_COPY_LONG.accent}</span>
-            {heroSecondLine[1]}
+            {secondLine.before}
+            <span className="text-primary-600">{secondLine.accent}</span>
+            {secondLine.after}
           </h1>
           <p data-hero-after className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]">
             {TAGLINE}
