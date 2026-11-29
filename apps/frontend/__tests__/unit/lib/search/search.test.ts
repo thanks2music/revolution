@@ -172,10 +172,15 @@ describe('searchSite', () => {
       expect(result.activeFilters).toEqual([{ key: 'pref', value: 'hokkaido', label: '北海道' }]);
     });
 
-    it('語だけで当たった開催を、絞り込みと別に持つ', () => {
+    it('語だけで当たった開催を、絞り込みと別に、今の並び替えの順で持つ', () => {
       const result = searchSite(INDEX, { ...BASE, q: '呪術廻戦', pref: ['hokkaido'] });
       expect(result.occurrences).toEqual([]);
-      expect(result.matchedIds.sort()).toEqual([1, 2, 3]);
+      expect(result.matchedIds).toEqual([2, 1, 3]);
+    });
+
+    it('語で当たった開催に無い作品を選んでいても、名前で出す', () => {
+      const result = searchSite(INDEX, { ...BASE, q: '呪術廻戦', title: [HEROACA.slug] });
+      expect(result.activeFilters).toEqual([{ key: 'title', value: HEROACA.slug, label: HEROACA.name }]);
     });
   });
 
@@ -194,6 +199,11 @@ describe('searchSite', () => {
       const result = searchSite(INDEX, BASE);
       expect(result.exactTitle).toBeNull();
       expect([result.titles, result.events, result.venues]).toEqual([[], [], []]);
+    });
+
+    it('節の件数は、上限で切る前の数', () => {
+      const result = searchSite(INDEX, { ...BASE, q: 'パルコ' });
+      expect(result.sectionTotals).toEqual({ titles: 0, events: 0, venues: 2 });
     });
 
     it('作品の名前にちょうど一致したら大きいカード', () => {

@@ -2,7 +2,7 @@
 
 import { Search, X } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { SEARCH_PATH } from '@/lib/search/params';
@@ -45,7 +45,20 @@ export function HeaderSearchToggle() {
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
+  // ≡ のメニュー (MobileNavDisclosure の <details>) と重ならないよう、どちらかを開いたらもう一方を閉じる
+  const menu = () => buttonRef.current?.closest('header')?.querySelector('details');
+  useEffect(() => {
+    const details = menu();
+    if (!details) return;
+    const onToggle = () => {
+      if (details.open) setOpenedAt(null);
+    };
+    details.addEventListener('toggle', onToggle);
+    return () => details.removeEventListener('toggle', onToggle);
+  }, []);
+
   const toggle = () => {
+    if (!open) menu()?.removeAttribute('open');
     flushSync(() => setOpenedAt(open ? null : location));
     if (!open) inputRef.current?.focus();
   };
@@ -75,6 +88,8 @@ export function HeaderSearchToggle() {
         onKeyDown={event => {
           if (event.key === 'Escape') close();
         }}
+        // 送ったら閉じる (同じ語を送り直して URL が変わらない時も)
+        onSubmit={() => setOpenedAt(null)}
       >
         <div className="w-main mx-auto flex items-center gap-2 py-2.5">
           <div className="flex-1">

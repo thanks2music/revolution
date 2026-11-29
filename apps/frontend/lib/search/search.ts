@@ -69,7 +69,9 @@ export type SearchResult = {
   titles: TitleHit[];
   events: EventHit[];
   venues: VenueHit[];
-  /** 語だけで当たった開催 (絞り込みの前) の id */
+  /** 上の節の各節の、上限 (SECTION_LIMIT) で切る前の件数。見出しの件数に使う */
+  sectionTotals: { titles: number; events: number; venues: number };
+  /** 語だけで当たった開催 (絞り込みの前) の id。今の並び替えの順 */
   matchedIds: number[];
   /** 語と絞り込みで当たった開催。並び替え済み */
   occurrences: SearchOccurrence[];
@@ -200,12 +202,11 @@ function findTitles(index: SearchIndex, terms: string[]) {
   const others = hits
     .map(hit => hit.title)
     .filter(title => title.slug !== exactTitle?.slug)
-    .sort((a, b) => b.occurrenceCount - a.occurrenceCount || byName(a, b))
-    .slice(0, SECTION_LIMIT);
-  return { exactTitle, titles: others };
+    .sort((a, b) => b.occurrenceCount - a.occurrenceCount || byName(a, b));
+  return { exactTitle, titles: others.slice(0, SECTION_LIMIT), total: others.length };
 }
 
-function findEvents(index: SearchIndex, terms: string[]): EventHit[] {
+function findEvents(index: SearchIndex, terms: string[]): { events: EventHit[]; total: number } {
   const events = new Map<number, EventHit & { venues: Set<string>; count: number }>();
   for (const occurrence of index.occurrences) {
     const venueKey = occurrence.venueSlug ?? occurrence.venueName ?? `occurrence-${occurrence.id}`;
@@ -224,14 +225,18 @@ function findEvents(index: SearchIndex, terms: string[]): EventHit[] {
       count: 1,
     });
   }
-  return [...events.values()]
+  const hits = [...events.values()]
     .filter(event => nameMatch([event.name], terms).hit)
-    .sort((a, b) => b.count - a.count || byName(a, b))
-    .slice(0, SECTION_LIMIT)
-    .map(({ venues, count: _count, ...event }) => ({ ...event, venueCount: venues.size }));
+    .sort((a, b) => b.count - a.count || byName(a, b));
+  return {
+    events: hits
+      .slice(0, SECTION_LIMIT)
+      .map(({ venues, count: _count, ...event }) => ({ ...event, venueCount: venues.size })),
+    total: hits.length,
+  };
 }
 
-function findVenues(index: SearchIndex, terms: string[]): VenueHit[] {
+function findVenues(index: SearchIndex, terms: string[]): { venues: VenueHit[]; total: number } {
   const venues = new Map<string, VenueHit>();
   for (const occurrence of index.occurrences) {
     if (!occurrence.venueSlug || !occurrence.venueName) continue;
@@ -247,10 +252,10 @@ function findVenues(index: SearchIndex, terms: string[]): VenueHit[] {
       occurrenceCount: 1,
     });
   }
-  return [...venues.values()]
+  const hits = [...venues.values()]
     .filter(venue => nameMatch([venue.name, ...(index.venueAliases[venue.slug] ?? [])], terms).hit)
-    .sort((a, b) => b.occurrenceCount - a.occurrenceCount || byName(a, b))
-    .slice(0, SECTION_LIMIT);
+    .sort((a, b) => b.occurrenceCount - a.occurrenceCount || byName(a, b));
+  return { venues: hits.slice(0, SECTION_LIMIT), total: hits.length };
 }
 
 /** 都道府県の並び (JIS の順)。件数が同じ時の並びに使う */
@@ -258,7 +263,8 @@ const PREFECTURE_ORDER = new Map<string, number>(PREFECTURES.map(([, slug], i) =
 
 function buildFacets(
   matched: SearchOccurrence[],
-  state: SearchState
+  state: SearchState,
+  labelOf: (key: FacetKey, value: string) => string
 ): Record<FacetKey, FacetOption[]> {
   const facets = {} as Record<FacetKey, FacetOption[]>;
   for (const key of FACET_KEYS) {
@@ -307,11 +313,21 @@ function facetOrder(key: FacetKey) {
       : a.label.localeCompare(b.label, 'ja'));
 }
 
-/** データに無い値の表示名 (選んだ値がデータから消えた時など) */
-function labelOf(key: FacetKey, value: string): string {
-  if (key === 'status') return OCCURRENCE_STATUS_LABELS[value as OccurrenceStatus] ?? value;
-  if (key === 'pref') return fromAreaSlug(value) ?? value;
-  return value;
+/**
+ * 選んだ値の表示名。語で当たった開催に無い値 (語を変えた後に残った作品など) も、検索の対象の全件から名前を引く。
+ * 全件にも無ければ (データから消えた値など)、URL の値をそのまま出す
+ */
+function labelResolver(index: SearchIndex) {
+  const names = { title: new Map<string, string>(), type: new Map<string, string>() };
+  for (const occurrence of index.occurrences) {
+    names.type.set(occurrence.primaryCategory.slug, occurrence.primaryCategory.name);
+    for (const title of occurrence.titles) names.title.set(title.slug, title.name);
+  }
+  return (key: FacetKey, value: string): string => {
+    if (key === 'status') return OCCURRENCE_STATUS_LABELS[value as OccurrenceStatus] ?? value;
+    if (key === 'pref') return fromAreaSlug(value) ?? value;
+    return names[key].get(value) ?? value;
+  };
 }
 
 export function searchSite(index: SearchIndex, state: SearchState): SearchResult {
@@ -323,10 +339,10 @@ export function searchSite(index: SearchIndex, state: SearchState): SearchResult
           const text = occurrenceHaystack(occurrence, index);
           return terms.every(term => text.includes(term));
         });
-  const occurrences = matched
-    .filter(occurrence => matchesFacetsExcept(occurrence, state))
-    .sort(COMPARATORS[state.sort]);
-  const facets = buildFacets(matched, state);
+  const sorted = [...matched].sort(COMPARATORS[state.sort]);
+  const occurrences = sorted.filter(occurrence => matchesFacetsExcept(occurrence, state));
+  const labelOf = labelResolver(index);
+  const facets = buildFacets(matched, state, labelOf);
   const activeFilters = FACET_KEYS.flatMap(key =>
     state[key].map(value => ({
       key,
@@ -334,15 +350,18 @@ export function searchSite(index: SearchIndex, state: SearchState): SearchResult
       label: facets[key].find(option => option.value === value)?.label ?? labelOf(key, value),
     }))
   );
-  const sections =
-    terms.length === 0
-      ? { exactTitle: null, titles: [], events: [], venues: [] }
-      : { ...findTitles(index, terms), events: findEvents(index, terms), venues: findVenues(index, terms) };
+  const titleHits = terms.length > 0 ? findTitles(index, terms) : { exactTitle: null, titles: [], total: 0 };
+  const eventHits = terms.length > 0 ? findEvents(index, terms) : { events: [], total: 0 };
+  const venueHits = terms.length > 0 ? findVenues(index, terms) : { venues: [], total: 0 };
 
   return {
     terms,
-    ...sections,
-    matchedIds: matched.map(occurrence => occurrence.id),
+    exactTitle: titleHits.exactTitle,
+    titles: titleHits.titles,
+    events: eventHits.events,
+    venues: venueHits.venues,
+    sectionTotals: { titles: titleHits.total, events: eventHits.total, venues: venueHits.total },
+    matchedIds: sorted.map(occurrence => occurrence.id),
     occurrences,
     facets,
     activeFilters,

@@ -40,6 +40,7 @@ import {
   toggled,
   type SearchState,
 } from '@/lib/search/params';
+import { toSearchTerms } from '@/lib/search/normalize';
 import { loadSearchIndex } from '@/lib/search/queries';
 import { reviewScope, singleMatchedTitleSlug } from '@/lib/search/reviews';
 import { pageOf, searchSite, type SearchResult } from '@/lib/search/search';
@@ -52,7 +53,8 @@ const LATEST_REVIEW_LIMIT = 3;
 
 export async function generateMetadata(props: PageProps<Record<string, never>>): Promise<Metadata> {
   const state = parseSearchParams(await props.searchParams);
-  const q = state?.q ?? '';
+  // 記号だけの語 (照合に使える語が無い) は、語が無い時と同じ題にする
+  const q = state && toSearchTerms(state.q).length > 0 ? state.q : '';
   return {
     ...generateContentMetadata({
       title: q ? `「${q}」の検索結果` : '開催をさがす',
@@ -268,7 +270,7 @@ export default async function SearchPage(props: PageProps<Record<string, never>>
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <h1 className="font-display text-lg font-bold text-ink-strong md:text-xl">
-                {state.q ? `「${state.q}」の開催` : 'すべての開催'}{' '}
+                {result.terms.length > 0 ? `「${state.q}」の開催` : 'すべての開催'}{' '}
                 <span className="font-numeric tabular-nums">{total}</span>
                 <span className="text-sm">件</span>
               </h1>

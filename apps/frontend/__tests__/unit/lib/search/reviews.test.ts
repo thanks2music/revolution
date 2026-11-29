@@ -13,14 +13,18 @@ const EMPTY: SearchResult = {
   titles: [],
   events: [],
   venues: [],
+  sectionTotals: { titles: 0, events: 0, venues: 0 },
   matchedIds: [],
   occurrences: [],
   facets: { status: [], pref: [], type: [], title: [] },
   activeFilters: [],
 };
 
-const occurrences = (count: number) =>
-  Array.from({ length: count }, (_, i) => ({ id: i + 1 }) as SearchOccurrence);
+const occurrences = (count: number, titleSlugs: string[] = []) =>
+  Array.from(
+    { length: count },
+    (_, i) => ({ id: i + 1, titles: titleSlugs.map(slug => ({ slug, name: slug })) }) as SearchOccurrence
+  );
 const title = (slug: string): TitleHit => ({ slug, name: slug, occurrenceCount: 1, reviewCount: 0 });
 
 /** 検索の結果に出す口コミの選び方 (Layer 1) */
@@ -54,6 +58,13 @@ describe('reviewScope', () => {
     });
   });
 
+  it('語が無く絞り込みで 0 件なら、絞らずに全部の開催の口コミ', () => {
+    expect(reviewScope({ ...EMPTY, matchedIds: [1, 2, 3] }, true)).toEqual({
+      kind: 'unfiltered',
+      occurrenceIds: undefined,
+    });
+  });
+
   it('語が何にも当たらなければ新着の口コミ', () => {
     expect(reviewScope({ ...EMPTY, terms: ['a'] }, false)).toEqual({ kind: 'latest' });
     // 絞り込みがあっても、語だけでも当たらなければ新着
@@ -62,9 +73,18 @@ describe('reviewScope', () => {
 });
 
 describe('singleMatchedTitleSlug', () => {
-  it('当たった作品がちょうど 1 つの時だけ、その作品', () => {
-    expect(singleMatchedTitleSlug({ ...EMPTY, exactTitle: title('a') })).toBe('a');
-    expect(singleMatchedTitleSlug({ ...EMPTY, titles: [title('b')] })).toBe('b');
+  it('当たった作品がちょうど 1 つで、出している開催がすべてその作品の時だけ、その作品', () => {
+    expect(singleMatchedTitleSlug({ ...EMPTY, exactTitle: title('a'), occurrences: occurrences(2, ['a']) })).toBe('a');
+    expect(singleMatchedTitleSlug({ ...EMPTY, titles: [title('b')], occurrences: occurrences(1, ['b', 'c']) })).toBe('b');
+  });
+
+  it('作品は 1 つでも、ほかの作品の開催も出しているなら null (「東京」で東京の会場の開催がすべて当たる時)', () => {
+    const mixed = [...occurrences(1, ['tokyo-revengers']), ...occurrences(1, ['jujutsu-kaisen'])];
+    expect(singleMatchedTitleSlug({ ...EMPTY, titles: [title('tokyo-revengers')], occurrences: mixed })).toBeNull();
+  });
+
+  it('開催が 0 件なら null', () => {
+    expect(singleMatchedTitleSlug({ ...EMPTY, exactTitle: title('a') })).toBeNull();
   });
 
   it('大きいカードのほかにも作品が当たっていれば null', () => {

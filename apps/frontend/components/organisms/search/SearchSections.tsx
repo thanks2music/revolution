@@ -88,14 +88,14 @@ function TitleCard({ title }: { title: TitleHit }) {
 }
 
 export function SearchSections({ result }: { result: SearchResult }) {
-  const { exactTitle, titles, events, venues } = result;
+  const { exactTitle, titles, events, venues, sectionTotals } = result;
   if (!exactTitle && titles.length === 0 && events.length === 0 && venues.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-4">
       {exactTitle && <TitleCard title={exactTitle} />}
       {titles.length > 0 && (
-        <Group title={exactTitle ? 'ほかの作品' : '作品'} count={titles.length}>
+        <Group title={exactTitle ? 'ほかの作品' : '作品'} count={sectionTotals.titles}>
           {titles.map(title => (
             <SmallCard
               key={title.slug}
@@ -108,7 +108,7 @@ export function SearchSections({ result }: { result: SearchResult }) {
         </Group>
       )}
       {events.length > 0 && (
-        <Group title="企画" count={events.length}>
+        <Group title="企画" count={sectionTotals.events}>
           {events.map(event => (
             <SmallCard
               key={event.id}
@@ -121,7 +121,7 @@ export function SearchSections({ result }: { result: SearchResult }) {
         </Group>
       )}
       {venues.length > 0 && (
-        <Group title="会場" count={venues.length}>
+        <Group title="会場" count={sectionTotals.venues}>
           {venues.map(venue => (
             <SmallCard
               key={venue.slug}
