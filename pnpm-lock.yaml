@@ -583,6 +583,9 @@ importers:
       '@google/genai':
         specifier: ^2.17.1
         version: 2.24.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.6))(supports-color@8.1.1)
+      '@gsap/react':
+        specifier: ^2.1.2
+        version: 2.1.2(gsap@3.15.1)(react@19.2.3)
       '@revolution/reviews':
         specifier: workspace:*
         version: link:../../shared/reviews
@@ -616,6 +619,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.3(@electric-sql/pglite@0.3.10)(@opentelemetry/api@1.9.1)(pg@8.16.3)(postgres@3.4.9)
+      gsap:
+        specifier: ^3.15.1
+        version: 3.15.1
       heic-decode:
         specifier: ^2.1.0
         version: 2.1.0
@@ -2781,6 +2787,12 @@ packages:
     resolution: {integrity: sha512-wtF6h+DY6M3YaDBPAmvuuA6jV8Sif9MjtOI5euKFWRgCDl5PeDpPsHR9u2l6St5ceY8AZgoNDww5+HvEsXFsGg==}
     engines: {node: '>=6'}
     hasBin: true
+
+  '@gsap/react@2.1.2':
+    resolution: {integrity: sha512-JqliybO1837UcgH2hVOM4VO+38APk3ECNrsuSM4MuXp+rbf+/2IG2K1YJiqfTcXQHH7XlA0m3ykniFYstfq0Iw==}
+    peerDependencies:
+      gsap: ^3.12.5
+      react: '>=17'
 
   '@hono/node-server@1.19.14':
     resolution: {integrity: sha512-GwtvgtXxnWsucXvbQXkRgqksiH2Qed37H9xHZocE5sA3N8O8O8/8FA3uclQXxXVzc9XBZuEOMK7+r02FmSpHtw==}
@@ -7855,6 +7867,9 @@ packages:
   graphql@16.13.2:
     resolution: {integrity: sha512-5bJ+nf/UCpAjHM8i06fl7eLyVC9iuNAjm9qzkiu2ZGhM0VscSvS6WDPfAwkdkBuoXGM9FJSbKl6wylMwP9Ktig==}
     engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+
+  gsap@3.15.1:
+    resolution: {integrity: sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg==}
 
   gtoken@7.1.0:
     resolution: {integrity: sha512-pCcEwRi+TKpMlxAQObHDQ56KawURgyAf6jtIY046fJ5tIv3zDe/LEIubckAO8fj6JnAxLdmWkUfNyulQ2iKdEw==}
@@ -13969,6 +13984,11 @@ snapshots:
       protobufjs: 7.6.5
       yargs: 17.7.3
 
+  '@gsap/react@2.1.2(gsap@3.15.1)(react@19.2.3)':
+    dependencies:
+      gsap: 3.15.1
+      react: 19.2.3
+
   '@hono/node-server@1.19.14(hono@4.12.27)':
     dependencies:
       hono: 4.12.27
@@ -19807,6 +19827,8 @@ snapshots:
   graceful-fs@4.2.11: {}
 
   graphql@16.13.2: {}
+
+  gsap@3.15.1: {}
 
   gtoken@7.1.0(encoding@0.1.13)(supports-color@8.1.1):
     dependencies:

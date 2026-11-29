@@ -126,6 +126,40 @@
       transform: translateY(0);
     }
   }
+
+  /*
+   * ホームの口コミの帯 (`ReviewTicker`)。中身を 2 回並べ、半分 (= 1 周分) 左へ流して繋ぎ目を消す。
+   * 使う側は必ず `motion-safe:` を付ける (reduce の利用者には流さない)
+   */
+  --animate-review-ticker: review-ticker 60s linear infinite;
+
+  @keyframes review-ticker {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}
+
+/*
+ * ホームの Hero (`HeroIntro`) は、GSAP がキャッチコピーを 1 文字ずつ出すまで隠しておく。
+ * 隠すのは JS が動き、かつ動きを減らす設定でない時だけ (それ以外は最初から見える)。
+ * GSAP の読み込みに失敗しても文字が消えたままにならないよう、3 秒後に CSS で必ず見せる
+ * (GSAP は先にインラインで visible にするので、普段はこのアニメーションの出番は無い)。
+ */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .hero-intro {
+    visibility: hidden;
+    animation: hero-intro-fallback 0s linear 3s forwards;
+  }
+}
+
+@keyframes hero-intro-fallback {
+  to {
+    visibility: visible;
+  }
 }
 
 /*

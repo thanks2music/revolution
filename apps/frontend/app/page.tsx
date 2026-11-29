@@ -1,6 +1,5 @@
 import Layout from '@/components/templates/Layout';
 import { Metadata } from 'next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { getAllArticles } from '@/lib/mdx/articles';
 import { PaginatedArticleGrid } from '@/components/organisms/PaginatedArticleGrid';
@@ -18,6 +17,10 @@ import { REVIEWS_PATH } from '@/lib/reviews/paths';
 import { getTitleUrl } from '@/lib/title/title-url';
 import * as Sentry from '@sentry/nextjs';
 import { siteConfig } from '@/lib/metadata';
+import { HeroIntro } from '@/components/organisms/home/HeroIntro';
+import { ReviewTicker } from '@/components/organisms/home/ReviewTicker';
+import { toReviewTickerItems } from '@/lib/home/review-ticker';
+import { CATCH_COPY_LONG, TAGLINE } from '@/lib/site-copy';
 
 export const revalidate = 120; // ISR
 
@@ -52,6 +55,9 @@ export default async function Home() {
   // ピックアップ作品は**全件**から数える (rail の表示上限で集計が歪まないように)。
   const titlePicks = pickOngoingTitles(ongoing);
   const railOccurrences = ongoing.slice(0, ONGOING_RAIL_LIMIT);
+  const tickerItems = toReviewTickerItems(latestReviews);
+  // 2 行目のうち、強調する語の前と後ろ
+  const heroSecondLine = CATCH_COPY_LONG.lines[1].split(CATCH_COPY_LONG.accent);
 
   /*
    * セクション番号は**実際に描くセクションから採番する**。
@@ -70,70 +76,35 @@ export default async function Home() {
     String(visibleSections.indexOf(key) + 1).padStart(3, '0');
 
   return (
-    <Layout hidePt>
+    <Layout hidePt headerVariant="home">
       {/*
-        ヒーロー (Claude Design v5 #1 + 2026-08-22 BOSS 指示)。
+        ヒーロー (Figma のホーム「Hero (キャッチコピー + 口コミの帯)」、2026-11-29 BOSS 確定の案 C)。
 
-        ## フルブリード (画面幅いっぱい)
-
-        Filmarks の構造を参照した BOSS 指示。**背景写真はブラウザ幅いっぱいに敷き、
-        読ませる文言だけを `w-main` に収める**。`Layout` の `<main>` に幅制約が
-        無いので、このセクションだけ `w-main` を外せばフルブリードになる。
-
-        ## 写真ではなく**イラスト**を使う
-
-        BOSS 提供の写真を元に生成したイラスト (青系。サイトのパレットに合わせて
-        赤系から振り替えてある)。**写真をぼかして匿名化する方針をやめた**理由:
-
-        - 判別不能にするほどぼかすと、ファーストビューとして違和感が出る
-          (2026-08-22 BOSS 指摘「ブラーが強すぎる」)
-        - イラストなら**そもそも BOSS 本人の写真でも実在の展示作品の複製でもない**
-          ので、匿名化のためのぼかしが要らなくなる
-
-        よって現在のぼかしは 4px と軽く、**背景として少し沈める**目的だけ。
-        絵柄を潰さないため、これ以上強くしないこと。
-
-        ⚠️ **写真を差し替えたら必ずコントラストを再計測する**
-           (`visibility: hidden` で文字を隠し、背景だけを測ること。白い太字を
-           含めたまま測ると文字自体を「背景の最も明るい点」として拾ってしまう)。
+        写真を使わず、キャッチコピー (長い版) を 1 文字ずつ出して見せる (`HeroIntro`、GSAP SplitText)。
+        下にタグラインと、新着の口コミの断片が流れる帯を置く。口コミが 0 件の時は帯を出さない。
+        ヘッダーはロゴだけ (`headerVariant="home"`): キャッチコピーの短い版を重ねて出さないため。
       */}
-      <section className="relative isolate flex min-h-76 items-end overflow-hidden md:min-h-104">
-        {/*
-          ⚠️ **仮入れの写真** (2026-08-22)。BOSS が加工版を用意中で、
-             差し替え時は `public/images/hero-provisional.jpg` を置き換える
-             (`.next` の画像最適化キャッシュが効くので `rm -rf .next` も必要)。
-          フルブリードなので `sizes` は常に 100vw。`priority` は LCP 候補だから。
-        */}
-        <Image
-          src="/images/hero-provisional.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="-z-10 object-cover"
-        />
-        {/*
-          全面のスクリム。フルブリードでは文言が画像のどこに重なるか
-          (ビューポート幅次第で) 決まらないため、**左右や上下に振らず一様に落とす**。
-
-          色は `black` (見た目を保つため。v4 では `ink-strong` に透明度を付けても描ける)。
-        */}
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-black/55" />
-        {/* 下端は次セクションへ繋ぐため、もう一段落とす。 */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-linear-to-t from-black/60 to-transparent to-55%"
-        />
-
-        <div className="w-main mx-auto py-10 md:py-14">
-          {/* 見出しではなくタグライン扱いの h1 (PR #275 の判断を継承)。 */}
-          <h1 className="font-display text-xl font-black leading-snug text-white md:text-3xl/9 lg:text-[2rem]">
-            体験×推し=思い出
+      <section className="w-main mx-auto pt-8 md:pt-14">
+        <HeroIntro>
+          <h1
+            data-hero-copy
+            className="text-center font-display text-[22px]/[1.5] font-black text-ink-strong md:text-[40px]/[1.45]"
+          >
+            {CATCH_COPY_LONG.lines[0]}
+            <br />
+            {heroSecondLine[0]}
+            <span className="text-primary-600">{CATCH_COPY_LONG.accent}</span>
+            {heroSecondLine[1]}
           </h1>
-          <p className="mt-3 max-w-prose text-sm leading-relaxed text-white/95 md:mt-4 md:text-base/6">
-            アニイベは、アニメ・漫画・音楽・映画などの推し活イベントで体験した思い出を記録・レビュー・口コミできるイベント情報サービスです。
+          <p data-hero-after className="mt-3 text-center text-xs text-ink-muted md:mt-4 md:text-[15px]">
+            {TAGLINE}
           </p>
-        </div>
+          {tickerItems.length > 0 && (
+            <div data-hero-after className="mt-4 md:mt-6">
+              <ReviewTicker items={tickerItems} />
+            </div>
+          )}
+        </HeroIntro>
       </section>
 
       {/*
@@ -313,7 +284,15 @@ export default async function Home() {
 
       <section id="about" className="w-main mx-auto mt-section-sp md:mt-section-pc scroll-mt-24">
         <SectionHeader eyebrow={`No. ${sectionNo('about')} / About`} title="アニイベとは" />
-        <p className="max-w-prose text-base leading-relaxed text-ink-body md:text-lg/7">
+        {/*
+          ブランドの式と、サービスの説明 (2026-11-29 まで Hero に置いていた物。Hero を写真なしの
+          キャッチコピーにした時に、ここへ移した。h1 はキャッチコピーなので、ここは見出しにしない)
+        */}
+        <p className="font-display text-xl font-black text-ink-strong md:text-2xl">体験×推し=思い出</p>
+        <p className="mt-3 max-w-prose text-base leading-relaxed text-ink-body md:text-lg/7">
+          {siteConfig.name}は、アニメ・漫画・音楽・映画などの推し活イベントで体験した思い出を記録・レビュー・口コミできるイベント情報サービスです。
+        </p>
+        <p className="mt-3 max-w-prose text-base leading-relaxed text-ink-body md:text-lg/7">
           コラボカフェ・ポップアップ・コラボグッズなど、作品と街が交わるイベントを AI
           が集め、「いつ・どこで」を最短で届けます。そして、行った人が残した体験とレビューが、そこに積み重なっていきます。
         </p>
