@@ -1,8 +1,8 @@
-import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 import Link from 'next/link';
 
 import { RemainingDaysBadge } from '@/components/atoms/badge/RemainingDaysBadge';
 import { StatusBadge } from '@/components/atoms/badge/StatusBadge';
+import { bodyStyle, surfaceStyle, titleStyle } from '@/components/molecules/EventOccurrenceCard';
 import { CardRating } from '@/components/molecules/reviews/CardRating';
 import { getOccurrenceUrl } from '@/lib/event/event-url';
 import { formatPeriod, formatPeriodTense } from '@/lib/occurrence/format';
@@ -14,25 +14,9 @@ import type { SearchOccurrence } from '@/lib/search/search';
  * 検索結果の開催 1 件 (Figma の 2. 検索結果 / 一覧、one-more-time #427)。
  * 検索の結果は作品も企画も会場も揃っていないので、トップの開催中のカード (`OngoingOccurrenceCard`) と同じく
  * 作品・企画名 + 会場名・種別・地域と期間を 1 枚に載せる。こちらはどの状態の開催も来るので、
- * 状態のバッジと、終わった開催の地色 (`EventOccurrenceCard` と同じアーカイブのトーン) を持つ。
+ * 状態のバッジと、状態ごとの地色と文字色 (`EventOccurrenceCard` の表を使う) を持つ。
  * 写真は開催の画像の置き場がまだ無いので出さない
  */
-
-const surface: Record<OccurrenceStatus, string> = {
-  ongoing: 'border-(--line-soft) bg-bg-elevated',
-  scheduled: 'border-(--line-soft) bg-bg-elevated',
-  unscheduled: 'border-(--line-soft) bg-bg-elevated',
-  ended: 'border-archive-line bg-archive',
-  cancelled: 'border-(--line-soft) bg-bg-elevated',
-};
-
-const body: Record<OccurrenceStatus, string> = {
-  ongoing: 'text-ink-muted',
-  scheduled: 'text-ink-muted',
-  unscheduled: 'text-ink-muted',
-  ended: 'text-archive-ink',
-  cancelled: 'text-ink-muted',
-};
 
 export function SearchResultCard({
   occurrence,
@@ -48,7 +32,7 @@ export function SearchResultCard({
         { id: occurrence.eventId, primaryCategory: occurrence.primaryCategory },
         occurrence.slug
       )}
-      className={`flex flex-col gap-1.5 rounded-2xl border p-4 shadow-xs transition-colors hover:border-primary-300 ${surface[occurrence.status]}`}
+      className={`flex flex-col gap-1.5 rounded-2xl border p-4 shadow-xs transition-colors hover:border-primary-300 ${surfaceStyle[occurrence.status]}`}
     >
       <div className="flex flex-wrap items-center gap-1">
         <StatusBadge status={toBadgeStatus(occurrence.status)} />
@@ -60,15 +44,13 @@ export function SearchResultCard({
           {occurrence.titles.map(title => title.name).join(' ・ ')}
         </p>
       )}
-      <p
-        className={`font-display font-bold leading-snug ${occurrence.status === 'ended' ? 'text-archive-ink' : 'text-ink-strong'}`}
-      >
+      <p className={`font-display font-bold leading-snug ${titleStyle[occurrence.status]}`}>
         {occurrence.venueName ? `${occurrence.eventName} ${occurrence.venueName}` : occurrence.eventName}
       </p>
       <span className="w-fit rounded-md bg-tag-type px-2 py-0.5 font-display text-xs font-bold text-white">
         {occurrence.primaryCategory.name}
       </span>
-      <p className={`text-xs leading-relaxed ${body[occurrence.status]}`}>
+      <p className={`text-xs leading-relaxed ${bodyStyle[occurrence.status]}`}>
         {region && <span className="mr-3">{region}</span>}
         <span className="font-numeric tabular-nums">{formatPeriod(occurrence.startsOn, occurrence.endsOn)}</span>
         {formatPeriodTense(occurrence.status, occurrence.startsOn)}

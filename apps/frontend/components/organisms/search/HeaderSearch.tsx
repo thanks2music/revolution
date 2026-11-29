@@ -5,15 +5,20 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { SEARCH_PATH } from '@/lib/search/params';
+import { SEARCH_PATH } from '@/lib/search/constants';
+
+import { SITE_MENU_ID } from '@/components/molecules/MobileNavDisclosure';
 
 import { SearchBox } from './SearchBox';
 
-/** `/search` にいる時は、今の語を入力欄に残す (ほかのページでは空) */
-function useCurrentQuery(): string {
+/** 今の場所。`/search` にいる時は、今の語も返す (入力欄に残す。ほかのページでは空) */
+function useLocationQuery() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  return pathname === SEARCH_PATH ? (searchParams.get('q') ?? '') : '';
+  return {
+    location: `${pathname}?${searchParams.toString()}`,
+    query: pathname === SEARCH_PATH ? (searchParams.get('q') ?? '') : '',
+  };
 }
 
 /**
@@ -21,7 +26,7 @@ function useCurrentQuery(): string {
  * `useSearchParams` を使うので、呼び出し側で Suspense に包む (静的なページの描画を止めないため)
  */
 export function HeaderSearchForm() {
-  const query = useCurrentQuery();
+  const { query } = useLocationQuery();
   // 語が変わったら入力欄を作り直して、今の語を出す (defaultValue は最初の描画にしか効かない)
   return (
     <SearchBox key={query} variant="header" id="header-search" label="サイト内を検索" defaultValue={query} />
@@ -35,18 +40,15 @@ export function HeaderSearchForm() {
  * でフォーカスするとキーボードが出ないので、`flushSync` で欄を描いてから、押した処理の中でフォーカスする
  */
 export function HeaderSearchToggle() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const query = useCurrentQuery();
   // 開いた時の場所を覚え、今の場所と同じ時だけ開く。ページを移ると (送った後も) 自然に閉じる
-  const location = `${pathname}?${searchParams.toString()}`;
+  const { location, query } = useLocationQuery();
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const open = openedAt === location;
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   // ≡ のメニュー (MobileNavDisclosure の <details>) と重ならないよう、どちらかを開いたらもう一方を閉じる
-  const menu = () => buttonRef.current?.closest('header')?.querySelector('details');
+  const menu = () => document.getElementById(SITE_MENU_ID) as HTMLDetailsElement | null;
   useEffect(() => {
     const details = menu();
     if (!details) return;

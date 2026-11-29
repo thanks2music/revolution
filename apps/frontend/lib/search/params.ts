@@ -4,6 +4,7 @@ import { fromAreaSlug } from '@/lib/area/prefectures';
 import { OCCURRENCE_STATUS_ORDER } from '@/lib/occurrence/status';
 import { parsePageParam } from '@/lib/reviews/paths';
 
+import { SEARCH_PATH } from './constants';
 import { cleanQuery } from './normalize';
 
 /**
@@ -12,7 +13,7 @@ import { cleanQuery } from './normalize';
  * (`?status=ongoing&status=ended`)。値は URL の識別子 (状態の値・都道府県のローマ字・種別と作品の slug)。
  */
 
-export const SEARCH_PATH = '/search';
+export { SEARCH_PATH } from './constants';
 
 export const SEARCH_SORTS = ['ending', 'rating', 'reviews'] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];

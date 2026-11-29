@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import type { SearchState } from '@/lib/search/params';
 import {
   SEARCH_PAGE_SIZE,
+  facetNames,
   pageOf,
   searchSite,
   type SearchIndex,
@@ -36,8 +37,7 @@ function occ(id: number, patch: Partial<SearchOccurrence>): SearchOccurrence {
   };
 }
 
-const INDEX: SearchIndex = {
-  occurrences: [
+const OCCURRENCES: SearchOccurrence[] = [
     occ(1, {
       eventId: 10,
       eventName: '呪術廻戦 × OH MY CAFE',
@@ -89,9 +89,13 @@ const INDEX: SearchIndex = {
       ratingSum: 8,
       ratingCount: 2,
     }),
-  ],
+];
+
+const INDEX: SearchIndex = {
+  occurrences: OCCURRENCES,
   titleAliases: { [HEROACA.slug]: ['ヒロアカ', 'boku-no-hero-academia'] },
   venueAliases: { 'shibuya-parco': ['渋谷PARCO'] },
+  names: facetNames(OCCURRENCES),
 };
 
 const BASE: SearchState = {

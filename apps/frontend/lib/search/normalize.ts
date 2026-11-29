@@ -11,8 +11,9 @@
  * 長音 (ー) は残す (`カフェー` と `カフェ` は別の語として扱う)。
  */
 
-/** 検索の語の長さの上限。入力欄の maxLength も同じ値を使う */
-export const MAX_SEARCH_QUERY_LENGTH = 50;
+import { MAX_SEARCH_QUERY_LENGTH } from './constants';
+
+export { MAX_SEARCH_QUERY_LENGTH };
 
 /** 照合で無視する区切りの記号 (中点・スラッシュ・ハイフン・句読点・×) */
 const SEPARATORS = /[\s・･/\\\-_.,、。×!?！？'"「」『』()（）［］[\]]|\p{Cc}/gu;

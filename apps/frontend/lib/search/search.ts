@@ -47,7 +47,21 @@ export type SearchIndex = {
   titleAliases: Record<string, string[]>;
   /** 会場の slug → 別名 (同上) */
   venueAliases: Record<string, string[]>;
+  /** 作品と種別の slug → 名前。語で当たった開催に無い値を選んでいる時も、チップに名前を出すため (`facetNames`) */
+  names: FacetNames;
 };
+
+export type FacetNames = { title: Record<string, string>; type: Record<string, string> };
+
+/** 全件から、作品と種別の slug → 名前の表を作る。索引を作る時に 1 度だけ呼ぶ */
+export function facetNames(occurrences: SearchOccurrence[]): FacetNames {
+  const names: FacetNames = { title: {}, type: {} };
+  for (const occurrence of occurrences) {
+    names.type[occurrence.primaryCategory.slug] = occurrence.primaryCategory.name;
+    for (const title of occurrence.titles) names.title[title.slug] = title.name;
+  }
+  return names;
+}
 
 export type TitleHit = SearchTitle & { occurrenceCount: number; reviewCount: number };
 export type EventHit = {
@@ -80,7 +94,7 @@ export type SearchResult = {
 };
 
 /** 上の節の各節に出す件数の上限 */
-export const SECTION_LIMIT = 10;
+const SECTION_LIMIT = 10;
 /** 開催の 1 ページの件数 */
 export const SEARCH_PAGE_SIZE = 20;
 
@@ -111,22 +125,26 @@ function prefectureOf(occurrence: SearchOccurrence): string | null {
   return occurrence.prefecture ? prefectureOfRegion(occurrence.prefecture) : null;
 }
 
-/** 開催が、その軸の選んだ値のどれかに当たるか (選んでいなければ当たる) */
-function matchesFacet(occurrence: SearchOccurrence, key: FacetKey, selected: string[]): boolean {
-  if (selected.length === 0) return true;
+/** 開催の、その軸の値と表示名 (作品は複数ありうる。都道府県が分からなければ無し) */
+function facetValues(occurrence: SearchOccurrence, key: FacetKey): { value: string; label: string }[] {
   switch (key) {
     case 'status':
-      return selected.includes(occurrence.status);
+      return [{ value: occurrence.status, label: OCCURRENCE_STATUS_LABELS[occurrence.status] }];
+    case 'type':
+      return [{ value: occurrence.primaryCategory.slug, label: occurrence.primaryCategory.name }];
+    case 'title':
+      return occurrence.titles.map(title => ({ value: title.slug, label: title.name }));
     case 'pref': {
       const prefecture = prefectureOf(occurrence);
       const slug = prefecture ? toAreaSlug(prefecture) : null;
-      return slug !== null && selected.includes(slug);
+      return prefecture && slug ? [{ value: slug, label: prefecture }] : [];
     }
-    case 'type':
-      return selected.includes(occurrence.primaryCategory.slug);
-    case 'title':
-      return occurrence.titles.some(title => selected.includes(title.slug));
   }
+}
+
+/** 開催が、その軸の選んだ値のどれかに当たるか (選んでいなければ当たる) */
+function matchesFacet(occurrence: SearchOccurrence, key: FacetKey, selected: string[]): boolean {
+  return selected.length === 0 || facetValues(occurrence, key).some(({ value }) => selected.includes(value));
 }
 
 function matchesFacetsExcept(occurrence: SearchOccurrence, state: SearchState, except?: FacetKey) {
@@ -140,7 +158,9 @@ function compareDate(a: string | null, b: string | null, desc = false): number {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  return desc ? b.localeCompare(a) : a.localeCompare(b);
+  // YYYY-MM-DD なので文字の大小がそのまま日付の前後
+  const order = a < b ? -1 : 1;
+  return desc ? -order : order;
 }
 
 /**
@@ -276,14 +296,7 @@ function buildFacets(
     };
     for (const occurrence of matched) {
       if (!matchesFacetsExcept(occurrence, state, key)) continue;
-      if (key === 'status') add(occurrence.status, OCCURRENCE_STATUS_LABELS[occurrence.status]);
-      if (key === 'type') add(occurrence.primaryCategory.slug, occurrence.primaryCategory.name);
-      if (key === 'title') for (const title of occurrence.titles) add(title.slug, title.name);
-      if (key === 'pref') {
-        const prefecture = prefectureOf(occurrence);
-        const slug = prefecture ? toAreaSlug(prefecture) : null;
-        if (prefecture && slug) add(slug, prefecture);
-      }
+      for (const { value, label } of facetValues(occurrence, key)) add(value, label);
     }
     // 選んでいる値は、件数が 0 でも残す (外せるように)
     for (const value of state[key]) {
@@ -314,20 +327,13 @@ function facetOrder(key: FacetKey) {
 }
 
 /**
- * 選んだ値の表示名。語で当たった開催に無い値 (語を変えた後に残った作品など) も、検索の対象の全件から名前を引く。
- * 全件にも無ければ (データから消えた値など)、URL の値をそのまま出す
+ * 選んだ値の表示名。語で当たった開催に無い値 (語を変えた後に残った作品など) も、索引の名前の表から引く。
+ * 表にも無ければ (データから消えた値など)、URL の値をそのまま出す
  */
-function labelResolver(index: SearchIndex) {
-  const names = { title: new Map<string, string>(), type: new Map<string, string>() };
-  for (const occurrence of index.occurrences) {
-    names.type.set(occurrence.primaryCategory.slug, occurrence.primaryCategory.name);
-    for (const title of occurrence.titles) names.title.set(title.slug, title.name);
-  }
-  return (key: FacetKey, value: string): string => {
-    if (key === 'status') return OCCURRENCE_STATUS_LABELS[value as OccurrenceStatus] ?? value;
-    if (key === 'pref') return fromAreaSlug(value) ?? value;
-    return names[key].get(value) ?? value;
-  };
+function labelOf(names: FacetNames, key: FacetKey, value: string): string {
+  if (key === 'status') return OCCURRENCE_STATUS_LABELS[value as OccurrenceStatus] ?? value;
+  if (key === 'pref') return fromAreaSlug(value) ?? value;
+  return names[key][value] ?? value;
 }
 
 export function searchSite(index: SearchIndex, state: SearchState): SearchResult {
@@ -341,13 +347,12 @@ export function searchSite(index: SearchIndex, state: SearchState): SearchResult
         });
   const sorted = [...matched].sort(COMPARATORS[state.sort]);
   const occurrences = sorted.filter(occurrence => matchesFacetsExcept(occurrence, state));
-  const labelOf = labelResolver(index);
-  const facets = buildFacets(matched, state, labelOf);
+  const facets = buildFacets(matched, state, (key, value) => labelOf(index.names, key, value));
   const activeFilters = FACET_KEYS.flatMap(key =>
     state[key].map(value => ({
       key,
       value,
-      label: facets[key].find(option => option.value === value)?.label ?? labelOf(key, value),
+      label: facets[key].find(option => option.value === value)?.label ?? labelOf(index.names, key, value),
     }))
   );
   const titleHits = terms.length > 0 ? findTitles(index, terms) : { exactTitle: null, titles: [], total: 0 };

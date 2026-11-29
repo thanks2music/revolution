@@ -16,7 +16,6 @@ import { ReviewExcerptCard } from '@/components/molecules/reviews/ReviewExcerptC
 import { SearchBox } from '@/components/organisms/search/SearchBox';
 import {
   ActiveFilterChips,
-  FACET_TITLES,
   SearchFilterPanel,
   type ActiveChip,
   type FacetGroup,
@@ -74,15 +73,15 @@ type ReviewBlock = { heading: string; reviews: ReviewExcerpt[]; moreHref: string
  */
 async function loadReviewBlock(result: SearchResult, state: SearchState): Promise<ReviewBlock | null> {
   const scope = reviewScope(result, hasFacetFilters(state));
-  const titleSlug = singleMatchedTitleSlug(result);
-  // 当たった作品がちょうど 1 つならその作品の口コミ、それ以外は新着の口コミ
-  const moreHref = titleSlug ? getTitleReviewsPath(titleSlug) : REVIEWS_PATH;
   try {
     if (scope.kind === 'latest') {
       const page = await listReviewExcerpts({ excludeSpoilers: true, limit: LATEST_REVIEW_LIMIT, withCount: false });
       if (!page || page.reviews.length === 0) return null;
       return { heading: '新着の口コミ', reviews: page.reviews, moreHref: REVIEWS_PATH, moreLabel: '口コミの一覧へ →' };
     }
+    // 当たった作品がちょうど 1 つならその作品の口コミ、それ以外は新着の口コミ
+    const titleSlug = singleMatchedTitleSlug(result);
+    const moreHref = titleSlug ? getTitleReviewsPath(titleSlug) : REVIEWS_PATH;
     const page = await listReviewExcerpts({
       occurrenceIds: scope.occurrenceIds,
       excludeSpoilers: true,
@@ -109,7 +108,6 @@ async function loadReviewBlock(result: SearchResult, state: SearchState): Promis
 function facetGroups(result: SearchResult, state: SearchState): FacetGroup[] {
   return FACET_KEYS.map(key => ({
     key,
-    title: FACET_TITLES[key],
     options: result.facets[key].map(option => ({
       ...option,
       href: searchHref(state, { [key]: toggled(state[key], option.value) }),
@@ -155,8 +153,15 @@ function ReviewSection({ block }: { block: ReviewBlock }) {
 }
 
 /** 開催が 0 件の時の案内 (#427 の Q11)。上の節に作品が出ている時は、作品ページへのボタンを重ねて出さない */
-function NoResults({ result, state }: { result: SearchResult; state: SearchState }) {
-  const clearHref = clearFiltersHref(state);
+function NoResults({
+  result,
+  state,
+  clearHref,
+}: {
+  result: SearchResult;
+  state: SearchState;
+  clearHref: string | null;
+}) {
   if (clearHref) {
     const only = result.activeFilters.length === 1 ? result.activeFilters[0] : null;
     return (
@@ -284,7 +289,7 @@ export default async function SearchPage(props: PageProps<Record<string, never>>
             <SortChips state={state} className="flex md:hidden" />
           </div>
 
-          {total === 0 && <NoResults result={result} state={state} />}
+          {total === 0 && <NoResults result={result} state={state} clearHref={clearHref} />}
           {reviewBlock && <ReviewSection block={reviewBlock} />}
 
           {cards.length > 0 && (

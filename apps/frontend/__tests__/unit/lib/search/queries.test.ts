@@ -173,7 +173,12 @@ describe('loadSearchIndex', () => {
 
   it('資格情報の無いビルドでは空', async () => {
     mockHasCredentials.mockReturnValue(false);
-    await expect(load()).resolves.toEqual({ occurrences: [], titleAliases: {}, venueAliases: {} });
+    await expect(load()).resolves.toEqual({
+      occurrences: [],
+      titleAliases: {},
+      venueAliases: {},
+      names: { title: {}, type: {} },
+    });
     expect(mockCreatePublicClient).not.toHaveBeenCalled();
   });
 });

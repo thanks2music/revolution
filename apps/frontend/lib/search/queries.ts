@@ -15,7 +15,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
 
-import type { SearchIndex, SearchOccurrence } from './search';
+import { facetNames, type SearchIndex, type SearchOccurrence } from './search';
 
 /**
  * 検索 (`/search`) が使う、公開済みの開催の全件と別名 (Layer 2)。
@@ -28,7 +28,7 @@ import type { SearchIndex, SearchOccurrence } from './search';
  *
  * ⚠️ 全件を 1 つのキャッシュの項目に入れている。Vercel の Data Cache は 1 項目 2 MB までで、超えると黙って
  *    キャッシュされなくなり、検索のたびに全件を読み直す (https://vercel.com/docs/data-cache の Limits)。
- *    2026-11-30 の本番は開催 33 件で遠いが、開催が数千件に近づいたら DB の検索へ移す (one-more-time の Issue)
+ *    2026-11-30 の本番は開催 33 件で遠いが、開催が数千件に近づいたら DB の検索へ移す (one-more-time #432)
  */
 
 const SearchRowSchema = OccurrenceViewSchema.pick({
@@ -108,7 +108,9 @@ async function loadAliases(
 }
 
 async function loadSearchIndexUncached(): Promise<SearchIndex> {
-  if (!hasPublicSupabaseCredentials()) return { occurrences: [], titleAliases: {}, venueAliases: {} };
+  if (!hasPublicSupabaseCredentials()) {
+    return { occurrences: [], titleAliases: {}, venueAliases: {}, names: facetNames([]) };
+  }
   const supabase = createPublicClient();
   const [rows, titleAliases, venueAliases] = await Promise.all([
     fetchAllRows({
@@ -119,11 +121,8 @@ async function loadSearchIndexUncached(): Promise<SearchIndex> {
     loadAliases('title_aliases'),
     loadAliases('venue_aliases'),
   ]);
-  return {
-    occurrences: z.array(SearchRowSchema).parse(rows).flatMap(toSearchOccurrence),
-    titleAliases,
-    venueAliases,
-  };
+  const occurrences = z.array(SearchRowSchema).parse(rows).flatMap(toSearchOccurrence);
+  return { occurrences, titleAliases, venueAliases, names: facetNames(occurrences) };
 }
 
 /** 検索の対象 (公開済みの開催の全件と別名)。2 分ごとに読み直す */

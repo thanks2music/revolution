@@ -2,8 +2,7 @@ import Form from 'next/form';
 import { Search } from 'lucide-react';
 import type { Ref } from 'react';
 
-import { MAX_SEARCH_QUERY_LENGTH } from '@/lib/search/normalize';
-import { SEARCH_PATH } from '@/lib/search/params';
+import { MAX_SEARCH_QUERY_LENGTH, SEARCH_PATH } from '@/lib/search/constants';
 
 /**
  * サイト全体の検索の入力欄 (one-more-time #427)。送ると `/search?q=…` へ移る。
@@ -26,7 +25,7 @@ type Props = {
   label: string;
 };
 
-export const SEARCH_PLACEHOLDER = '作品名・イベント名・会場で検索';
+const SEARCH_PLACEHOLDER = '作品名・イベント名・会場で検索';
 
 const frameClass: Record<Props['variant'], string> = {
   home: 'rounded-2xl border border-primary-300 bg-bg-elevated px-3.5 py-3 focus-within:border-primary-500',

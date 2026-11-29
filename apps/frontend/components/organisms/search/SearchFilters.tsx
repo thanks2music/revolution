@@ -10,9 +10,9 @@ import type { FacetKey } from '@/lib/search/params';
  */
 
 export type FacetLink = { value: string; label: string; count: number; selected: boolean; href: string };
-export type FacetGroup = { key: FacetKey; title: string; options: FacetLink[] };
+export type FacetGroup = { key: FacetKey; options: FacetLink[] };
 
-export const FACET_TITLES: Record<FacetKey, string> = {
+const FACET_TITLES: Record<FacetKey, string> = {
   status: '開催状態',
   pref: 'エリア',
   type: '種別',
@@ -67,8 +67,8 @@ function ChipOption({ option }: { option: FacetLink }) {
 export function FacetOptionList({ group, id }: { group: FacetGroup; id?: string }) {
   if (group.options.length === 0) return null;
   return (
-    <section id={id} aria-label={group.title} className="flex scroll-mt-4 flex-col gap-1.5">
-      <h3 className="text-xs font-bold text-ink-muted">{group.title}</h3>
+    <section id={id} aria-label={FACET_TITLES[group.key]} className="flex scroll-mt-4 flex-col gap-1.5">
+      <h3 className="text-xs font-bold text-ink-muted">{FACET_TITLES[group.key]}</h3>
       {group.key === 'type' ? (
         <div className="flex flex-wrap gap-1.5">
           {group.options.map(option => (
