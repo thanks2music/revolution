@@ -4,7 +4,6 @@ import { getAllArticles, getAllCategories } from '@/lib/mdx/articles';
 import { PaginatedArticleGrid } from '@/components/organisms/PaginatedArticleGrid';
 import { SectionHeader } from '@/components/molecules/SectionHeader';
 import { CategoryChip } from '@/components/molecules/CategoryChip';
-import { SparkRule } from '@/components/atoms/ornament/SparkRule';
 
 export const revalidate = 120; // ISR (home と同じ 2 分)
 
@@ -39,10 +38,6 @@ export default async function ArticlesPage({
     <Layout hidePt>
       {/* Page header */}
       <section className="w-main mx-auto pt-12 md:pt-16">
-        <p className="font-numeric tabular-nums text-xs tracking-[0.22em] text-ink-muted uppercase">
-          Index — Articles
-        </p>
-        <SparkRule className="mt-2 mb-7" width="3em" />
         <h1 className="font-display text-4xl leading-tight text-ink-strong sm:text-5xl sm:leading-none md:text-6xl">
           すべての記事
         </h1>
@@ -60,7 +55,6 @@ export default async function ArticlesPage({
       {categories.length > 0 && (
         <section className="w-main mx-auto mt-section-sp md:mt-section-pc">
           <SectionHeader
-            eyebrow="No. 001 / Categories"
             title="カテゴリ"
             subtitle="興味のあるテーマから記事を探す。"
           />
@@ -87,7 +81,6 @@ export default async function ArticlesPage({
       {/* All articles */}
       <section className="w-main mx-auto mt-section-sp md:mt-section-pc">
         <SectionHeader
-          eyebrow="No. 002 / All"
           title={activeCategory ? `${activeCategory} の記事` : '記事一覧'}
           subtitle={
             activeCategory

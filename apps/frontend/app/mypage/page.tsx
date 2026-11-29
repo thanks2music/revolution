@@ -90,7 +90,6 @@ export default async function MyPage() {
     <Layout>
       <section className="w-main mx-auto py-12 md:py-20">
         <SectionHeader
-          eyebrow="Account"
           title="マイページ"
           subtitle="自分の口コミ・いいねした記事・プロフィールを確認できます。"
         />
