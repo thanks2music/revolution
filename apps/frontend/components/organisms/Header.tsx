@@ -1,11 +1,18 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { Suspense } from 'react';
 import logo from '@/public/images/logo-horizontal.svg';
 import logoCompact from '@/public/images/logo-compact.svg';
 import { CATCH_COPY_SHORT } from '@/lib/site-copy';
 import { siteConfig } from '@/lib/metadata';
 import { MobileNavDisclosure } from '@/components/molecules/MobileNavDisclosure';
 import { AuthNav } from '@/components/molecules/AuthNav';
+import {
+  HeaderSearchForm,
+  HeaderSearchToggle,
+  HeaderSearchToggleFallback,
+} from '@/components/organisms/search/HeaderSearch';
+import { SearchBox } from '@/components/organisms/search/SearchBox';
 
 const navItems = [
   { name: '記事一覧', href: '/articles' },
@@ -58,7 +65,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
 
         <nav
           aria-label="グローバルナビゲーション"
-          className="hidden items-center gap-9 md:flex"
+          className="hidden items-center gap-6 md:flex lg:gap-9"
         >
           {navItems.map((item) => (
             <Link
@@ -69,10 +76,22 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               {item.name}
             </Link>
           ))}
+          {/* Figma の PC/Header の検索欄。`/search` では今の語を入れておく (Suspense の中身は空の欄) */}
+          <div className="w-48 lg:w-60">
+            <Suspense fallback={<SearchBox variant="header" id="header-search" label="サイト内を検索" />}>
+              <HeaderSearchForm />
+            </Suspense>
+          </div>
           <AuthNav variant="header" />
         </nav>
 
-        <MobileNavDisclosure navItems={navItems} />
+        {/* SP の右: 虫眼鏡 → ≡ (Figma の SP/Header。ログイン後のベルは one-more-time #403 で ≡ の左に足す) */}
+        <div className="flex items-center gap-1 md:hidden">
+          <Suspense fallback={<HeaderSearchToggleFallback />}>
+            <HeaderSearchToggle />
+          </Suspense>
+          <MobileNavDisclosure navItems={navItems} />
+        </div>
       </div>
     </header>
   );

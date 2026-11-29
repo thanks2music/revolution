@@ -103,11 +103,14 @@ export type ReviewExcerptPage = { reviews: ReviewExcerpt[]; total: number };
 
 /**
  * 公開中の口コミを新しい順に読む。eventIds を渡すとその企画の開催の口コミだけ (#4 は作品の企画、#5 はその企画)。
+ * occurrenceIds を渡すとその開催の口コミだけ (検索の結果)。
  * 件数を使わない所 (#1 の帯・#5 の抜粋) は withCount: false にして数えない (公開中の口コミ全体を数える問い合わせを省く)。
  * 最後のページより先を頼まれた時は null (一覧のページで 404 にする)。読めなかった時は投げる
  */
 export async function listReviewExcerpts(input: {
   eventIds?: number[];
+  /** その開催の口コミだけ (検索の結果の口コミ、one-more-time #427) */
+  occurrenceIds?: number[];
   excludeSpoilers?: boolean;
   limit: number;
   /** 何件目から (0 始まり) */
@@ -116,7 +119,9 @@ export async function listReviewExcerpts(input: {
   withCount?: boolean;
 }): Promise<ReviewExcerptPage | null> {
   if (!hasPublicSupabaseCredentials()) return { reviews: [], total: 0 };
-  if (input.eventIds?.length === 0) return { reviews: [], total: 0 };
+  if (input.eventIds?.length === 0 || input.occurrenceIds?.length === 0) {
+    return { reviews: [], total: 0 };
+  }
   const offset = input.offset ?? 0;
 
   let query = createPublicClient()
@@ -125,6 +130,7 @@ export async function listReviewExcerpts(input: {
     .eq('status', 'published')
     .is('deleted_at', null);
   if (input.eventIds) query = query.in('occurrence.event_id', input.eventIds);
+  if (input.occurrenceIds) query = query.in('occurrence_id', input.occurrenceIds);
   if (input.excludeSpoilers) query = query.eq('has_spoiler', false);
   const result = await query
     .order('submitted_at', { ascending: false })

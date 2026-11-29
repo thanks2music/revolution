@@ -7,6 +7,9 @@ import { AuthNav } from '@/components/molecules/AuthNav';
 
 type NavItem = { name: string; href: string };
 
+/** メニューの <details> の id。ヘッダーの検索欄 (HeaderSearchToggle) が、開いた時に閉じ合うために使う */
+export const SITE_MENU_ID = 'site-menu';
+
 const HamburgerIcon = () => (
   <svg
     width="22"
@@ -36,6 +39,7 @@ export const MobileNavDisclosure = ({ navItems }: { navItems: NavItem[] }) => {
 
   return (
     <details
+      id={SITE_MENU_ID}
       ref={detailsRef}
       className="group md:hidden [&>summary]:list-none [&>summary::-webkit-details-marker]:hidden"
     >
