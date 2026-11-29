@@ -47,15 +47,19 @@ type Props = {
   variant?: Variant;
 };
 
+/** サムネイルの大きさ。表示 (className) と取得する画像の幅 (sizes) を同じ所で揃える。md 未満は小さく出す */
+const THUMB: Record<Variant, { px: number; sizes: string; className: string }> = {
+  default: { px: 80, sizes: '(min-width: 768px) 80px, 64px', className: 'size-16 md:size-20' },
+  feature: { px: 128, sizes: '(min-width: 768px) 128px, 96px', className: 'size-24 md:size-32' },
+};
+
 // 日本時間で出す (サーバーは UTC、ブラウザは日本時間で描くため、指定しないと表示がずれる)
 const formatDate = (iso: string) => formatJstDate(iso, 'numeric');
 
 export const ArticleCard = ({ article, variant = 'default' }: Props) => {
   const isFeature = variant === 'feature';
   const eyecatch = isArticleEyecatch(article.ogImage) ? article.ogImage : null;
-  // 表示の大きさ (下の size-*) と揃える: md 未満は小さく出す
-  const thumbPx = isFeature ? 128 : 80;
-  const thumbSizes = isFeature ? '(min-width: 768px) 128px, 96px' : '(min-width: 768px) 80px, 64px';
+  const thumb = THUMB[variant];
 
   return (
     <article
@@ -75,12 +79,10 @@ export const ArticleCard = ({ article, variant = 'default' }: Props) => {
             <Image
               src={eyecatch}
               alt=""
-              width={thumbPx}
-              height={thumbPx}
-              sizes={thumbSizes}
-              className={`shrink-0 rounded-md border border-article-line object-cover ${
-                isFeature ? 'size-24 md:size-32' : 'size-16 md:size-20'
-              }`}
+              width={thumb.px}
+              height={thumb.px}
+              sizes={thumb.sizes}
+              className={`shrink-0 rounded-md border border-article-line object-cover ${thumb.className}`}
             />
           )}
           <div className="flex min-w-0 flex-col gap-2">

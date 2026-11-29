@@ -12,14 +12,15 @@ const navItems = [
   { name: 'About', href: '/#about' },
 ];
 
+export type HeaderVariant = 'home' | 'default';
+
 /**
+ * サイトのヘッダー。`variant` で出し分ける
  * - `home`: 横長のロゴ (サイト名と英語の副題) だけ。キャッチコピーは Hero に大きく出すので重ねない
  * - `default` (ホーム以外): スマホはアイコン + サイト名の小さいロゴの下に、キャッチコピー (短い版)。
  *   PC (lg 以上) はロゴの右にキャッチコピー (Figma の SP/Header・PC/Header の「ページ=下層」)。
  *   md〜lg 未満 (タブレット) はキャッチコピーを出さない: Figma に無い幅で、ナビと並べると窮屈なため
  */
-export type HeaderVariant = 'home' | 'default';
-
 const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
   const isHome = variant === 'home';
   const alt = `${siteConfig.name} ホーム`;
@@ -35,8 +36,6 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               AuthNav (44px、md 以上) が決めるので、42px にするのは md から (sm だと 640〜767px
               でヘッダーが伸びる)。LCP ではないので Next.js の preload は付けず eager にする
               (React は遅延読み込みでない img の preload を SSR で自動で出す)。
-              ホーム以外のモバイルは、小さいロゴ (22px) + 間 4px + キャッチコピー (約 15px) で約 41px になり、
-              メニューボタンより 1px 高い。幅 320px 前後ではキャッチコピーが 2 行になり、さらに伸びる。
             */}
             {isHome ? (
               <Image src={logo} alt={alt} className="h-[34px] w-auto md:h-[42px]" loading="eager" />
@@ -49,6 +48,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               </>
             )}
           </Link>
+          {/* ホーム以外のモバイルは、小さいロゴ + これで約 41px (幅 320px 前後では 2 行になり、さらに伸びる) */}
           {!isHome && (
             <p className="text-[11px] leading-snug text-ink-muted md:hidden lg:block lg:text-xs">
               {CATCH_COPY_SHORT}

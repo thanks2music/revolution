@@ -8,7 +8,7 @@ import { useGSAP } from '@gsap/react';
 gsap.registerPlugin(useGSAP, SplitText);
 
 /** 動きの数値 (Figma の「Hero 絵コンテ (A・C)」の案 C と同じ) */
-export const HERO_INTRO_MOTION = {
+const MOTION = {
   delay: 0.2,
   charStagger: 0.035,
   charDuration: 0.5,
@@ -36,7 +36,6 @@ export function HeroIntro({ children }: { children: ReactNode }) {
       const copy = root?.querySelector<HTMLElement>('[data-hero-copy]');
       if (!root || !copy) return;
       const after = root.querySelectorAll<HTMLElement>('[data-hero-after]');
-      const m = HERO_INTRO_MOTION;
 
       const mm = gsap.matchMedia();
       mm.add('(prefers-reduced-motion: no-preference)', () => {
@@ -47,15 +46,15 @@ export function HeroIntro({ children }: { children: ReactNode }) {
           type: 'chars',
           onSplit: self =>
             gsap
-              .timeline({ delay: m.delay })
+              .timeline({ delay: MOTION.delay })
               .from(self.chars, {
-                y: m.charRise,
+                y: MOTION.charRise,
                 autoAlpha: 0,
-                duration: m.charDuration,
+                duration: MOTION.charDuration,
                 ease: 'power3.out',
-                stagger: m.charStagger,
+                stagger: MOTION.charStagger,
               })
-              .from(after, { autoAlpha: 0, y: 8, duration: m.afterDuration, stagger: 0.2 }),
+              .from(after, { autoAlpha: 0, y: 8, duration: MOTION.afterDuration, stagger: 0.2 }),
         });
       });
       return () => mm.revert();

@@ -20,7 +20,7 @@ import { siteConfig } from '@/lib/metadata';
 import { HeroIntro } from '@/components/organisms/home/HeroIntro';
 import { ReviewTicker } from '@/components/organisms/home/ReviewTicker';
 import { toReviewTickerItems } from '@/lib/home/review-ticker';
-import { CATCH_COPY_LONG, TAGLINE } from '@/lib/site-copy';
+import { BRAND_FORMULA, CATCH_COPY_LONG, TAGLINE } from '@/lib/site-copy';
 
 export const revalidate = 120; // ISR
 
@@ -283,18 +283,17 @@ export default async function Home() {
 
       <section id="about" className="w-main mx-auto mt-section-sp md:mt-section-pc scroll-mt-24">
         <SectionHeader eyebrow={`No. ${sectionNo('about')} / About`} title="アニイベとは" />
-        {/*
-          ブランドの式と、サービスの説明 (2026-11-29 まで Hero に置いていた物。Hero を写真なしの
-          キャッチコピーにした時に、ここへ移した。h1 はキャッチコピーなので、ここは見出しにしない)
-        */}
-        <p className="font-display text-xl font-black text-ink-strong md:text-2xl">体験×推し=思い出</p>
-        <p className="mt-3 max-w-prose text-base leading-relaxed text-ink-body md:text-lg/7">
-          {siteConfig.name}は、アニメ・漫画・音楽・映画などの推し活イベントで体験した思い出を記録・レビュー・口コミできるイベント情報サービスです。
-        </p>
-        <p className="mt-3 max-w-prose text-base leading-relaxed text-ink-body md:text-lg/7">
-          コラボカフェ・ポップアップ・コラボグッズなど、作品と街が交わるイベントを AI
-          が集め、「いつ・どこで」を最短で届けます。そして、行った人が残した体験とレビューが、そこに積み重なっていきます。
-        </p>
+        {/* ブランドの式 (2026-11-29 に Hero から移した。h1 はキャッチコピーなので見出しにしない) */}
+        <p className="font-display text-xl font-black text-ink-strong md:text-2xl">{BRAND_FORMULA}</p>
+        <div className="mt-3 max-w-prose space-y-3 text-base leading-relaxed text-ink-body md:text-lg/7">
+          <p>
+            {siteConfig.name}は、アニメ・漫画・音楽・映画などの推し活イベントで体験した思い出を記録・レビュー・口コミできるイベント情報サービスです。
+          </p>
+          <p>
+            コラボカフェ・ポップアップ・コラボグッズなど、作品と街が交わるイベントを AI
+            が集め、「いつ・どこで」を最短で届けます。そして、行った人が残した体験とレビューが、そこに積み重なっていきます。
+          </p>
+        </div>
       </section>
     </Layout>
   );

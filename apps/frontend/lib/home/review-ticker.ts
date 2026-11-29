@@ -16,12 +16,15 @@ export type ReviewTickerItem = {
 export function toReviewTickerItems(reviews: ReviewExcerpt[]): ReviewTickerItem[] {
   return reviews.map(review => {
     const firstLine = review.hasSpoiler
-      ? ''
-      : (review.body?.split('\n').find(line => line.trim()) ?? '');
+      ? undefined
+      : review.body
+          ?.split('\n')
+          .find(line => line.trim())
+          ?.trim();
     return {
       id: review.id,
       rating: review.rating,
-      text: firstLine.trim() || review.occurrenceName,
+      text: firstLine || review.occurrenceName,
       href: review.occurrenceUrl,
     };
   });

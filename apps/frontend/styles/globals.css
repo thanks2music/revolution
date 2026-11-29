@@ -128,9 +128,8 @@
   }
 
   /*
-   * ホームの口コミの帯 (`ReviewTicker`)。同じ中身のコピーを並べ、コピー 1 つ分 (`--review-ticker-shift`、
-   * 使う側が帯の幅に対する割合で渡す) だけ左へ流して繋ぎ目を消す。時間は使う側が要素の `animation-duration` で上書きする
-   * (ここに var() を書くと :root で解決され、要素ごとの値が効かない)。
+   * ホームの口コミの帯 (`ReviewTicker`)。1 周分を 2 つ並べ、半分 (= 1 周分) 左へ流して繋ぎ目を消す。
+   * 時間は使う側が要素の `animation-duration` で上書きする (口コミの数で 1 周の長さが変わるため)。
    * 使う側は必ず `motion-safe:` を付ける (reduce の利用者には流さない)
    */
   --animate-review-ticker: review-ticker 60s linear infinite;
@@ -140,7 +139,7 @@
       transform: translateX(0);
     }
     to {
-      transform: translateX(var(--review-ticker-shift, -50%));
+      transform: translateX(-50%);
     }
   }
 }
