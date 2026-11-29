@@ -1,9 +1,11 @@
+import Image from 'next/image';
 import Link from 'next/link';
 // fs を持つ articles.ts ではなく client-safe な分割モジュールから import
 // (PaginatedArticleGrid 経由で Client Component bundle に取り込まれるため)
 import { getArticleUrl } from '@/lib/mdx/article-url';
 import type { ArticleIndexItem } from '@/lib/mdx/article-types';
 import { formatJstDate } from '@/lib/date';
+import { isArticleEyecatch } from '@/lib/mdx/article-image';
 
 /**
  * 記事カード。
@@ -26,6 +28,11 @@ import { formatJstDate } from '@/lib/date';
  *    `--ink-article-muted` (#806c3e、4.92:1) へ是正した。経緯は
  *    `styles/globals.css` のトークン定義を参照。
  *
+ * ## サムネイル (2026-11-29 BOSS 確定)
+ *
+ * アイキャッチがある記事 (`isArticleEyecatch`) だけ、左に正方形のサムネイルを出す。
+ * 無い記事は今の文字だけのカードのまま (Figma の「article」の灰色の箱は描かない)。
+ *
  * ## `feature` variant は v6 の対象外
  *
  * トップ先頭の大型カードは **v5 #1 ホームの領域**で、v6 は触れていない。
@@ -45,6 +52,8 @@ const formatDate = (iso: string) => formatJstDate(iso, 'numeric');
 
 export const ArticleCard = ({ article, variant = 'default' }: Props) => {
   const isFeature = variant === 'feature';
+  const eyecatch = isArticleEyecatch(article.ogImage) ? article.ogImage : null;
+  const thumbPx = isFeature ? 128 : 80;
 
   return (
     <article
@@ -59,28 +68,42 @@ export const ArticleCard = ({ article, variant = 'default' }: Props) => {
         href={getArticleUrl(article)}
         className="block focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-article"
       >
-        <div className="flex flex-col gap-2">
-          {/*
-            メタ行 (日付 ・ 署名) を見出しの上に置く。v6 の記事カードの構成。
-            ⚠️ 署名は実データの author をそのまま出す。v5/v6 が描く
-               「AIライター『イベ子』」への読み替えは別タスク
-               (Todoist 6hJWGP8jm4h688m8) で、本 PR では触らない。
-          */}
-          <div className="flex items-center gap-2 text-xs text-article-muted">
-            <time className="font-numeric tabular-nums tracking-wide" dateTime={article.date}>
-              {formatDate(article.date)}
-            </time>
-            <span aria-hidden="true">・</span>
-            <span>{article.author}</span>
-          </div>
+        <div className="flex items-start gap-4">
+          {eyecatch && (
+            <Image
+              src={eyecatch}
+              alt=""
+              width={thumbPx}
+              height={thumbPx}
+              sizes={`${thumbPx}px`}
+              className={`shrink-0 rounded-md border border-article-line object-cover ${
+                isFeature ? 'size-24 md:size-32' : 'size-16 md:size-20'
+              }`}
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-2">
+            {/*
+              メタ行 (日付 ・ 署名) を見出しの上に置く。v6 の記事カードの構成。
+              ⚠️ 署名は実データの author をそのまま出す。v5/v6 が描く
+                 「AIライター『イベ子』」への読み替えは別タスク
+                 (Todoist 6hJWGP8jm4h688m8) で、本 PR では触らない。
+            */}
+            <div className="flex items-center gap-2 text-xs text-article-muted">
+              <time className="font-numeric tabular-nums tracking-wide" dateTime={article.date}>
+                {formatDate(article.date)}
+              </time>
+              <span aria-hidden="true">・</span>
+              <span>{article.author}</span>
+            </div>
 
-          <h3
-            className={`font-body font-bold leading-snug text-article-ink transition-colors group-hover:text-primary-700 ${
-              isFeature ? 'text-2xl md:text-4xl/10' : 'text-lg md:text-xl/7'
-            }`}
-          >
-            {article.title}
-          </h3>
+            <h3
+              className={`font-body font-bold leading-snug text-article-ink transition-colors group-hover:text-primary-700 ${
+                isFeature ? 'text-2xl md:text-4xl/10' : 'text-lg md:text-xl/7'
+              }`}
+            >
+              {article.title}
+            </h3>
+          </div>
         </div>
       </Link>
     </article>
