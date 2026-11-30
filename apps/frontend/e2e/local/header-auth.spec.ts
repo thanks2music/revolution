@@ -52,7 +52,8 @@ test.describe('ログインしていない時', () => {
     });
 
     await page.goto('/articles');
-    const skeleton = header(page).locator('[data-slot="skeleton"]');
+    // 見えている物だけ (SP の欄。PC の欄のスケルトンは md 以上でしか出ない)
+    const skeleton = header(page).locator('[data-slot="skeleton"]:visible');
     await expect(skeleton).toBeVisible();
     await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
     await expect(loginLink(page)).toHaveCount(0);
@@ -190,3 +191,63 @@ async function signIn(context: BrowserContext, member: TestMember, baseURL: stri
     }))
   );
 }
+
+test.describe('PC のヘッダー', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test.describe('ログインしていない時', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('右端は角丸の「ログイン」で、ナビにマイページは出さない。探す ▾ は乗せると開く', async ({
+      page,
+    }) => {
+      await page.goto('/articles');
+
+      await expect(loginLink(page)).toHaveAttribute('href', '/login?next=%2Farticles');
+      const nav = header(page).getByRole('navigation', { name: 'グローバルナビゲーション' });
+      await expect(nav.getByRole('link', { name: '新着記事' })).toHaveAttribute(
+        'href',
+        '/articles'
+      );
+      await expect(nav.getByRole('link', { name: '口コミを書く' })).toHaveAttribute(
+        'href',
+        '/review'
+      );
+      await expect(nav.getByRole('link', { name: 'マイページ' })).toHaveCount(0);
+
+      await nav.getByRole('button', { name: '探す' }).hover();
+      for (const [name, href] of [
+        ['作品で探す', '/titles'],
+        ['エリアで探す', '/areas'],
+        ['企画で探す', '/events'],
+      ]) {
+        await expect(page.getByRole('menuitem', { name })).toHaveAttribute('href', href);
+      }
+    });
+  });
+
+  test('ログイン済みは、ナビにマイページ、右端に「⋯」のメニュー (ログアウトあり) を出す', async ({
+    page,
+  }) => {
+    await page.goto('/articles');
+
+    const nav = header(page).getByRole('navigation', { name: 'グローバルナビゲーション' });
+    await expect(nav.getByRole('link', { name: 'マイページ' })).toHaveAttribute('href', '/mypage');
+    await expect(loginLink(page)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'アカウントのメニュー' }).click();
+    await expect(page.getByRole('menuitem', { name: '自分の口コミ' })).toHaveAttribute(
+      'href',
+      '/mypage#own-reviews'
+    );
+    await expect(page.getByRole('menuitem', { name: 'アカウント管理' })).toHaveAttribute(
+      'href',
+      '/mypage#account'
+    );
+    await expect(page.getByRole('menuitem', { name: '2 段階認証 (準備中)' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await expect(page.getByRole('menuitem', { name: 'ログアウト' })).toBeVisible();
+  });
+});

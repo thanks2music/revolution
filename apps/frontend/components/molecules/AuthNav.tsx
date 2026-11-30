@@ -1,64 +1,127 @@
 'use client';
 
 /**
- * 会員導線ナビ (Crescendolls 会員機能 / M4) — 認証状態で PC のヘッダーの右端の導線を出し分ける
- * Client Component。
+ * PC のヘッダーの右端 (Figma の PC/Header の「ログイン=前 / 済み / 読み込み中」)。
  *
- * 設計 (LikeButton / getFavoriteState と同じ思想):
- * - 認証状態は cookie 依存で動的。Header / Footer は Server Component のままにして
- *   記事ルートの SSG/ISR を壊さないため、認証状態は **マウント後にクライアントから取得**
- *   する。記事本文の静的レンダリングは不変。
- * - **認証状態は AuthNavProvider (Context) から購読する** (Vercel 監査 / client-swr-dedup)。
- *   従来は導線の部品がそれぞれ getAuthNav() を呼び 1 ページで 3 往復していたが、Provider が
- *   マウント時に 1 回だけ取った値を、読む部品 (AuthNav・HeaderAuthSlot・OwnReviewStatus) が共有する。
- * - 未ログイン: 「ログイン / 登録」(→ /login、primary 塗りボタン)。
- * - ログイン済み: 「マイページ」(→ /mypage)。
- * - 解決前 (Provider の status が 'loading' の間、isAuthed は false) は、未ログイン導線
- *   (「ログイン / 登録」→ /login) を出す。SP はスケルトンにした (HeaderAuthSlot)。PC も Figma に
- *   合わせてスケルトンにする予定 (one-more-time #312)。
- *   /login は登録 + ログイン兼用のため、万一の解決遅延でも遷移先として安全。
- *   解決後にログイン済みなら「マイページ」へ差し替わる。
+ * - 読み込み中: ボタンと同じ大きさのスケルトン。取得の前に「ログイン」を出すと、ログイン済みの人にも
+ *   一瞬見える
+ * - 未ログイン: 南京錠と「ログイン」の角丸の塗りのボタン。ログインと登録を兼ねる /login へ、今のページ
+ *   (クエリも) を next に入れて送る
+ * - ログイン済み: 「⋯」のメニュー (自分の口コミ・アカウント管理・2 段階認証 (準備中)・ログアウト)。
+ *   通知のベルは one-more-time #403 で左に足す
  *
- * PC のヘッダー右の導線 (md 以上)。SP の右上は `HeaderAuthSlot` (南京錠の「ログイン」/ ≡ のメニュー)。
+ * 欄は固定幅 110px (ログインのボタンの幅) で右寄せにし、どの状態でも検索欄の位置を変えない
+ * (Figma の PC/Header の「ログインの欄」)。
  *
- * Sky×Lightning Editorial トークン厳守 (primary 青塗り / 罫線、紫グラデ・煽り文言なし)。
+ * 認証状態は AuthNavProvider (Context) から読む。Header / Footer は Server Component のままにして、
+ * 記事ルートの SSG/ISR を壊さない (取得は表示の後にクライアントから 1 回)。
  */
 
 import Link from 'next/link';
+import { Lock, MoreHorizontal } from 'lucide-react';
 
 import { useAuthNav } from '@/components/molecules/AuthNavProvider';
-import { LOGIN_PATH } from '@/lib/auth/login-href';
+import { LoginLink } from '@/components/molecules/LoginLink';
+import { MENU_ITEM } from '@/components/molecules/PcNav';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useSignOut } from '@/lib/auth/use-sign-out';
+import { ACCOUNT_ITEMS, PREPARING_SUFFIX } from '@/lib/site-nav';
+import { cn } from '@/lib/utils';
 
-const LABELS = {
-  loggedOut: 'ログイン / 登録',
-  loggedIn: 'マイページ',
-} as const;
-
-const HREF = {
-  loggedOut: LOGIN_PATH,
-  loggedIn: '/mypage',
-} as const;
+const FOCUS_RING =
+  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
 
 export function AuthNav() {
-  // 認証状態は AuthNavProvider (Context) から購読する (取得は Provider が 1 回だけ)。
-  const { isAuthed } = useAuthNav();
+  return (
+    <div className="flex w-[110px] shrink-0 items-center justify-end">
+      <SlotContent />
+    </div>
+  );
+}
 
-  const label = isAuthed ? LABELS.loggedIn : LABELS.loggedOut;
-  const href = isAuthed ? HREF.loggedIn : HREF.loggedOut;
+function SlotContent() {
+  const { status } = useAuthNav();
+
+  if (status === 'authed') return <AccountMenu />;
+
+  if (status === 'guest') {
+    // 白文字の AA のため濃い色 (--primary-strong、白との比 5.46:1)
+    return (
+      <LoginLink
+        className={cn(
+          'font-display inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-primary-strong text-[13px] font-bold tracking-wide text-white transition-colors hover:bg-primary-strong-hover',
+          FOCUS_RING
+        )}
+      >
+        <Lock aria-hidden="true" className="size-4" strokeWidth={2.25} />
+        ログイン
+      </LoginLink>
+    );
+  }
+
+  return <Skeleton className="h-9 w-full rounded-full" />;
+}
+
+/** 「⋯」のメニュー。項目は SP のメニューの「アカウント」と同じ (`lib/site-nav.ts`) */
+function AccountMenu() {
+  const signOut = useSignOut();
 
   return (
-    <Link
-      href={href}
-      className={
-        isAuthed
-          ? // ログイン済み: 静かなテキストリンク (nav と同トーン)。
-            'font-display inline-flex min-h-11 items-center text-sm tracking-wide text-ink-strong transition-colors hover:text-primary-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2'
-          : // 未ログイン: primary 塗りボタン (登録への一次導線)。白文字 AA のため濃色 token。
-            'font-display inline-flex min-h-11 items-center bg-primary-strong px-5 text-sm tracking-wide text-white transition-colors hover:bg-primary-strong-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2'
-      }
-    >
-      {label}
-    </Link>
+    <DropdownMenu onOpenChange={open => !open && signOut.reset()}>
+      <DropdownMenuTrigger
+        aria-label="アカウントのメニュー"
+        className={cn(
+          'flex size-10 items-center justify-center rounded-full border border-(--line-soft) bg-bg-elevated text-ink-strong transition-colors hover:bg-bg-tinted',
+          FOCUS_RING
+        )}
+      >
+        <MoreHorizontal aria-hidden="true" className="size-5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={6} className="w-[220px] p-1.5">
+        {ACCOUNT_ITEMS.map(item =>
+          item.preparing ? (
+            // デザインはあるがまだ作っていない項目 (用語「準備中」)。押せない灰色
+            <DropdownMenuItem
+              key={item.name}
+              disabled
+              className={cn(MENU_ITEM, 'text-ink-disabled data-disabled:opacity-100')}
+            >
+              {item.name}
+              {PREPARING_SUFFIX}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuLinkItem
+              key={item.name}
+              render={<Link href={item.href} />}
+              className={MENU_ITEM}
+            >
+              {item.name}
+            </DropdownMenuLinkItem>
+          )
+        )}
+        {/* 失敗を見せるため、押してもメニューを閉じない (成功すると今のページを読み直す) */}
+        <DropdownMenuItem
+          closeOnClick={false}
+          disabled={signOut.isPending}
+          onClick={signOut.run}
+          className={MENU_ITEM}
+        >
+          {signOut.label}
+        </DropdownMenuItem>
+        {signOut.error && (
+          <p role="alert" className="px-[18px] pt-1 pb-2 text-sm text-status-cancelled">
+            {signOut.error}
+          </p>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
