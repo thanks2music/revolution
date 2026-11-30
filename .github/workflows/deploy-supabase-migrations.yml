@@ -279,6 +279,7 @@ jobs:
           text: "❌ Supabase migration が完了しませんでした (staging)"
           body: ${{ env.NOTIFY_LINK }}
 
+  # この job の名前 (deploy-production) は ingest-occurrences.yml の production job が待つ時に使う。変えたらそちらも直す
   deploy-production:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
     runs-on: ubuntu-latest

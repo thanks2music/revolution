@@ -153,13 +153,16 @@ jobs:
           echo "本番の migration (run $run_id) を待ちます"
           # migration の run は、前の migration の run の後ろで待つことがある (concurrency)。
           # 1 つの run が最長 13 分ほどなので、2 つ分と待ちを見て 45 分待つ
+          # gh の一時的な失敗 (rate limit・通信) では止めず、次の回で読み直す
           for _ in $(seq 1 135); do
-            status=$(gh run view "$run_id" -R "$REPO" --json status --jq .status)
+            status=$(gh run view "$run_id" -R "$REPO" --json status --jq .status || true)
             [ "$status" = "completed" ] && break
             sleep 20
           done
+          # job 名 deploy-production は deploy-supabase-migrations.yml の job の名前 (変えたらここも直す)
           conclusion=$(gh run view "$run_id" -R "$REPO" --json status,jobs \
-            --jq 'if .status != "completed" then "timeout" else ([.jobs[] | select(.name == "deploy-production") | .conclusion] | first // "missing") end')
+            --jq 'if .status != "completed" then "timeout" else ([.jobs[] | select(.name == "deploy-production") | .conclusion] | first // "missing") end' \
+            || echo "unknown")
           if [ "$conclusion" = "cancelled" ]; then
             # migration の workflow の concurrency で、後の push の run に置き換えられた時。後の push の
             # 取り込みが、その migration の後に全件を取り込む

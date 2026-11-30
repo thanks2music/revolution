@@ -74,6 +74,7 @@ runs:
       run: pnpm install --frozen-lockfile
 
     - name: Validate inputs and build the Session Pooler URL
+      id: db-url
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
@@ -106,12 +107,10 @@ runs:
         # pooler では、独自のロールは <ロール>.<project ref> で接続する (Supabase の KB "tenant-or-user-not-found")
         DATABASE_URL="postgresql://ingest_writer.${PROJECT_REF}:${PASSWORD_ENCODED}@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
         echo "::add-mask::$DATABASE_URL"
-        {
-          echo "SEED_DATABASE_URL=$DATABASE_URL"
-          echo "INGEST_DATABASE_URL=$DATABASE_URL"
-          # seed と取り込みに渡す引数 (dry-run の時だけ --dry-run)
-          if [ "${DRY_RUN}" = "true" ]; then echo "SYNC_ARGS=--dry-run"; else echo "SYNC_ARGS="; fi
-        } >> "$GITHUB_ENV"
+        # URL は GITHUB_ENV に置かず、seed と取り込みの step にだけ env で渡す (後の step に見せない)
+        echo "database-url=$DATABASE_URL" >> "$GITHUB_OUTPUT"
+        # seed と取り込みに渡す引数 (dry-run の時だけ --dry-run)
+        if [ "${DRY_RUN}" = "true" ]; then echo "SYNC_ARGS=--dry-run"; else echo "SYNC_ARGS="; fi >> "$GITHUB_ENV"
 
     # composite の step は timeout-minutes を持てない。止まった時は job の上限 (cancelled) まで待たず、
     # timeout で failure にして通知に乗せる (どちらも通常は 1 分かからない)
@@ -119,6 +118,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.revolution-path }}/apps/frontend
       env:
+        SEED_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
         TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
       # pnpm seed:masters は記事の索引を先に作るが、索引を読むのは --verify だけなので、直接動かす
       run: timeout 10m pnpm exec tsx scripts/seed-masters.ts ${SYNC_ARGS:+"$SYNC_ARGS"}
@@ -128,6 +128,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.revolution-path }}/apps/frontend
       env:
+        INGEST_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
         INGEST_TARGET: ${{ inputs.target }}
       run: timeout 10m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
 
