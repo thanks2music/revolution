@@ -13,6 +13,7 @@
  * 2. `name` の正規化形も alias に入れる (正式名でも引けるように)
  * 3. 別エンティティ間で alias が衝突したら seed を止める (collisions として返す)
  */
+import { TITLE_MEDIA_VALUES, type TitleMedia } from '@revolution/schemas/media-type';
 import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 
@@ -25,6 +26,8 @@ export type TitleKind = (typeof TITLE_KIND_VALUES)[number];
 export interface TitleEntryYaml {
   slug: string;
   kind?: string;
+  /** 作品の媒体 (手書き)。あれば DB の媒体をこの値で固定する (2026-11-30) */
+  media?: string[];
   english_title?: string;
   aliases?: string[];
   short_title?: string;
@@ -47,7 +50,11 @@ export interface VenueMasterYaml {
 }
 
 export interface SeedPlan {
-  titles: Array<{ slug: string; name: string; kind: TitleKind }>;
+  /**
+   * media: 手書きの media があればその値 (mediaLocked = true、DB を置き換える)。無ければ kind から写した値
+   * (mediaLocked = false、DB の媒体に和集合で足す)
+   */
+  titles: Array<{ slug: string; name: string; kind: TitleKind | null; media: TitleMedia[]; mediaLocked: boolean }>;
   /** alias は正規化済み。titleSlug で titles 行と結ぶ (id は upsert 後に解決)。 */
   titleAliases: Array<{ alias: string; titleSlug: string }>;
   venues: Array<{
@@ -67,6 +74,15 @@ export interface SeedPlan {
   collisions: Array<{ table: 'title_aliases' | 'venue_aliases'; alias: string; slugs: string[] }>;
   /** slug 形式違反・kind 不正など。1 件でもあれば seed を実行してはいけない。 */
   errors: string[];
+}
+
+function isTitleMedia(value: string): value is TitleMedia {
+  return (TITLE_MEDIA_VALUES as readonly string[]).includes(value);
+}
+
+/** kind (1 値の旧い種別) → 媒体。other は媒体を持たない */
+export function mediaOfKind(kind: TitleKind | null): TitleMedia[] {
+  return kind === null || kind === 'other' ? [] : [kind];
 }
 
 function isTitleKind(value: string): value is TitleKind {
@@ -118,14 +134,22 @@ export function buildMasterSeed(
     errors: [],
   };
 
-  // --- titles: kind を持つエントリだけが seed 対象 (titles.kind が NOT NULL のため) ---
+  // --- titles: kind か media を持つ手書きのエントリが seed 対象。それ以外の作品は、記事に出てきた時に
+  // 取り込みが辞書から作る (2026-11-30) ---
   const titleAliasToSlug = new Map<string, string>();
   for (const [name, entry] of Object.entries(titleYaml.titles)) {
-    if (typeof entry === 'string' || entry.kind === undefined) continue;
+    if (typeof entry === 'string' || (entry.kind === undefined && entry.media === undefined)) continue;
 
-    if (!isTitleKind(entry.kind)) {
+    if (entry.kind !== undefined && !isTitleKind(entry.kind)) {
       plan.errors.push(
         `titles["${name}"]: kind "${entry.kind}" は許容値 (${TITLE_KIND_VALUES.join('/')}) 外`,
+      );
+      continue;
+    }
+    const invalidMedia = (entry.media ?? []).filter((value) => !isTitleMedia(value));
+    if (entry.media !== undefined && (entry.media.length === 0 || invalidMedia.length > 0)) {
+      plan.errors.push(
+        `titles["${name}"]: media は ${TITLE_MEDIA_VALUES.join('/')} から 1 つ以上 (不正: ${invalidMedia.join(', ') || '空'})`,
       );
       continue;
     }
@@ -134,7 +158,14 @@ export function buildMasterSeed(
       continue;
     }
 
-    plan.titles.push({ slug: entry.slug, name, kind: entry.kind });
+    const kind = entry.kind ?? null;
+    plan.titles.push({
+      slug: entry.slug,
+      name,
+      kind,
+      media: entry.media !== undefined ? [...new Set(entry.media as TitleMedia[])] : mediaOfKind(kind),
+      mediaLocked: entry.media !== undefined,
+    });
     const allNames = [name, ...(entry.aliases ?? [])];
     const oldSlugs = (entry.aliases ?? []).filter((alias) => TITLE_SLUG_REGEX.test(alias) && alias !== entry.slug);
     if (oldSlugs.length > 0) {

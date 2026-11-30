@@ -1,5 +1,6 @@
 import { EventSchema as EventRowSchema } from '@revolution/schemas/event';
-import { TitleSchema as TitleRowSchema, type TITLE_KIND_VALUES } from '@revolution/schemas/title';
+import { EXPECTED_MEDIA_TYPE_LABELS } from '@revolution/schemas/media-form-mapping';
+import { TitleSchema as TitleRowSchema } from '@revolution/schemas/title';
 import { z } from 'zod';
 
 import { PRIMARY_CATEGORY_EMBED, PrimaryCategorySchema } from '@/lib/event/contracts';
@@ -11,7 +12,7 @@ import { PRIMARY_CATEGORY_EMBED, PrimaryCategorySchema } from '@/lib/event/contr
  * frontend に残すのは PostgREST 固有の select 句と埋め込みの取り出しだけ。**
  *
  * `lib/event/contracts.ts` の `TitleSchema` ({slug, name}) はパンくず用の最小
- * 契約なのでそのまま残し、ここではハブの表示に要る列 (name_kana / kind) まで
+ * 契約なのでそのまま残し、ここではハブの表示に要る列 (name_kana / media) まで
  * 含む別契約を持つ。同名衝突を避けるため `TitleDetail` と呼ぶ。
  */
 
@@ -20,32 +21,21 @@ export const TitleDetailSchema = TitleRowSchema.pick({
   slug: true,
   name: true,
   nameKana: true,
-  kind: true,
+  media: true,
 });
 
 export type TitleDetail = z.infer<typeof TitleDetailSchema>;
 
 /** 上記に対応する PostgREST の select 句 (別名で camelCase へ揃える)。 */
-export const TITLE_DETAIL_COLUMNS = 'slug, name, nameKana:name_kana, kind';
+export const TITLE_DETAIL_COLUMNS = 'slug, name, nameKana:name_kana, media';
 
 /**
- * `kind` の表示ラベル。`Record` で `TITLE_KIND_VALUES` との網羅一致を強制する
- * (kind を追加してここを忘れるとコンパイルエラー)。
+ * 作品の媒体 (`titles.media`) → 表示ラベル。媒体の表記は記事のリード文と同じ対訳
+ * (`EXPECTED_MEDIA_TYPE_LABELS`) を使う。未知の値はそのまま出す (落とさない。DB CHECK が許容値を守っている前提)。
+ * 媒体が無い作品は空の配列 (ラベルを出さない)。
  */
-export const TITLE_KIND_LABELS: Record<(typeof TITLE_KIND_VALUES)[number], string> = {
-  anime: 'アニメ',
-  manga: '漫画',
-  game: 'ゲーム',
-  novel: '小説',
-  other: 'その他',
-};
-
-/**
- * kind → 表示ラベル。契約上 `kind` は string (zod は enum を refine しない) なので、
- * 未知の値はそのまま出す (落とさない。DB CHECK が許容値を守っている前提)。
- */
-export function titleKindLabel(kind: string): string {
-  return (TITLE_KIND_LABELS as Record<string, string>)[kind] ?? kind;
+export function titleMediaLabels(media: readonly string[]): string[] {
+  return media.map((value) => (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string>)[value] ?? value);
 }
 
 /**
