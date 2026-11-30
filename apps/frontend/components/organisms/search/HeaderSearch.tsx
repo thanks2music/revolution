@@ -48,15 +48,18 @@ export function HeaderSearchToggle() {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   // ≡ のメニュー (MobileNavDisclosure の <details>) と重ならないよう、どちらかを開いたらもう一方を閉じる
+  // メニューはログイン状態を取った後に (ログイン済みの時だけ) 現れるので、document で受ける。
+  // toggle は泡立たないため、capture で拾う
   const menu = () => document.getElementById(SITE_MENU_ID) as HTMLDetailsElement | null;
   useEffect(() => {
-    const details = menu();
-    if (!details) return;
-    const onToggle = () => {
-      if (details.open) setOpenedAt(null);
+    const onToggle = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLDetailsElement && target.id === SITE_MENU_ID && target.open) {
+        setOpenedAt(null);
+      }
     };
-    details.addEventListener('toggle', onToggle);
-    return () => details.removeEventListener('toggle', onToggle);
+    document.addEventListener('toggle', onToggle, true);
+    return () => document.removeEventListener('toggle', onToggle, true);
   }, []);
 
   const toggle = () => {

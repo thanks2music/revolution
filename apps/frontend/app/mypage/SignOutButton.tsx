@@ -1,35 +1,31 @@
 'use client';
 
 /**
- * ログアウトボタン (Crescendolls 会員機能 / M2、マイページ最小版)
+ * マイページのログアウトボタン (Crescendolls 会員機能 / M2)。
  *
- * signOut (Server Action) でセッション破棄後、/login へ。マイページの詳細編集・
- * いいね一覧は M3 で実装するため、M2 は到達確認 + ログアウトのみ提供する。
+ * ログアウトした後は /login へ。ヘッダーのメニューのログアウトと同じ処理 (`useSignOut`) を使う。
  */
 
-import { useTransition } from 'react';
-
-import { signOut } from '@/actions/auth';
+import { useSignOut } from '@/lib/auth/use-sign-out';
 
 export function SignOutButton() {
-  const [isPending, startTransition] = useTransition();
-
-  const handleClick = () => {
-    startTransition(async () => {
-      await signOut();
-      // セッション cookie 破棄を middleware に確実に渡すためフルナビゲーション。
-      window.location.assign('/login');
-    });
-  };
+  const { run, isPending, error, label } = useSignOut('/login');
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={isPending}
-      className="min-h-11 border border-(--line-strong) bg-bg-elevated px-6 py-3 font-display tracking-wide text-ink-strong transition-colors hover:border-primary-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-60"
-    >
-      {isPending ? 'ログアウト中…' : 'ログアウト'}
-    </button>
+    <div className="flex flex-col items-start gap-2">
+      <button
+        type="button"
+        onClick={run}
+        disabled={isPending}
+        className="min-h-11 border border-(--line-strong) bg-bg-elevated px-6 py-3 font-display tracking-wide text-ink-strong transition-colors hover:border-primary-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-60"
+      >
+        {label}
+      </button>
+      {error && (
+        <p role="alert" className="text-sm text-status-cancelled">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
