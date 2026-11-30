@@ -4,8 +4,6 @@ import { useRef } from 'react';
 import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
 
-import { cn } from '@/lib/utils';
-
 import { useSignOut } from '@/lib/auth/use-sign-out';
 import {
   ACCOUNT_ITEMS,
@@ -15,6 +13,7 @@ import {
   type PreparingNavItem,
   type SiteNavItem,
 } from '@/lib/site-nav';
+import { cn } from '@/lib/utils';
 
 /** メニューの <details> の id。ヘッダーの検索欄 (HeaderSearchToggle) が、開いた時に閉じ合うために使う */
 export const SITE_MENU_ID = 'site-menu';
@@ -78,6 +77,10 @@ export const MobileNavDisclosure = () => {
     <details
       id={SITE_MENU_ID}
       ref={detailsRef}
+      // 開いた時に、前のログアウトの失敗の表示を消す (閉じた後に失敗が返った時も、開き直せば消える)
+      onToggle={event => {
+        if (event.currentTarget.open) signOut.reset();
+      }}
       className="group md:hidden [&>summary]:list-none [&>summary::-webkit-details-marker]:hidden"
     >
       <summary
