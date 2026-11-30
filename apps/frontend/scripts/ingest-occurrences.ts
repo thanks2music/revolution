@@ -12,6 +12,10 @@
  * - `INGEST_DATABASE_URL` は専用 env (DATABASE_URL へフォールバックしない、
  *   seed-masters.ts の SEED_DATABASE_URL と同じ事故防止)
  * - `INGEST_TARGET`: 取り込み先の表示名 (Job Summary の見出しに出す)。省略時は「対象の DB」
+ * - `TEMPLATES_SOURCE_PATH`: revolution-templates のパス。あれば、DB に無い作品のうち辞書 (手書き + 自動生成)
+ *   にある物を作ってから取り込む (dry-run では作らず、作る予定として計画に含める)。無ければ作らない
+ * - 取り込みの後、記事の `event_data.title_media` を作品の媒体 (titles.media) に和集合で足す
+ *   (媒体を固定した作品には足さない。dry-run では足す予定の数だけを表示する)
  * - `--dry-run`: DB からスナップショットを読み、実行計画とキューを表示するだけ
  *   (書き込みなし)
  * - 出力: 実行サマリを stdout へ。`GITHUB_STEP_SUMMARY` があれば Markdown 表を
@@ -25,16 +29,25 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { drizzle } from 'drizzle-orm/postgres-js';
+import { load as yamlLoad } from 'js-yaml';
 import postgres from 'postgres';
 
 import { EventDataSchema } from '@revolution/schemas/mdx-frontmatter';
 
-import { executePlan, fetchSnapshot } from '../lib/ingest/execute-ingest';
+import type { TitleRomajiYaml } from '../lib/ingest/build-master-seed';
+import { applyTitleMedia, executePlan, executeTitleAdditions, fetchSnapshot } from '../lib/ingest/execute-ingest';
+import {
+  buildTitleDictionary,
+  collectTitleMedia,
+  planTitleAdditions,
+  type TitleAdditionPlan,
+} from '../lib/ingest/plan-title-additions';
 import {
   planIngest,
   summarizeQueue,
   type ArticleEventData,
   type IngestPlan,
+  type MasterSnapshot,
   type QueueSummary,
 } from '../lib/ingest/plan-ingest';
 
@@ -45,6 +58,22 @@ const INDEX_PATH =
   indexFlag >= 0 && process.argv[indexFlag + 1]
     ? process.argv[indexFlag + 1]
     : resolve(process.cwd(), 'lib/mdx/article-index.json');
+
+/** 作品の辞書 (手書き + 自動生成)。TEMPLATES_SOURCE_PATH が無ければ null (作品を足さない) */
+function loadTitleDictionary(): ReturnType<typeof buildTitleDictionary> | null {
+  const templatesPath = process.env.TEMPLATES_SOURCE_PATH;
+  if (!templatesPath) return null;
+  const configDir = resolve(templatesPath, 'ai-writer/config');
+  const load = (name: string) => yamlLoad(readFileSync(resolve(configDir, name), 'utf8')) as TitleRomajiYaml;
+  return buildTitleDictionary(load('title-romaji-mapping.yaml'), load('title-romaji-mapping.generated.yaml'));
+}
+
+/** dry-run で、辞書から作る予定の作品を、仮の id で snapshot に足す (計画とキューを作った後の姿で見せる) */
+function withPlannedTitles(snapshot: MasterSnapshot, additions: TitleAdditionPlan): MasterSnapshot {
+  const titleIdBySlug = new Map(snapshot.titleIdBySlug);
+  additions.titles.forEach((title, i) => titleIdBySlug.set(title.slug, -(i + 1)));
+  return { ...snapshot, titleIdBySlug };
+}
 
 function fail(message: string): never {
   console.error(`\n❌ ${message}`);
@@ -158,7 +187,23 @@ async function main(): Promise<void> {
   const db = drizzle(client);
 
   try {
-    const snapshot = await fetchSnapshot(db);
+    let snapshot = await fetchSnapshot(db);
+
+    // DB に無い作品のうち、辞書にある物を作る (人手のキューに残るのは辞書にも無い作品だけになる)
+    const dictionary = loadTitleDictionary();
+    const additions = dictionary
+      ? planTitleAdditions(articles, snapshot, dictionary)
+      : { titles: [], titleAliases: [] };
+    if (!dictionary) console.log('辞書から作る作品: TEMPLATES_SOURCE_PATH が無いため作らない');
+    else console.log(`辞書から作る作品: ${additions.titles.length} 件${additions.titles.length > 0 ? ` (${additions.titles.map((t) => `${t.slug} ${t.name}`).join(', ')})` : ''}`);
+    if (DRY_RUN) {
+      snapshot = withPlannedTitles(snapshot, additions);
+    } else if (additions.titles.length > 0) {
+      const created = await executeTitleAdditions(db, additions);
+      console.log(`辞書から作った作品: ${created} 件`);
+      snapshot = await fetchSnapshot(db);
+    }
+
     const plan = planIngest(articles, snapshot);
     const summary = summarizeQueue(plan.queue);
     printPlan(plan, summary);
@@ -170,13 +215,16 @@ async function main(): Promise<void> {
     }
 
     if (DRY_RUN) {
+      console.log(`作品の媒体を足す候補: ${collectTitleMedia(articles, snapshot).size} 作品 (媒体を固定した作品と、もう持っている作品は書かない)`);
       writeGithubSummary(plan, summary, '**dry-run のため書き込みは行っていません。**');
       console.log('\n(--dry-run のため書き込みは行いません)');
       return;
     }
 
     const result = await executePlan(db, plan);
+    const mediaUpdated = await applyTitleMedia(db, collectTitleMedia(articles, snapshot));
     console.log('--- 実行結果 ---');
+    console.log(`作品の媒体を足した作品: ${mediaUpdated} 件`);
     console.log(
       `events upsert: ${result.eventsUpserted} / occurrences insert: ${result.occurrencesInserted} / update: ${result.occurrencesUpdated}`,
     );

@@ -1,0 +1,92 @@
+/**
+ * 取り込みで作品を足し、作品の媒体を貯める計画 (Layer 1 純粋関数、2026-11-30)。
+ *
+ * 作品と会場の一覧のうち、seed が DB に入れるのは手書きの辞書の `kind` か `media` がある作品だけ
+ * (build-master-seed.ts)。辞書 (手書き + 自動生成、約 4,200 件) にあるその他の作品は、記事に出てきた時に
+ * ここで DB に作る。人手のキューに `unknown_title` として残るのは、辞書にも無い作品だけになる。
+ *
+ * - 作るのは、記事の `title_slugs` の slug が DB に無く (slug も正規化した別名も当たらない)、辞書の slug と
+ *   一致する作品。名前は辞書の作品名 (キー)。別名は seed と同じく作品名と aliases を正規化して入れる
+ *   (DB にもう別の作品の別名としてある物は入れない)
+ * - 作品の媒体は、記事の `event_data.title_media` を作品ごとに和集合にする。slug は作品の解決と同じ
+ *   (slug か正規化した別名) で引く。媒体を固定した作品 (`media_locked`) への書き込みを止めるのは DB 側の条件
+ */
+import type { TitleMedia } from '@revolution/schemas/media-type';
+import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
+
+import type { TitleRomajiYaml } from './build-master-seed';
+import { normalizeAlias } from './normalize-alias';
+import type { ArticleEventData, MasterSnapshot } from './plan-ingest';
+
+export interface DictionaryTitle {
+  slug: string;
+  name: string;
+  aliases: string[];
+}
+
+/** 辞書 (手書きを先に、自動生成を後に) から slug → 作品を作る。同じ slug は先に読んだ方 (手書き) を使う */
+export function buildTitleDictionary(...yamls: readonly TitleRomajiYaml[]): Map<string, DictionaryTitle> {
+  const dictionary = new Map<string, DictionaryTitle>();
+  for (const yaml of yamls) {
+    for (const [name, entry] of Object.entries(yaml.titles ?? {})) {
+      const slug = typeof entry === 'string' ? entry : entry.slug;
+      if (!TITLE_SLUG_REGEX.test(slug) || dictionary.has(slug)) continue;
+      dictionary.set(slug, { slug, name, aliases: typeof entry === 'string' ? [] : (entry.aliases ?? []) });
+    }
+  }
+  return dictionary;
+}
+
+export interface TitleAdditionPlan {
+  titles: Array<{ slug: string; name: string }>;
+  /** 正規化済みの別名。titleSlug で作った作品と結ぶ */
+  titleAliases: Array<{ alias: string; titleSlug: string }>;
+}
+
+function resolveTitleId(snapshot: MasterSnapshot, slug: string): number | undefined {
+  return snapshot.titleIdBySlug.get(slug) ?? snapshot.titleIdByAlias.get(normalizeAlias(slug));
+}
+
+export function planTitleAdditions(
+  articles: readonly ArticleEventData[],
+  snapshot: MasterSnapshot,
+  dictionary: ReadonlyMap<string, DictionaryTitle>,
+): TitleAdditionPlan {
+  const plan: TitleAdditionPlan = { titles: [], titleAliases: [] };
+  const added = new Set<string>();
+  const usedAliases = new Set<string>();
+
+  for (const article of articles) {
+    for (const slug of article.eventData.title_slugs) {
+      if (added.has(slug) || resolveTitleId(snapshot, slug) !== undefined) continue;
+      const entry = dictionary.get(slug);
+      if (!entry) continue;
+
+      added.add(slug);
+      plan.titles.push({ slug: entry.slug, name: entry.name });
+      for (const alias of [entry.name, ...entry.aliases].map(normalizeAlias)) {
+        if (alias === '' || usedAliases.has(alias) || snapshot.titleIdByAlias.has(alias)) continue;
+        usedAliases.add(alias);
+        plan.titleAliases.push({ alias, titleSlug: entry.slug });
+      }
+    }
+  }
+  return plan;
+}
+
+/** 記事の title_media を作品 (DB の id) ごとに和集合にする。DB に無い作品の slug は飛ばす */
+export function collectTitleMedia(
+  articles: readonly ArticleEventData[],
+  snapshot: MasterSnapshot,
+): Map<number, TitleMedia[]> {
+  const result = new Map<number, TitleMedia[]>();
+  for (const article of articles) {
+    for (const [slug, media] of Object.entries(article.eventData.title_media ?? {})) {
+      const titleId = resolveTitleId(snapshot, slug);
+      if (titleId === undefined) continue;
+      const current = result.get(titleId) ?? [];
+      result.set(titleId, [...current, ...media.filter((value) => !current.includes(value))]);
+    }
+  }
+  return result;
+}
