@@ -120,7 +120,8 @@ function AccountMenu() {
           >
             {signOut.label}
             {signOut.error && (
-              <span className="text-xs text-status-cancelled">{signOut.error}</span>
+              // 項目にフォーカスがある間も赤のままにする (項目の class が中の文字の色を上書きするため !)
+              <span className="text-xs text-status-cancelled!">{signOut.error}</span>
             )}
           </DropdownMenuItem>
         </DropdownMenuContent>

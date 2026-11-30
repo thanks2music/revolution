@@ -278,6 +278,12 @@ test.describe('PC のヘッダー', () => {
       await page.getByRole('menuitem', { name: 'ログアウト' }).click();
 
       await expect(page.getByRole('menuitem', { name: /ログアウトに失敗しました/ })).toBeVisible();
+      // 項目にフォーカスがあっても赤 (--status-cancelled #b4382f) のまま
+      await expect(
+        page
+          .getByRole('menuitem', { name: /ログアウトに失敗しました/ })
+          .getByText('ログアウトに失敗しました')
+      ).toHaveCSS('color', 'rgb(180, 56, 47)');
       await expect(
         page.getByRole('alert').filter({ hasText: 'ログアウトに失敗しました' })
       ).toHaveCount(1);
