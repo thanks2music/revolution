@@ -112,7 +112,7 @@ jobs:
       && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
     runs-on: ubuntu-latest
     # 本番の migration を待つ時間 (最長 45 分) を含む
-    timeout-minutes: 60
+    timeout-minutes: 70  # migration を待つ 45 分 + seed と取り込みの上限 (各 5.5 分) + install
     environment: production
     concurrency:
       group: ingest-production-${{ inputs.dry_run && github.run_id || 'write' }}

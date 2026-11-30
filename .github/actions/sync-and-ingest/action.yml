@@ -113,7 +113,8 @@ runs:
         if [ "${DRY_RUN}" = "true" ]; then echo "SYNC_ARGS=--dry-run"; else echo "SYNC_ARGS="; fi >> "$GITHUB_ENV"
 
     # composite の step は timeout-minutes を持てない。止まった時は job の上限 (cancelled) まで待たず、
-    # timeout で failure にして通知に乗せる (どちらも通常は 1 分かからない)
+    # timeout で failure にして通知に乗せる (どちらも通常は 1 分かからない)。呼び出し側の job の上限は、
+    # この 2 つの上限 (各 5 分 + kill までの 30 秒) と install を足しても超えないようにしておく
     - name: Seed masters
       shell: bash
       working-directory: ${{ inputs.revolution-path }}/apps/frontend
@@ -121,7 +122,7 @@ runs:
         SEED_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
         TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
       # pnpm seed:masters は記事の索引を先に作るが、索引を読むのは --verify だけなので、直接動かす
-      run: timeout 10m pnpm exec tsx scripts/seed-masters.ts ${SYNC_ARGS:+"$SYNC_ARGS"}
+      run: timeout --kill-after=30s 5m pnpm exec tsx scripts/seed-masters.ts ${SYNC_ARGS:+"$SYNC_ARGS"}
 
     - name: Ingest occurrences
       id: ingest
@@ -130,7 +131,7 @@ runs:
       env:
         INGEST_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
         INGEST_TARGET: ${{ inputs.target }}
-      run: timeout 10m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
+      run: timeout --kill-after=30s 5m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
 
     - name: Upload manual-review queue
       if: always()
