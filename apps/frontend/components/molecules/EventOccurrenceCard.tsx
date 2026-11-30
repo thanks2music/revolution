@@ -56,7 +56,7 @@ type Props = {
 };
 
 /** 状態ごとのカードの地色・罫線・文字色。 */
-const surfaceStyle: Record<OccurrenceStatus, string> = {
+export const surfaceStyle: Record<OccurrenceStatus, string> = {
   ongoing: 'border-(--line-soft) bg-bg-elevated',
   scheduled: 'border-(--line-soft) bg-bg-elevated',
   unscheduled: 'border-(--line-soft) bg-bg-elevated',
@@ -77,7 +77,7 @@ const surfaceStyle: Record<OccurrenceStatus, string> = {
  *    中止であることは**赤いピルバッジ**と期間の「〜 の予定」が伝えているので、
  *    本文まで沈ませる必要はない。他の状態と同じ可読性にする。
  */
-const bodyStyle: Record<OccurrenceStatus, string> = {
+export const bodyStyle: Record<OccurrenceStatus, string> = {
   ongoing: 'text-ink-muted',
   scheduled: 'text-ink-muted',
   unscheduled: 'text-ink-muted',
@@ -85,7 +85,7 @@ const bodyStyle: Record<OccurrenceStatus, string> = {
   cancelled: 'text-ink-muted',
 };
 
-const titleStyle: Record<OccurrenceStatus, string> = {
+export const titleStyle: Record<OccurrenceStatus, string> = {
   ongoing: 'text-ink-strong',
   scheduled: 'text-ink-strong',
   unscheduled: 'text-ink-strong',

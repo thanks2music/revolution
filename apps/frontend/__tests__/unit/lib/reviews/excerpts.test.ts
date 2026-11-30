@@ -109,6 +109,24 @@ describe('listReviewExcerpts', () => {
     );
   });
 
+  it('開催で絞る (検索の結果の口コミ)', async () => {
+    const { client, calls } = fakeClient({ data: [], error: null, count: 0 });
+    mockCreatePublicClient.mockReturnValue(client);
+
+    await listReviewExcerpts({ occurrenceIds: [5, 6], excludeSpoilers: true, limit: 2 });
+
+    expect(calls).toEqual(expect.arrayContaining([['in', 'occurrence_id', [5, 6]]]));
+  });
+
+  it('開催が 0 件なら問い合わせない', async () => {
+    mockCreatePublicClient.mockClear();
+    await expect(listReviewExcerpts({ occurrenceIds: [], limit: 2 })).resolves.toEqual({
+      reviews: [],
+      total: 0,
+    });
+    expect(mockCreatePublicClient).not.toHaveBeenCalled();
+  });
+
   it('企画が 0 件なら問い合わせない', async () => {
     mockCreatePublicClient.mockClear();
     await expect(listReviewExcerpts({ eventIds: [], limit: 2 })).resolves.toEqual({
