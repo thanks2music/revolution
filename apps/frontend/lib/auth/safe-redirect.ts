@@ -43,13 +43,13 @@ function looksLikeSafeInternalPath(value: string): boolean {
 
 /**
  * `?next=` 等の生の値を「同一オリジンの安全な内部パス」に正規化する。
- * 安全と確認できない場合は `DEFAULT_SAFE_PATH` (`/mypage`) を返す。
+ * 安全と確認できない場合は null を返す (呼ぶ側は sanitizeNextPath / isSafeNextPath)。
  *
  * @param raw URL から取り出した生の next 値 (未 decode / null 可)
- * @returns 安全な内部パス (`/...`)。常に同一オリジン相対で外部に飛ばない。
+ * @returns 安全な内部パス (`/...`。常に同一オリジン相対で外部に飛ばない)、または null
  */
-export function sanitizeNextPath(raw: string | null | undefined): string {
-  if (!raw) return DEFAULT_SAFE_PATH;
+function resolveSafeNextPath(raw: string | null | undefined): string | null {
+  if (!raw) return null;
 
   // 1. 二重エンコード対策: 1 回 decode を試み、decode 後の値でも判定する。
   //    decode に失敗する不正な %シーケンスは拒否 (攻撃の可能性)。
@@ -57,29 +57,48 @@ export function sanitizeNextPath(raw: string | null | undefined): string {
   try {
     decoded = decodeURIComponent(raw);
   } catch {
-    return DEFAULT_SAFE_PATH;
+    return null;
   }
 
   // 2. 生値と decode 後の双方が安全な内部パス形であることを要求する
   //    (decode 前は安全に見えても decode で `//` / `\` が現れるケースを排除)。
-  if (!looksLikeSafeInternalPath(raw)) return DEFAULT_SAFE_PATH;
-  if (!looksLikeSafeInternalPath(decoded)) return DEFAULT_SAFE_PATH;
+  if (!looksLikeSafeInternalPath(raw)) return null;
+  if (!looksLikeSafeInternalPath(decoded)) return null;
 
   // 3. WHATWG URL で解決し、pathname が同一オリジン相対に留まることを確認する。
   //    base に対して resolve した結果の origin が base と一致しなければ外部遷移。
   try {
     const resolved = new URL(decoded, BASE_ORIGIN);
-    if (resolved.origin !== BASE_ORIGIN) return DEFAULT_SAFE_PATH;
+    if (resolved.origin !== BASE_ORIGIN) return null;
     // 念のため最終形も構造判定 (resolve 過程での `//` 等の混入を再確認)。
-    if (!looksLikeSafeInternalPath(resolved.pathname)) return DEFAULT_SAFE_PATH;
+    if (!looksLikeSafeInternalPath(resolved.pathname)) return null;
     // 返すのは生値 (エンコードのまま) を resolve した形。判定は decode 後で済んでいる。
     // decode 後の形を返すと、クエリの `%` `&` などが崩れ、もう一度サニタイズした時に decode に失敗する
     // (onboarding を挟む戻り先は、middleware・ページ・フォームで複数回通る。one-more-time #166)
     const original = new URL(raw, BASE_ORIGIN);
-    if (original.origin !== BASE_ORIGIN) return DEFAULT_SAFE_PATH;
-    if (!looksLikeSafeInternalPath(original.pathname)) return DEFAULT_SAFE_PATH;
+    if (original.origin !== BASE_ORIGIN) return null;
+    if (!looksLikeSafeInternalPath(original.pathname)) return null;
     return `${original.pathname}${original.search}${original.hash}`;
   } catch {
-    return DEFAULT_SAFE_PATH;
+    return null;
   }
+}
+
+/**
+ * `?next=` 等の生の値を「同一オリジンの安全な内部パス」に正規化する。
+ * 安全と確認できない場合は `DEFAULT_SAFE_PATH` (`/mypage`) を返す。
+ *
+ * @param raw URL から取り出した生の next 値 (未 decode / null 可)
+ * @returns 安全な内部パス (`/...`)。常に同一オリジン相対で外部に飛ばない。
+ */
+export function sanitizeNextPath(raw: string | null | undefined): string {
+  return resolveSafeNextPath(raw) ?? DEFAULT_SAFE_PATH;
+}
+
+/**
+ * `sanitizeNextPath` が既定のパスに倒さずに通す値か (送る側が、渡す前に確かめる時に使う)。
+ * 判定は sanitizeNextPath と同じ 1 つの関数で行う (写しを作らない)。
+ */
+export function isSafeNextPath(raw: string | null | undefined): boolean {
+  return resolveSafeNextPath(raw) !== null;
 }

@@ -36,6 +36,8 @@
   --color-ink-strong: var(--ink-strong);
   --color-ink-body: var(--ink-body);
   --color-ink-muted: var(--ink-muted);
+  --color-ink-disabled: var(--ink-disabled);
+  --color-skeleton: var(--skeleton);
 
   --color-primary-50: var(--primary-50);
   --color-primary-100: var(--primary-100);
@@ -224,6 +226,14 @@
    *       body → muted の視覚的な階層は失われていない。
    */
   --ink-muted: #5c6a7d;
+  /*
+   * 押せない項目の文字 (Figma の color/text-disabled)。デザインはあるが、まだ作っていない機能の
+   * 「(準備中)」に使う。押せない UI の部品なので、WCAG のコントラストの要件の対象外
+   * (SC 1.4.3 の Incidental)。読ませたい情報には使わない。
+   */
+  --ink-disabled: #a3b3be;
+  /* 読み込み中のグレーの枠 (Figma の部品 Skeleton。色は color/neutral-surface) */
+  --skeleton: #eef2f5;
 
   --primary-50: #e5f4fe;
   --primary-100: #c7e7fb;

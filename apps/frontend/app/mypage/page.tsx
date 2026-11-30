@@ -136,7 +136,7 @@ export default async function MyPage() {
         {/* 鍵の無い環境 (Preview など) では、欄そのものを出さない */}
         {ownReviews !== 'unavailable' && (
           <div className="mt-12">
-            <h2 className="font-display text-xl text-ink-strong md:text-2xl">
+            <h2 id="own-reviews" className="font-display scroll-mt-6 text-xl text-ink-strong md:text-2xl">
               自分の口コミ
               {ownReviews && (
                 <span className="font-numeric ml-2 text-sm text-ink-muted tabular-nums">
@@ -181,7 +181,9 @@ export default async function MyPage() {
 
         {/* アカウント管理 */}
         <div className="mt-16">
-          <h2 className="font-display text-xl text-ink-strong md:text-2xl">アカウント管理</h2>
+          <h2 id="account" className="font-display scroll-mt-6 text-xl text-ink-strong md:text-2xl">
+            アカウント管理
+          </h2>
           {/*
             migration 0011 (M1) 以降、`display_name` / `username` は**退会時に null 化**される
             (PII 匿名化)。ただし退会済みユーザーは認証を通れないため本ページには到達せず、
