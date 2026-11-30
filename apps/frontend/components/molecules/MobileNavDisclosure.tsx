@@ -77,9 +77,9 @@ export const MobileNavDisclosure = () => {
     <details
       id={SITE_MENU_ID}
       ref={detailsRef}
-      // 閉じたらログアウトの失敗の表示を消す (開き直した時に古い失敗を残さない)
+      // 開いた時に、前のログアウトの失敗の表示を消す (閉じた後に失敗が返った時も、開き直せば消える)
       onToggle={event => {
-        if (!event.currentTarget.open) signOut.reset();
+        if (event.currentTarget.open) signOut.reset();
       }}
       className="group md:hidden [&>summary]:list-none [&>summary::-webkit-details-marker]:hidden"
     >

@@ -74,54 +74,62 @@ function AccountMenu() {
   const signOut = useSignOut();
 
   return (
-    <DropdownMenu onOpenChange={open => !open && signOut.reset()}>
-      <DropdownMenuTrigger
-        aria-label="アカウントのメニュー"
-        className={cn(
-          'flex size-10 items-center justify-center rounded-full border border-(--line-soft) bg-bg-elevated text-ink-strong transition-colors hover:bg-bg-tinted',
-          FOCUS_RING
-        )}
-      >
-        <MoreHorizontal aria-hidden="true" className="size-5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6} className="w-[220px] p-1.5">
-        {ACCOUNT_ITEMS.map(item =>
-          item.preparing ? (
-            // デザインはあるがまだ作っていない項目 (用語「準備中」)。押せない灰色
-            <DropdownMenuItem
-              key={item.name}
-              disabled
-              className={cn(MENU_ITEM, 'text-ink-disabled data-disabled:opacity-100')}
-            >
-              {item.name}
-              {PREPARING_SUFFIX}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuLinkItem
-              key={item.name}
-              render={<Link href={item.href} />}
-              className={MENU_ITEM}
-            >
-              {item.name}
-            </DropdownMenuLinkItem>
-          )
-        )}
-        {/* 失敗を見せるため、押してもメニューを閉じない (成功すると今のページを読み直す) */}
-        <DropdownMenuItem
-          closeOnClick={false}
-          disabled={signOut.isPending}
-          onClick={signOut.run}
-          className={MENU_ITEM}
+    <>
+      {/* 開いた時に、前のログアウトの失敗の表示を消す (閉じた後に失敗が返った時も、開き直せば消える) */}
+      <DropdownMenu onOpenChange={open => open && signOut.reset()}>
+        <DropdownMenuTrigger
+          aria-label="アカウントのメニュー"
+          className={cn(
+            'flex size-10 items-center justify-center rounded-full border border-(--line-soft) bg-bg-elevated text-ink-strong transition-colors hover:bg-bg-tinted',
+            FOCUS_RING
+          )}
         >
-          {signOut.label}
-        </DropdownMenuItem>
-        {signOut.error && (
-          <p role="alert" className="px-[18px] pt-1 pb-2 text-sm text-status-cancelled">
-            {signOut.error}
-          </p>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <MoreHorizontal aria-hidden="true" className="size-5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" sideOffset={6} className="w-[220px] p-1.5">
+          {ACCOUNT_ITEMS.map(item =>
+            item.preparing ? (
+              // デザインはあるがまだ作っていない項目 (用語「準備中」)。押せない灰色
+              <DropdownMenuItem
+                key={item.name}
+                disabled
+                className={cn(MENU_ITEM, 'text-ink-disabled data-disabled:opacity-100')}
+              >
+                {item.name}
+                {PREPARING_SUFFIX}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuLinkItem
+                key={item.name}
+                render={<Link href={item.href} />}
+                className={MENU_ITEM}
+              >
+                {item.name}
+              </DropdownMenuLinkItem>
+            )
+          )}
+          {/*
+            失敗を見せるため、押してもメニューを閉じない (成功すると今のページを読み直す)。
+            失敗の文は項目の中に出す。メニュー (role=menu) の子に menuitem 以外を置かないため
+          */}
+          <DropdownMenuItem
+            closeOnClick={false}
+            disabled={signOut.isPending}
+            onClick={signOut.run}
+            className={cn(MENU_ITEM, 'flex-col items-start gap-0.5')}
+          >
+            {signOut.label}
+            {signOut.error && (
+              <span className="text-xs text-status-cancelled">{signOut.error}</span>
+            )}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* 読み上げへの知らせは、メニューの外の live region で出す */}
+      <p role="alert" className="sr-only">
+        {signOut.error ?? ''}
+      </p>
+    </>
   );
 }
 

@@ -8,9 +8,10 @@ import {
 } from '../../test-support/test-data';
 
 /**
- * SP のヘッダーの右端 (Figma の SP/Header「ログイン=前 / 済み / 読み込み中」)。
- * ログイン前は南京錠の「ログイン」、ログイン済みは ≡ のメニュー (ログアウトあり)、
- * ログイン状態を取るまでは同じ大きさのスケルトン。
+ * ヘッダーのログインの入口とメニュー (Figma の SP/Header・PC/Header「ログイン=前 / 済み / 読み込み中」)。
+ * SP: ログイン前は南京錠の「ログイン」、ログイン済みは ≡ のメニュー (ログアウトあり)。
+ * PC: ログイン前は角丸の「ログイン」、ログイン済みはナビにマイページと「⋯」のメニュー。
+ * どちらもログイン状態を取るまでは同じ大きさのスケルトン。
  */
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -249,5 +250,41 @@ test.describe('PC のヘッダー', () => {
       'true'
     );
     await expect(page.getByRole('menuitem', { name: 'ログアウト' })).toBeVisible();
+  });
+
+  test.describe('「⋯」からログアウトする', () => {
+    let data: TestDataScope;
+    test.beforeEach(() => {
+      data = createTestDataScope();
+    });
+    test.afterEach(async () => {
+      await data.cleanup();
+    });
+
+    test('通信に失敗したら、項目の中に失敗を出して読み上げにも知らせ、開き直すと消える', async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      await signIn(context, await data.createMember(), baseURL!);
+      await page.goto('/articles');
+      await page.getByRole('button', { name: 'アカウントのメニュー' }).click();
+
+      await page.route('**/*', route =>
+        route.request().method() === 'POST' && route.request().headers()['next-action']
+          ? route.abort()
+          : route.continue()
+      );
+      await page.getByRole('menuitem', { name: 'ログアウト' }).click();
+
+      await expect(page.getByRole('menuitem', { name: /ログアウトに失敗しました/ })).toBeVisible();
+      await expect(
+        page.getByRole('alert').filter({ hasText: 'ログアウトに失敗しました' })
+      ).toHaveCount(1);
+
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'アカウントのメニュー' }).click();
+      await expect(page.getByRole('menuitem', { name: 'ログアウト', exact: true })).toBeVisible();
+    });
   });
 });

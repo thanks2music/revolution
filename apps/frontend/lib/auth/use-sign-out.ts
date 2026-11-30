@@ -34,7 +34,7 @@ export function useSignOut(destination?: string) {
   /** ボタンの文字 (押した後は「ログアウト中…」) */
   const label = isPending ? 'ログアウト中…' : 'ログアウト';
 
-  /** 失敗の表示を消す (メニューを閉じた時など。開き直した時に古い失敗を残さない) */
+  /** 失敗の表示を消す (メニューを開いた時など。開き直した時に古い失敗を残さない) */
   const reset = () => setError(null);
 
   return { run, isPending, error, label, reset };
