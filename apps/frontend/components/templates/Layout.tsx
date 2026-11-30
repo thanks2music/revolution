@@ -24,7 +24,7 @@ const Layout = ({
   return (
     // AuthNavProvider (Client Component) で Header / children / Footer を包む。
     // children (Server Component) は server-rendered のまま (client provider + server
-    // children パターン)。これで Header/モバイル/Footer の全 AuthNav が同一 Provider 配下に
+    // children パターン)。これでヘッダーの導線 (AuthNav・HeaderAuthSlot) が同一 Provider 配下に
     // 入り、認証状態の取得 (getAuthNav) が 1 ページ 1 回に集約される (Vercel 監査)。
     <AuthNavProvider>
       <div

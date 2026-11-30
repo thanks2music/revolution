@@ -5,7 +5,7 @@ import logo from '@/public/images/logo-horizontal.svg';
 import logoCompact from '@/public/images/logo-compact.svg';
 import { CATCH_COPY_SHORT } from '@/lib/site-copy';
 import { siteConfig } from '@/lib/metadata';
-import { MobileNavDisclosure } from '@/components/molecules/MobileNavDisclosure';
+import { HeaderAuthSlot } from '@/components/molecules/HeaderAuthSlot';
 import { AuthNav } from '@/components/molecules/AuthNav';
 import {
   HeaderSearchForm,
@@ -82,15 +82,18 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               <HeaderSearchForm />
             </Suspense>
           </div>
-          <AuthNav variant="header" />
+          <AuthNav />
         </nav>
 
-        {/* SP の右: 虫眼鏡 → ≡ (Figma の SP/Header。ログイン後のベルは one-more-time #403 で ≡ の左に足す) */}
+        {/*
+          SP の右: 虫眼鏡 → ログイン状態で替わる欄 (Figma の SP/Header)。ログイン前は南京錠の「ログイン」、
+          ログイン済みは ≡、取得するまではスケルトン。ログイン後のベルは one-more-time #403 で ≡ の左に足す
+        */}
         <div className="flex items-center gap-1 md:hidden">
           <Suspense fallback={<HeaderSearchToggleFallback />}>
             <HeaderSearchToggle />
           </Suspense>
-          <MobileNavDisclosure navItems={navItems} />
+          <HeaderAuthSlot />
         </div>
       </div>
     </header>
