@@ -1,16 +1,17 @@
 /**
- * occurrence 取り込み CLI (S3 = mvp-definition A-4、staging 限定)
+ * occurrence 取り込み CLI (S3 = mvp-definition A-4)
  *
- * article-index.json の `event_data` を staging Supabase へ upsert する。
- * GitHub Actions (`.github/workflows/ingest-occurrences.yml`) から呼ばれるが、
- * ローカルからも同じ形で実行できる。
+ * article-index.json の `event_data` を Supabase (staging / production) へ upsert する。
+ * GitHub Actions (`.github/workflows/ingest-occurrences.yml` が composite action
+ * `.github/actions/sync-and-ingest` 経由で) から呼ばれるが、ローカルからも同じ形で実行できる。
  *
  * 使い方:
- *   INGEST_DATABASE_URL='postgresql://...pooler...' \
+ *   INGEST_DATABASE_URL='postgresql://...pooler...' [INGEST_TARGET=staging|production] \
  *   pnpm ingest:occurrences [--dry-run] [--index <path>]
  *
  * - `INGEST_DATABASE_URL` は専用 env (DATABASE_URL へフォールバックしない、
  *   seed-masters.ts の SEED_DATABASE_URL と同じ事故防止)
+ * - `INGEST_TARGET`: 取り込み先の表示名 (Job Summary の見出しに出す)。省略時は「対象の DB」
  * - `--dry-run`: DB からスナップショットを読み、実行計画とキューを表示するだけ
  *   (書き込みなし)
  * - 出力: 実行サマリを stdout へ。`GITHUB_STEP_SUMMARY` があれば Markdown 表を
@@ -38,6 +39,7 @@ import {
 } from '../lib/ingest/plan-ingest';
 
 const DRY_RUN = process.argv.includes('--dry-run');
+const TARGET = process.env.INGEST_TARGET || '対象の DB';
 const indexFlag = process.argv.indexOf('--index');
 const INDEX_PATH =
   indexFlag >= 0 && process.argv[indexFlag + 1]
@@ -110,7 +112,7 @@ function writeGithubSummary(plan: IngestPlan, summary: QueueSummary, resultLine:
   if (!summaryPath) return;
 
   const lines = [
-    '## occurrence 取り込み結果 (staging)',
+    `## occurrence 取り込み結果 (${TARGET})`,
     '',
     resultLine,
     '',
@@ -149,7 +151,7 @@ async function main(): Promise<void> {
   const dbUrl = process.env.INGEST_DATABASE_URL;
   if (!dbUrl) {
     fail(
-      'INGEST_DATABASE_URL が未設定です。staging の pooler URL を渡してください (DATABASE_URL へはフォールバックしません)。',
+      'INGEST_DATABASE_URL が未設定です。取り込み先の pooler URL を渡してください (DATABASE_URL へはフォールバックしません)。',
     );
   }
   const client = postgres(dbUrl, { prepare: false });

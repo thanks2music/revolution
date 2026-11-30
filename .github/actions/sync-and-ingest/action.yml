@@ -1,0 +1,143 @@
+name: Sync masters and ingest occurrences
+description: >-
+  作品と会場の一覧 (templates の YAML) を DB に反映し (seed:masters)、記事の event_data から
+  企画・開催を取り込む (ingest:occurrences)。1 回の呼び出しで 1 つの環境 (staging / production) に書く。
+
+# 呼び出し元:
+#   - revolution の .github/workflows/ingest-occurrences.yml (記事のマージ)
+#   - revolution-templates の workflow (作品と会場の一覧の YAML のマージ)
+#
+# 呼び出し側が先に用意する物:
+#   - revolution の checkout (inputs.revolution-path)。記事の MDX と、seed・取り込みのスクリプトを使う
+#   - revolution-templates の checkout (inputs.templates-path)。作品と会場の一覧の YAML を読む
+#
+# 書き込みは取り込み専用のロール ingest_writer で行う (migration 0034。postgres のパスワードは使わない)。
+# パスワードは各環境の secret に入れておく。運用は private の取り込みの運用手順書。
+#
+# dry-run の時は、seed は DB に接続せず計画だけを表示し、取り込みは DB を読んで計画と人手のキューを表示する。
+# seed をしないので、YAML に足したばかりの作品・会場は、dry-run の計画では人手のキューに残って見える。
+
+inputs:
+  target:
+    description: 書き込み先の環境 (staging / production)。ログと Job Summary の表示に使う
+    required: true
+  dry-run:
+    description: "'true' なら書き込まない。書き込むのは 'false' の時だけ (それ以外の値は失敗にする)"
+    required: false
+    default: 'true'
+  project-ref:
+    description: Supabase のプロジェクトの ref
+    required: true
+  db-password:
+    description: ingest_writer のパスワード
+    required: true
+  revolution-path:
+    description: revolution を checkout したディレクトリ (workspace からの相対パス)
+    required: false
+    default: '.'
+  templates-path:
+    description: revolution-templates を checkout したディレクトリ (workspace からの相対パス)
+    required: true
+
+outputs:
+  ingest-outcome:
+    description: 取り込みの step の結果 (success / failure / cancelled / skipped。seed で落ちて取り込みまで進まなければ skipped、その前で落ちれば空)
+    value: ${{ steps.ingest.outcome }}
+  queue-actionable:
+    description: 対応が要る人手のキューの対象の数
+    value: ${{ steps.ingest.outputs.queue_actionable }}
+  queue-warnings:
+    description: 非ブロッキングの人手のキューの対象の数
+    value: ${{ steps.ingest.outputs.queue_warnings }}
+  queue-breakdown:
+    description: 対応が要る人手のキューの reason ごとの内訳
+    value: ${{ steps.ingest.outputs.queue_breakdown }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: ${{ inputs.revolution-path }}/package.json
+
+    - name: Setup Node.js
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version-file: ${{ inputs.revolution-path }}/.tool-versions
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.revolution-path }}/pnpm-lock.yaml
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}
+      run: pnpm install --frozen-lockfile
+
+    - name: Validate inputs and build the Session Pooler URL
+      id: db-url
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        PROJECT_REF: ${{ inputs.project-ref }}
+        DB_PASSWORD: ${{ inputs.db-password }}
+        TEMPLATES_PATH: ${{ inputs.templates-path }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        # composite action は required の input を確かめない (未指定でも空で進む) ので、ここで確かめる
+        if [ -z "${TEMPLATES_PATH:-}" ]; then
+          echo "::error title=Missing input::templates-path が空です。"
+          exit 1
+        fi
+        # 本番に書くので、書き込みは 'false' と明示された時だけにする (空や別の表記で書き込みにならないように)
+        if [ "${DRY_RUN}" != "true" ] && [ "${DRY_RUN}" != "false" ]; then
+          echo "::error title=Invalid input::dry-run は 'true' か 'false' にしてください (${DRY_RUN:-空})。"
+          exit 1
+        fi
+        if [ -z "${PROJECT_REF:-}" ]; then
+          echo "::error title=Missing secret::${TARGET} の project ref が空です。"
+          exit 1
+        fi
+        if [ -z "${DB_PASSWORD:-}" ]; then
+          echo "::error title=Missing secret::${TARGET} の ingest_writer のパスワードが空です。"
+          exit 1
+        fi
+        PASSWORD_ENCODED=$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')
+        echo "::add-mask::$PASSWORD_ENCODED"
+        # pooler では、独自のロールは <ロール>.<project ref> で接続する (Supabase の KB "tenant-or-user-not-found")
+        DATABASE_URL="postgresql://ingest_writer.${PROJECT_REF}:${PASSWORD_ENCODED}@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
+        echo "::add-mask::$DATABASE_URL"
+        # URL は GITHUB_ENV に置かず、seed と取り込みの step にだけ env で渡す (後の step に見せない)
+        echo "database-url=$DATABASE_URL" >> "$GITHUB_OUTPUT"
+        # seed と取り込みに渡す引数 (dry-run の時だけ --dry-run)
+        if [ "${DRY_RUN}" = "true" ]; then echo "SYNC_ARGS=--dry-run"; else echo "SYNC_ARGS="; fi >> "$GITHUB_ENV"
+
+    # composite の step は timeout-minutes を持てない。止まった時は job の上限 (cancelled) まで待たず、
+    # timeout で failure にして通知に乗せる (どちらも通常は 1 分かからない)。呼び出し側の job の上限は、
+    # この 2 つの上限 (各 5 分 + kill までの 30 秒) と install を足しても超えないようにしておく
+    - name: Seed masters
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}/apps/frontend
+      env:
+        SEED_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
+        TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
+      # pnpm seed:masters は記事の索引を先に作るが、索引を読むのは --verify だけなので、直接動かす
+      run: timeout --kill-after=30s 5m pnpm exec tsx scripts/seed-masters.ts ${SYNC_ARGS:+"$SYNC_ARGS"}
+
+    - name: Ingest occurrences
+      id: ingest
+      shell: bash
+      working-directory: ${{ inputs.revolution-path }}/apps/frontend
+      env:
+        INGEST_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
+        INGEST_TARGET: ${{ inputs.target }}
+      run: timeout --kill-after=30s 5m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
+
+    - name: Upload manual-review queue
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ingest-queue-report-${{ inputs.target }}
+        path: ${{ inputs.revolution-path }}/apps/frontend/ingest-queue.json
+        if-no-files-found: ignore
+        retention-days: 30
