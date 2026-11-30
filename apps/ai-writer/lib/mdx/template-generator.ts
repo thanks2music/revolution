@@ -347,6 +347,13 @@ export function serializeFrontmatter(frontmatter: MdxFrontmatter): string {
     if (ed.event_slug) {
       lines.push(`  event_slug: "${escapeYamlDoubleQuoted(ed.event_slug)}"`);
     }
+    // title_media (作品ごとの媒体、2026-11-30 追加)。キーは slug、値は媒体の値 (どちらも [a-z0-9_-] だけ)
+    if (ed.title_media && Object.keys(ed.title_media).length > 0) {
+      lines.push('  title_media:');
+      for (const [slug, media] of Object.entries(ed.title_media)) {
+        lines.push(`    ${slug}: [${media.map((value) => `"${value}"`).join(', ')}]`);
+      }
+    }
     // occurrences[] (optional、会場が N 個なら N 要素)
     if (ed.occurrences && ed.occurrences.length > 0) {
       lines.push('  occurrences:');

@@ -19,6 +19,7 @@
     "./article-index": "./article-index.ts",
     "./vision-api-extraction": "./vision-api-extraction.ts",
     "./media-form-mapping": "./media-form-mapping.ts",
+    "./media-type": "./media-type.ts",
     "./lead-response": "./lead-response.ts",
     "./style-guide": "./style-guide.ts",
     "./industry-lexicon": "./industry-lexicon.ts",

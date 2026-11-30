@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CATEGORY_SLUG_REGEX } from './category';
 import { EVENT_SLUG_REGEX } from './event';
+import { TitleMediaListSchema } from './media-type';
 import { TITLE_SLUG_REGEX } from './title';
 import { VENUE_SLUG_REGEX } from './venue';
 
@@ -121,6 +122,12 @@ export const EventDataSchema = z.object({
   title_slugs: z.array(z.string().regex(TITLE_SLUG_REGEX)),
   supplementary_category_slugs: z.array(z.string().regex(CATEGORY_SLUG_REGEX)).max(2).optional(),
   occurrences: z.array(EventDataOccurrenceSchema).optional(),
+  /**
+   * 作品ごとの媒体 (2026-11-30 追加)。キーは `title_slugs` の slug、値はその作品の媒体の集まり。
+   * 取り込みが `titles.media` に和集合で貯める (手書きの辞書に媒体がある作品は貯めない)。
+   * 抽出が作品ごとの媒体を返さなかった記事・古い記事には無い
+   */
+  title_media: z.record(z.string().regex(TITLE_SLUG_REGEX), TitleMediaListSchema).optional(),
 });
 
 /** `EventDataSchema` の TypeScript 型推論 */

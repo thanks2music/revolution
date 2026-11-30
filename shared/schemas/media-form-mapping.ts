@@ -31,9 +31,13 @@ import { MediaTypeEnum, SourceTypeEnum } from './extraction-response';
 export const OriginalTypeLabelSchema = z.record(SourceTypeEnum, z.string().nullable());
 
 /**
- * メディアタイプ (14 種) → 日本語表記のマッピング。§6.2 準拠。
+ * メディアタイプ → 日本語表記のマッピング。§6.2 準拠。
+ *
+ * 部分的な record (全キーを要求しない)。媒体の値は revolution が先に増やし、templates の YAML が
+ * 後からラベルを足すため (キーを足す時は templates が先、要求する側が後)。ラベルの無い値は、
+ * `MediaFormResolverService` が原作タイプ → 「作品」へフォールバックする。
  */
-export const MediaTypeLabelSchema = z.record(MediaTypeEnum, z.string());
+export const MediaTypeLabelSchema = z.partialRecord(MediaTypeEnum, z.string());
 
 /**
  * `media-type-mapping.yaml` の 1 つの `media_type_mappings.*` エントリ。
@@ -62,8 +66,9 @@ export const MediaFormMappingConfigSchema = z.object({
     .string()
     .regex(/^\d+\.\d+\.\d+$/, 'version must be in semver format (e.g., "1.0.0")'),
   last_updated: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'last_updated must be in YYYY-MM-DD format'),
+  // 部分的な record (MediaTypeLabelSchema と同じ理由)。ラベルの無い値は呼ぶ側がフォールバックする
   media_type_mappings: z
-    .record(MediaTypeEnum, MediaTypeMappingEntrySchema)
+    .partialRecord(MediaTypeEnum, MediaTypeMappingEntrySchema)
     .refine(
       (mappings) => Object.keys(mappings).length > 0,
       'At least one media type mapping is required'
@@ -132,6 +137,14 @@ export const EXPECTED_MEDIA_TYPE_LABELS: Record<z.infer<typeof MediaTypeEnum>, s
   movie: '映画',
   drama: 'ドラマ',
   tokusatsu: '特撮',
+  musician: 'ミュージシャン',
+  sports: 'スポーツ',
+  novel: '小説',
+  stage: '舞台',
+  picture_book: '絵本',
+  art: 'アート',
+  comedian: 'お笑い芸人',
+  tv_program: 'テレビ番組',
   other: '作品',
 };
 

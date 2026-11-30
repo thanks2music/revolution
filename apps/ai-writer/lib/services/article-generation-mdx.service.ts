@@ -46,6 +46,7 @@ import {
   getSlugAliases,
 } from '../config/slug-resolver';
 import { alignEventDataSlugs } from '../utils/align-event-data-slugs';
+import { buildTitleMedia } from '../utils/build-title-media';
 import { resolveArticleEventType } from '../utils/article-event-type';
 import { extractSourceTruth } from '../utils/source-truth-extractor';
 import {
@@ -1241,7 +1242,16 @@ export class ArticleGenerationMdxService {
         for (const title of aligned.unknownWorks) {
           console.warn(`${ctx} ⚠️ 辞書に無い作品: ${title} (title_slugs は抽出の値のまま)`);
         }
-        return aligned.eventData;
+        // 作品ごとの媒体 (取り込みが titles.media に貯める)。そろえた後の title_slugs をキーにする
+        const titleMedia = buildTitleMedia({
+          works: detailedExtraction?.works ?? [],
+          titleSlugs: aligned.eventData.title_slugs,
+          primaryMediaType: detailedExtraction?.メディアタイプ,
+          sourceType: detailedExtraction?.原作タイプ,
+          slugOfTitle: findDictionaryWorkSlug,
+        });
+        if (titleMedia) console.log(`${ctx} 作品ごとの媒体: ${JSON.stringify(titleMedia)}`);
+        return titleMedia ? { ...aligned.eventData, title_media: titleMedia } : aligned.eventData;
       })();
 
       // 種別の見出し表記。**「カフェ」をハードコードしない** — pop-up-store や

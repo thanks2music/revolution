@@ -269,6 +269,11 @@ export interface WorkEntry {
   title_en?: string | null;
   /** 主作品フラグ（URL slug に使用する作品） */
   is_primary: boolean;
+  /**
+   * この作品の媒体 (2026-11-30 追加、`WorkEntrySchema` の `media_type`)。寛容な読み取りの経路では
+   * LLM の値がそのまま来るので、使う側 (`buildTitleMedia`) が値を確かめる
+   */
+  media_type?: string | null;
 }
 
 /**
