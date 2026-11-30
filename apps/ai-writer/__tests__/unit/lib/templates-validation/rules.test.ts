@@ -103,6 +103,16 @@ describe('checkDictionaries (layer B)', () => {
     expect(rulesOf(checkDictionaries(layout, toDocs(files), new Set()).issues)).toEqual(['schema/title-romaji-mapping']);
   });
 
+  it('accepts a media list and rejects media outside the allowed values or an empty list', () => {
+    const files = validDocs();
+    files['title-romaji-mapping.yaml'] = { titles: { 作品A: { slug: 'work-a', media: ['manga', 'anime'] } } };
+    expect(checkDictionaries(layout, toDocs(files), new Set()).issues).toEqual([]);
+    for (const media of [['other'], ['podcast'], []]) {
+      files['title-romaji-mapping.yaml'] = { titles: { 作品A: { slug: 'work-a', media } } };
+      expect(rulesOf(checkDictionaries(layout, toDocs(files), new Set()).issues)).toEqual(['schema/title-romaji-mapping']);
+    }
+  });
+
   it('reports a missing required file, but not a missing optional one', () => {
     const files = validDocs();
     delete files['brand-slugs.yaml'];
