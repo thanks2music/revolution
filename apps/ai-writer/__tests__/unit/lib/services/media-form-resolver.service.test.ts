@@ -168,6 +168,13 @@ describe('MediaFormResolverService.resolve - refined reversal: メディアタ�
   });
 });
 
+describe('MediaFormResolverService.resolve - YAML にラベルの無い媒体 (2026-11-30)', () => {
+  it('§6.2 の対訳を使う (templates が後からラベルを足すまでの間)', () => {
+    expect(resolver.resolve(null, 'musician')).toBe('ミュージシャン');
+    expect(resolver.resolve('manga_based', 'tv_program')).toBe('テレビ番組');
+  });
+});
+
 describe('MediaFormResolverService.resolve - 最終フォールバック「作品」 (Step 3)', () => {
   // 両方が値を持たない or 両方 skip される場合のみ hardcoded '作品'。
 

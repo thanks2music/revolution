@@ -30,14 +30,26 @@ describe('取り込みが辞書から作品を作り、媒体を貯める', () =
   it('作品と別名を作り、2 回目は何もしない', async () => {
     const plan = {
       titles: [{ slug: SLUG, name: 'テスト辞書作品' }],
+      renames: [],
       titleAliases: [{ alias: 'テスト辞書作品', titleSlug: SLUG }],
     };
-    expect(await executeTitleAdditions(db, plan)).toBe(1);
-    expect(await executeTitleAdditions(db, plan)).toBe(0);
+    expect(await executeTitleAdditions(db, plan)).toEqual({ created: 1, renamed: 0 });
+    expect(await executeTitleAdditions(db, plan)).toEqual({ created: 0, renamed: 0 });
 
     const [row] = await sql`SELECT t.name, t.kind, t.media, t.media_locked, a.alias
       FROM titles t JOIN title_aliases a ON a.title_id = t.id WHERE t.slug = ${SLUG}`;
     expect(row).toEqual({ name: 'テスト辞書作品', kind: null, media: [], media_locked: false, alias: 'テスト辞書作品' });
+  });
+
+  it('辞書で slug が変わった作品は、作らずに改名し、旧い slug を別名に残す', async () => {
+    const from = 'test-title-additions-old';
+    const to = 'test-title-additions-new';
+    const [{ id }] = await sql`INSERT INTO titles (slug, name) VALUES (${from}, '改名する作品') RETURNING id`;
+    const plan = { titles: [], renames: [{ from, to }], titleAliases: [{ alias: from, titleSlug: to }] };
+    expect(await executeTitleAdditions(db, plan)).toEqual({ created: 0, renamed: 1 });
+    expect(await executeTitleAdditions(db, plan)).toEqual({ created: 0, renamed: 0 });
+    const [row] = await sql`SELECT t.id, t.slug, a.alias FROM titles t JOIN title_aliases a ON a.title_id = t.id WHERE t.slug = ${to}`;
+    expect(row).toEqual({ id, slug: to, alias: from });
   });
 
   it('媒体を和集合で足し (順を保つ)、もう持っている時と媒体を固定した作品には書かない', async () => {

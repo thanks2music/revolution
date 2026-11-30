@@ -61,6 +61,7 @@ describe('planTitleAdditions', () => {
       dictionary,
     );
     expect(plan.titles).toEqual([{ slug: 'attack-on-titan', name: '進撃の巨人' }]);
+    expect(plan.renames).toEqual([]);
     expect(plan.titleAliases).toEqual([
       { alias: '進撃の巨人', titleSlug: 'attack-on-titan' },
       { alias: 'shingeki-no-kyojin', titleSlug: 'attack-on-titan' },
@@ -69,7 +70,18 @@ describe('planTitleAdditions', () => {
 
   it('辞書に無い作品と、DB の別名で当たる作品は作らない', () => {
     const plan = planTitleAdditions([article(['unknown-work', 'boku-no-hero-academia'])], snapshot(), dictionary);
-    expect(plan).toEqual({ titles: [], titleAliases: [] });
+    expect(plan).toEqual({ titles: [], renames: [], titleAliases: [] });
+  });
+
+  it('辞書の別名にある旧い slug の作品が DB にあれば、作らずに改名する', () => {
+    const plan = planTitleAdditions(
+      [article(['attack-on-titan'])],
+      snapshot({ titleIdBySlug: new Map([['my-hero-academia', 1], ['shingeki-no-kyojin', 2]]) }),
+      dictionary,
+    );
+    expect(plan.titles).toEqual([]);
+    expect(plan.renames).toEqual([{ from: 'shingeki-no-kyojin', to: 'attack-on-titan' }]);
+    expect(plan.titleAliases).toContainEqual({ alias: 'shingeki-no-kyojin', titleSlug: 'attack-on-titan' });
   });
 });
 

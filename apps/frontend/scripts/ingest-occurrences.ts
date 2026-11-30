@@ -73,11 +73,23 @@ function loadTitleDictionary(): ReturnType<typeof buildTitleDictionary> | null {
   return buildTitleDictionary(load('title-romaji-mapping.yaml'), load('title-romaji-mapping.generated.yaml'));
 }
 
-/** dry-run で、辞書から作る予定の作品を、仮の id で snapshot に足す (計画とキューを作った後の姿で見せる) */
+/**
+ * dry-run で、辞書から作る予定の作品 (仮の id) と改名する作品、その別名を snapshot に足す
+ * (計画とキューを、作った後の姿で見せる)
+ */
 function withPlannedTitles(snapshot: MasterSnapshot, additions: TitleAdditionPlan): MasterSnapshot {
   const titleIdBySlug = new Map(snapshot.titleIdBySlug);
+  const titleIdByAlias = new Map(snapshot.titleIdByAlias);
   additions.titles.forEach((title, i) => titleIdBySlug.set(title.slug, -(i + 1)));
-  return { ...snapshot, titleIdBySlug };
+  for (const { from, to } of additions.renames) {
+    const id = titleIdBySlug.get(from);
+    if (id !== undefined) titleIdBySlug.set(to, id);
+  }
+  for (const { alias, titleSlug } of additions.titleAliases) {
+    const id = titleIdBySlug.get(titleSlug);
+    if (id !== undefined && !titleIdByAlias.has(alias)) titleIdByAlias.set(alias, id);
+  }
+  return { ...snapshot, titleIdBySlug, titleIdByAlias };
 }
 
 function fail(message: string): never {
@@ -198,14 +210,19 @@ async function main(): Promise<void> {
     const dictionary = loadTitleDictionary();
     const additions = dictionary
       ? planTitleAdditions(articles, snapshot, dictionary)
-      : { titles: [], titleAliases: [] };
+      : { titles: [], renames: [], titleAliases: [] };
     if (!dictionary) console.log('辞書から作る作品: TEMPLATES_SOURCE_PATH が無いため作らない');
-    else console.log(`辞書から作る作品: ${additions.titles.length} 件${additions.titles.length > 0 ? ` (${additions.titles.map((t) => `${t.slug} ${t.name}`).join(', ')})` : ''}`);
+    else {
+      console.log(`辞書から作る作品: ${additions.titles.length} 件${additions.titles.length > 0 ? ` (${additions.titles.map((t) => `${t.slug} ${t.name}`).join(', ')})` : ''}`);
+      if (additions.renames.length > 0) {
+        console.log(`辞書で slug が変わった作品の改名: ${additions.renames.map((r) => `${r.from} → ${r.to}`).join(', ')}`);
+      }
+    }
     if (DRY_RUN) {
       snapshot = withPlannedTitles(snapshot, additions);
-    } else if (additions.titles.length > 0) {
-      const created = await executeTitleAdditions(db, additions);
-      console.log(`辞書から作った作品: ${created} 件`);
+    } else if (additions.titles.length > 0 || additions.renames.length > 0) {
+      const { created, renamed } = await executeTitleAdditions(db, additions);
+      console.log(`辞書から作った作品: ${created} 件 / 改名した作品: ${renamed} 件`);
       snapshot = await fetchSnapshot(db);
     }
 

@@ -8,6 +8,8 @@
  * - 作るのは、記事の `title_slugs` の slug が DB に無く (slug も正規化した別名も当たらない)、辞書の slug と
  *   一致する作品。名前は辞書の作品名 (キー)。別名は seed と同じく作品名と aliases を正規化して入れる
  *   (DB にもう別の作品の別名としてある物は入れない)
+ * - 辞書で slug を変えた作品 (辞書の別名に旧い slug があり、DB にその旧い slug の作品がある) は、作らずに改名する
+ *   (seed の改名と同じ。旧い slug は別名に残す)。作品が 2 つに分かれないように
  * - 作品の媒体は、記事の `event_data.title_media` を作品ごとに和集合にする。slug は作品の解決と同じ
  *   (slug か正規化した別名) で引く。媒体を固定した作品 (`media_locked`) への書き込みを止めるのは DB 側の条件
  */
@@ -39,7 +41,9 @@ export function buildTitleDictionary(...yamls: readonly TitleRomajiYaml[]): Map<
 
 export interface TitleAdditionPlan {
   titles: Array<{ slug: string; name: string }>;
-  /** 正規化済みの別名。titleSlug で作った作品と結ぶ */
+  /** 辞書で slug を変えた作品。DB の from の行を to にする */
+  renames: Array<{ from: string; to: string }>;
+  /** 正規化済みの別名。titleSlug で作った (または改名した) 作品と結ぶ */
   titleAliases: Array<{ alias: string; titleSlug: string }>;
 }
 
@@ -52,7 +56,7 @@ export function planTitleAdditions(
   snapshot: MasterSnapshot,
   dictionary: ReadonlyMap<string, DictionaryTitle>,
 ): TitleAdditionPlan {
-  const plan: TitleAdditionPlan = { titles: [], titleAliases: [] };
+  const plan: TitleAdditionPlan = { titles: [], renames: [], titleAliases: [] };
   const added = new Set<string>();
   const usedAliases = new Set<string>();
 
@@ -63,7 +67,11 @@ export function planTitleAdditions(
       if (!entry) continue;
 
       added.add(slug);
-      plan.titles.push({ slug: entry.slug, name: entry.name });
+      const oldSlug = entry.aliases.find(
+        (alias) => alias !== slug && TITLE_SLUG_REGEX.test(alias) && snapshot.titleIdBySlug.has(alias),
+      );
+      if (oldSlug !== undefined) plan.renames.push({ from: oldSlug, to: entry.slug });
+      else plan.titles.push({ slug: entry.slug, name: entry.name });
       for (const alias of [entry.name, ...entry.aliases].map(normalizeAlias)) {
         if (alias === '' || usedAliases.has(alias) || snapshot.titleIdByAlias.has(alias)) continue;
         usedAliases.add(alias);

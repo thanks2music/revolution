@@ -28,27 +28,34 @@ import { unionMedia } from './title-media-sql';
 type Db = ReturnType<typeof drizzle>;
 
 export async function fetchSnapshot(db: Db): Promise<MasterSnapshot> {
-  const [categoryRows, titleRows, titleAliasRows, venueRows, venueAliasRows, eventRows, occurrenceRows] =
-    await Promise.all([
-      db.select({ id: categories.id, slug: categories.slug }).from(categories),
-      db.select({ id: titles.id, slug: titles.slug }).from(titles),
-      db.select({ alias: titleAliases.alias, titleId: titleAliases.titleId }).from(titleAliases),
-      db.select({ id: venues.id, slug: venues.slug }).from(venues),
-      db.select({ alias: venueAliases.alias, venueId: venueAliases.venueId }).from(venueAliases),
-      db.select({ id: events.id, slug: events.slug }).from(events),
-      db
-        .select({
-          eventId: occurrences.eventId,
-          slug: occurrences.slug,
-          startsOn: occurrences.startsOn,
-          endsOn: occurrences.endsOn,
-          verified: occurrences.verified,
-        })
-        .from(occurrences),
-    ]);
+  const [
+    categoryRows,
+    titleRows,
+    titleAliasRows,
+    venueRows,
+    venueAliasRows,
+    eventRows,
+    occurrenceRows,
+  ] = await Promise.all([
+    db.select({ id: categories.id, slug: categories.slug }).from(categories),
+    db.select({ id: titles.id, slug: titles.slug }).from(titles),
+    db.select({ alias: titleAliases.alias, titleId: titleAliases.titleId }).from(titleAliases),
+    db.select({ id: venues.id, slug: venues.slug }).from(venues),
+    db.select({ alias: venueAliases.alias, venueId: venueAliases.venueId }).from(venueAliases),
+    db.select({ id: events.id, slug: events.slug }).from(events),
+    db
+      .select({
+        eventId: occurrences.eventId,
+        slug: occurrences.slug,
+        startsOn: occurrences.startsOn,
+        endsOn: occurrences.endsOn,
+        verified: occurrences.verified,
+      })
+      .from(occurrences),
+  ]);
 
-  const venueSlugById = new Map(venueRows.map((v) => [v.id, v.slug]));
-  const eventSlugById = new Map(eventRows.map((e) => [e.id, e.slug]));
+  const venueSlugById = new Map(venueRows.map(v => [v.id, v.slug]));
+  const eventSlugById = new Map(eventRows.map(e => [e.id, e.slug]));
 
   const existingOccurrences = new Map<
     string,
@@ -58,19 +65,24 @@ export async function fetchSnapshot(db: Db): Promise<MasterSnapshot> {
     const eventSlug = eventSlugById.get(row.eventId);
     if (eventSlug === undefined) continue;
     const rows = existingOccurrences.get(eventSlug) ?? [];
-    rows.push({ slug: row.slug, startsOn: row.startsOn, endsOn: row.endsOn, verified: row.verified });
+    rows.push({
+      slug: row.slug,
+      startsOn: row.startsOn,
+      endsOn: row.endsOn,
+      verified: row.verified,
+    });
     existingOccurrences.set(eventSlug, rows);
   }
 
   return {
-    categoryIdBySlug: new Map(categoryRows.map((c) => [c.slug, c.id])),
-    titleIdBySlug: new Map(titleRows.map((t) => [t.slug, t.id])),
-    titleIdByAlias: new Map(titleAliasRows.map((a) => [a.alias, a.titleId])),
-    venueIdBySlug: new Map(venueRows.map((v) => [v.slug, v.id])),
+    categoryIdBySlug: new Map(categoryRows.map(c => [c.slug, c.id])),
+    titleIdBySlug: new Map(titleRows.map(t => [t.slug, t.id])),
+    titleIdByAlias: new Map(titleAliasRows.map(a => [a.alias, a.titleId])),
+    venueIdBySlug: new Map(venueRows.map(v => [v.slug, v.id])),
     venueByAlias: new Map(
       venueAliasRows
-        .filter((a) => venueSlugById.has(a.venueId))
-        .map((a) => [a.alias, { id: a.venueId, slug: venueSlugById.get(a.venueId)! }]),
+        .filter(a => venueSlugById.has(a.venueId))
+        .map(a => [a.alias, { id: a.venueId, slug: venueSlugById.get(a.venueId)! }])
     ),
     existingOccurrences,
   };
@@ -102,7 +114,7 @@ export async function executePlan(db: Db, plan: IngestPlan): Promise<ExecuteResu
   for (const plannedEvent of plan.events) {
     const eventSlug = plannedEvent.slug;
     try {
-      await db.transaction(async (tx) => {
+      await db.transaction(async tx => {
         const [eventRow] = await tx
           .insert(events)
           .values({
@@ -126,25 +138,25 @@ export async function executePlan(db: Db, plan: IngestPlan): Promise<ExecuteResu
         result.eventsUpserted += 1;
         const eventId = eventRow.id;
 
-        const titlePairs = plan.eventTitles.filter((p) => p.eventSlug === eventSlug);
+        const titlePairs = plan.eventTitles.filter(p => p.eventSlug === eventSlug);
         if (titlePairs.length > 0) {
           await tx
             .insert(eventTitles)
-            .values(titlePairs.map((p) => ({ eventId, titleId: p.titleId })))
+            .values(titlePairs.map(p => ({ eventId, titleId: p.titleId })))
             .onConflictDoNothing();
           result.eventTitlesUpserted += titlePairs.length;
         }
 
-        const categoryPairs = plan.eventCategories.filter((p) => p.eventSlug === eventSlug);
+        const categoryPairs = plan.eventCategories.filter(p => p.eventSlug === eventSlug);
         if (categoryPairs.length > 0) {
           await tx
             .insert(eventCategories)
-            .values(categoryPairs.map((p) => ({ eventId, categoryId: p.categoryId })))
+            .values(categoryPairs.map(p => ({ eventId, categoryId: p.categoryId })))
             .onConflictDoNothing();
           result.eventCategoriesUpserted += categoryPairs.length;
         }
 
-        for (const occurrence of plan.occurrences.filter((o) => o.eventSlug === eventSlug)) {
+        for (const occurrence of plan.occurrences.filter(o => o.eventSlug === eventSlug)) {
           if (occurrence.action === 'insert') {
             // 計画は insert でも、同じ DB に別の取り込み (revolution と revolution-templates の workflow は
             // GitHub の concurrency で互いを待たない) が先に同じ開催を入れていることがある。一意キー
@@ -198,29 +210,51 @@ export async function executePlan(db: Db, plan: IngestPlan): Promise<ExecuteResu
 }
 
 /**
- * 辞書から作る作品と、その別名を書く (2026-11-30)。1 つのトランザクションで書く。
+ * 辞書から作る作品・改名する作品と、その別名を書く (2026-11-30)。1 つのトランザクションで書く。
  * 作品は slug、別名は alias を自然キーに、既にあれば何もしない (同時に走った取り込みや seed と重なっても冪等)。
- * @returns 作った作品の数 (既にあった物は数えない)
+ * 改名は、旧い slug の行があり新しい slug の行が無い時だけ行う。
+ * @returns 作った作品と改名した作品の数 (既にあった物は数えない)
  */
-export async function executeTitleAdditions(db: Db, plan: TitleAdditionPlan): Promise<number> {
-  if (plan.titles.length === 0) return 0;
-  return db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(titles)
-      .values(plan.titles)
-      .onConflictDoNothing({ target: titles.slug })
-      .returning({ id: titles.id });
+export async function executeTitleAdditions(
+  db: Db,
+  plan: TitleAdditionPlan
+): Promise<{ created: number; renamed: number }> {
+  if (plan.titles.length === 0 && plan.renames.length === 0) return { created: 0, renamed: 0 };
+  return db.transaction(async tx => {
+    let renamed = 0;
+    for (const { from, to } of plan.renames) {
+      const rows = await tx
+        .update(titles)
+        .set({ slug: to })
+        .where(
+          and(
+            eq(titles.slug, from),
+            sql`NOT EXISTS (SELECT 1 FROM ${titles} t WHERE t.slug = ${to})`
+          )
+        )
+        .returning({ id: titles.id });
+      renamed += rows.length;
+    }
+    const inserted =
+      plan.titles.length > 0
+        ? await tx
+            .insert(titles)
+            .values(plan.titles)
+            .onConflictDoNothing({ target: titles.slug })
+            .returning({ id: titles.id })
+        : [];
+    const slugs = [...plan.titles.map(t => t.slug), ...plan.renames.map(r => r.to)];
     const rows = await tx
       .select({ id: titles.id, slug: titles.slug })
       .from(titles)
-      .where(inArray(titles.slug, plan.titles.map((t) => t.slug)));
-    const idBySlug = new Map(rows.map((r) => [r.slug, r.id]));
+      .where(inArray(titles.slug, slugs));
+    const idBySlug = new Map(rows.map(r => [r.slug, r.id]));
     const aliasRows = plan.titleAliases.flatMap(({ alias, titleSlug }) => {
       const titleId = idBySlug.get(titleSlug);
       return titleId === undefined ? [] : [{ alias, titleId }];
     });
     if (aliasRows.length > 0) await tx.insert(titleAliases).values(aliasRows).onConflictDoNothing();
-    return inserted.length;
+    return { created: inserted.length, renamed };
   });
 }
 
@@ -229,20 +263,33 @@ export async function executeTitleAdditions(db: Db, plan: TitleAdditionPlan): Pr
  * もう全部持っている作品は書かない。
  * @returns 媒体が増えた作品の数
  */
-export async function applyTitleMedia(db: Db, mediaByTitle: ReadonlyMap<number, TitleMedia[]>): Promise<number> {
-  let updated = 0;
-  for (const [titleId, media] of mediaByTitle) {
-    // drizzle は配列の値を ($1, $2) に展開するので、ARRAY[...] で組む
-    const added = sql`ARRAY[${sql.join(
-      media.map((value) => sql`${value}`),
-      sql`, `,
-    )}]::text[]`;
-    const rows = await db
-      .update(titles)
-      .set({ media: unionMedia(sql`${titles.media}`, added) })
-      .where(and(eq(titles.id, titleId), eq(titles.mediaLocked, false), sql`NOT (${titles.media} @> ${added})`))
-      .returning({ id: titles.id });
-    updated += rows.length;
-  }
-  return updated;
+export async function applyTitleMedia(
+  db: Db,
+  mediaByTitle: ReadonlyMap<number, TitleMedia[]>
+): Promise<number> {
+  if (mediaByTitle.size === 0) return 0;
+  // 1 つのトランザクションで書く (途中で失敗した時に、一部の作品だけ書いた状態を残さない)
+  return db.transaction(async tx => {
+    let updated = 0;
+    for (const [titleId, media] of mediaByTitle) {
+      // drizzle は配列の値を ($1, $2) に展開するので、ARRAY[...] で組む
+      const added = sql`ARRAY[${sql.join(
+        media.map(value => sql`${value}`),
+        sql`, `
+      )}]::text[]`;
+      const rows = await tx
+        .update(titles)
+        .set({ media: unionMedia(sql`${titles.media}`, added) })
+        .where(
+          and(
+            eq(titles.id, titleId),
+            eq(titles.mediaLocked, false),
+            sql`NOT (${titles.media} @> ${added})`
+          )
+        )
+        .returning({ id: titles.id });
+      updated += rows.length;
+    }
+    return updated;
+  });
 }
