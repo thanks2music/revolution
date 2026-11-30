@@ -328,6 +328,11 @@ export interface ExtractionResult {
   作品名: string;
   /** メディアタイプ（作品がどのメディア形態で展開されているか） */
   メディアタイプ: MediaType;
+  /**
+   * LLM が `メディアタイプ` を返さず、既定値 (`anime`) で補った時に true (寛容な読み取りの経路)。
+   * 補った値は事実ではないので、作品の媒体 (`event_data.title_media`) には使わない (2026-11-30)
+   */
+  メディアタイプ補完?: boolean;
   /** 原作タイプ（原作者の有無を判断するための分類） */
   原作タイプ: SourceType;
   /** 原作者有無（個人クリエイターが存在するか） */
@@ -843,6 +848,7 @@ ${schemaStr}
         // (`複数店舗情報` と同構造)。ここで直接読まないのは意図的。
         作品名: workTitle,
         メディアタイプ: jsonData.メディアタイプ || 'anime',
+        ...(jsonData.メディアタイプ ? {} : { メディアタイプ補完: true }),
         原作タイプ: jsonData.原作タイプ || 'other',
         原作者有無: jsonData.原作者有無 ?? false,
         原作者名: jsonData.原作者名 || null,

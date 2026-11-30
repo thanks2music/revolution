@@ -25,7 +25,7 @@
  * - exit code: 人手キューのみなら 0 (`::warning::` を出す)。入力の zod 違反や
  *   DB 接続失敗など、取り込み自体が成立しない場合は 1
  */
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -64,7 +64,12 @@ function loadTitleDictionary(): ReturnType<typeof buildTitleDictionary> | null {
   const templatesPath = process.env.TEMPLATES_SOURCE_PATH;
   if (!templatesPath) return null;
   const configDir = resolve(templatesPath, 'ai-writer/config');
-  const load = (name: string) => yamlLoad(readFileSync(resolve(configDir, name), 'utf8')) as TitleRomajiYaml;
+  // 自動生成の辞書は無くてもよいファイル (templates の検証でも任意)。無い・空なら作品は無い扱い
+  const load = (name: string): TitleRomajiYaml => {
+    const path = resolve(configDir, name);
+    if (!existsSync(path)) return { titles: {} };
+    return (yamlLoad(readFileSync(path, 'utf8')) as TitleRomajiYaml | undefined) ?? { titles: {} };
+  };
   return buildTitleDictionary(load('title-romaji-mapping.yaml'), load('title-romaji-mapping.generated.yaml'));
 }
 
@@ -215,7 +220,7 @@ async function main(): Promise<void> {
     }
 
     if (DRY_RUN) {
-      console.log(`作品の媒体を足す候補: ${collectTitleMedia(articles, snapshot).size} 作品 (媒体を固定した作品と、もう持っている作品は書かない)`);
+      console.log(`作品の媒体を足す候補: ${collectTitleMedia(articles, snapshot).size} 作品 (媒体を固定した作品と、もう持っている作品も含む。本実行ではそれらを書かない)`);
       writeGithubSummary(plan, summary, '**dry-run のため書き込みは行っていません。**');
       console.log('\n(--dry-run のため書き込みは行いません)');
       return;

@@ -1246,7 +1246,8 @@ export class ArticleGenerationMdxService {
         const titleMedia = buildTitleMedia({
           works: detailedExtraction?.works ?? [],
           titleSlugs: aligned.eventData.title_slugs,
-          primaryMediaType: detailedExtraction?.メディアタイプ,
+          // 既定値で補ったメディアタイプは事実ではないので使わない (作品の媒体に誤った値が貯まり、消えない)
+          primaryMediaType: detailedExtraction?.メディアタイプ補完 ? null : detailedExtraction?.メディアタイプ,
           sourceType: detailedExtraction?.原作タイプ,
           slugOfTitle: findDictionaryWorkSlug,
         });
