@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # occurrence 取り込みの結果から、Slack 通知の内容を組み立てる
-# (.github/workflows/ingest-occurrences.yml から呼ばれる)。ネットワークには出ない。
+# (.github/workflows/ingest-occurrences.yml の各環境の job から呼ばれ、文面は notify job の
+# ingest-result-combined.sh が 1 通にまとめる)。ネットワークには出ない。
 #
 # 入力 (env):
 #   JOB_STATUS        job.status (success / failure / cancelled)
@@ -9,7 +10,7 @@
 #   QUEUE_ACTIONABLE  対応が要る人手キューの対象の数 } ingest-occurrences.ts が計画の時点で
 #   QUEUE_WARNINGS    非ブロッキングの対象の数       } step output に書く (数え方は
 #   QUEUE_BREAKDOWN   reason ごとの内訳              } plan-ingest.ts の summarizeQueue)。計画の前で落ちると空
-#   TARGET            取り込み先の表示名 (staging など)
+#   TARGET            取り込み先 (staging / production)。文面と artifact 名に使う
 #
 # 出力 ($GITHUB_OUTPUT):
 #   notify (true|false)、text / body。送る時は常にメンションする (workflow 側で付ける)
@@ -43,7 +44,7 @@ if [[ "${INGEST_OUTCOME}" == "success" ]]; then
   # 取り込みは終わっている。対応が要るキューが無ければ、後続の step の結果によらず送らない
   if (( actionable > 0 )); then
     text="⚠️ occurrence の取り込みで、対応が要る人手キューが ${actionable} 件あります (${TARGET})"
-    action="*対応*: Job Summary と artifact \`ingest-queue-report\` で対象を確かめ、reason ごとに対処してから再実行する (${runbook} の「人手キューの捌き方」)"
+    action="*対応*: Job Summary と artifact \`ingest-queue-report-${TARGET}\` で対象を確かめ、reason ごとに対処してから再実行する (${runbook} の「人手キューの捌き方」)"
     if [[ "${JOB_STATUS}" != "success" ]]; then
       action+=$'\n''*注意*: 取り込みの後の step が失敗または中断した。artifact が無ければ Job Summary で確かめる'
     fi

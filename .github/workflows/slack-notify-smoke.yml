@@ -273,6 +273,50 @@ jobs:
           # 件数が数字でなくても step を落とさない (0 として扱う)
           grep -qx 'notify=false' <<<"$(ingest_msg QUEUE_ACTIONABLE=1a QUEUE_WARNINGS=x)"
 
+          # --- 2 つの環境の文面を 1 通にまとめる (ingest-result-combined.sh)。既定は「両方成功・送る物なし」 ---
+          combined_msg() {
+            run_script .github/scripts/notify/ingest-result-combined.sh PRODUCTION_PLANNED=true \
+              STAGING_RESULT=success STAGING_NOTIFY=false STAGING_TEXT= STAGING_BODY= \
+              PRODUCTION_RESULT=success PRODUCTION_NOTIFY=false PRODUCTION_TEXT= PRODUCTION_BODY= "$@"
+          }
+          grep -qx 'notify=false' <<<"$(combined_msg)"
+          # 両方に送る物があっても 1 通 (文面は環境ごとに並べる)。環境の文面は ingest-result-message.sh で作る
+          stg="$(ingest_msg "${queue[@]}")"
+          prd="$(ingest_msg "${queue[@]}" TARGET=production)"
+          stg_text="$(sed -n 's/^text=//p' <<<"${stg}")"
+          prd_text="$(sed -n 's/^text=//p' <<<"${prd}")"
+          res="$(combined_msg STAGING_NOTIFY=true "STAGING_TEXT=${stg_text}" 'STAGING_BODY=stg body' \
+            PRODUCTION_NOTIFY=true "PRODUCTION_TEXT=${prd_text}" 'PRODUCTION_BODY=prd body')"
+          grep -qx 'notify=true' <<<"${res}"
+          test "$(grep -c '^notify=' <<<"${res}")" = 1
+          grep -qxF "text=${stg_text} / ${prd_text}" <<<"${res}"
+          grep -qxF '*staging*' <<<"${res}"
+          grep -qxF 'prd body' <<<"${res}"
+          grep -q 'ingest-queue-report-production' <<<"${prd}"
+          # 片方だけ: production の文面だけ
+          res="$(combined_msg PRODUCTION_RESULT=failure PRODUCTION_NOTIFY=true 'PRODUCTION_TEXT=❌ x (production)' \
+            PRODUCTION_BODY=b)"
+          grep -qx 'text=❌ x (production)' <<<"${res}"
+          if grep -qxF '*staging*' <<<"${res}"; then echo "staging section without a message" >&2; exit 1; fi
+          # job が失敗したのに文面の step まで進まなかった時は、失敗だけを伝える
+          grep -q 'job が失敗しました (production)' <<<"$(combined_msg PRODUCTION_RESULT=failure PRODUCTION_NOTIFY=)"
+          # 待っている間に置き換えられた job (cancelled・文面なし) は送らず、production の注記も付けない
+          grep -qx 'notify=false' <<<"$(combined_msg STAGING_RESULT=cancelled STAGING_NOTIFY= PRODUCTION_RESULT=skipped)"
+          grep -qx 'notify=false' <<<"$(combined_msg PRODUCTION_RESULT=cancelled PRODUCTION_NOTIFY=)"
+          # staging の失敗で production を止めた時は、本番に書いていないことを添える
+          res="$(combined_msg STAGING_RESULT=failure STAGING_NOTIFY=true 'STAGING_TEXT=❌ y (staging)' STAGING_BODY=b \
+            PRODUCTION_RESULT=skipped)"
+          grep -qx 'text=❌ y (staging)' <<<"${res}"
+          grep -q '本番には書き込んでいない' <<<"${res}"
+          # staging の後の step だけが落ちて文面が無くても、production を止めたことは送る
+          res="$(combined_msg STAGING_RESULT=failure STAGING_NOTIFY=false PRODUCTION_RESULT=skipped)"
+          grep -qx 'notify=true' <<<"${res}"
+          grep -q 'production には取り込んでいません' <<<"${res}"
+          # 手で staging だけを動かした時 (production は予定に無い) は添えない
+          res="$(combined_msg PRODUCTION_PLANNED=false STAGING_RESULT=failure STAGING_NOTIFY=true 'STAGING_TEXT=t' \
+            STAGING_BODY=b PRODUCTION_RESULT=skipped)"
+          if grep -q '本番には書き込んでいない' <<<"${res}"; then echo "production note without plan" >&2; exit 1; fi
+
           echo "message scripts OK"
 
       - name: Verify the Sentry digest scripts (no network)

@@ -1,20 +1,20 @@
-# occurrence 取り込み (S3 = mvp-definition A-4、staging 限定)
+# occurrence 取り込み (S3 = mvp-definition A-4)
 #
-# 記事のマージ (main で記事の MDX が変わる push) を本 workflow が拾い、記事の索引
-# (article-index.json) を作ってから、その event_data を staging Supabase へ upsert する。
-# 索引はコミットしない派生物で、`pnpm ingest:occurrences` が最初に作る (apps/frontend/package.json)。
+# 記事のマージ (main で記事の MDX が変わる push) を本 workflow が拾い、作品と会場の一覧
+# (revolution-templates の YAML) を DB に反映してから (seed)、記事の event_data から企画・開催を
+# staging → production の順に取り込む。手順の中身は composite action `.github/actions/sync-and-ingest`
+# (revolution-templates の YAML のマージでも、同じ action を templates 側の workflow が呼ぶ)。
 #
-# - 取り込み先は **staging のみ** (2026-08-15 BOSS 確定)。production の
-#   service role key / DB password は CI に置かない。規約が実測で固まってから広げる
-# - 接続は既存 secrets (SUPABASE_STG_PROJECT_ID / SUPABASE_STG_DB_PASSWORD) から
-#   Session Pooler URL を構築する (deploy-supabase-migrations.yml と同方式)。
-#   新規 secret の追加は不要
-# - 人手キューは Job Summary + artifact (ingest-queue.json) で BOSS が確認する。
+# - 書き込みは取り込み専用のロール ingest_writer で行う (migration 0034)。パスワードは環境ごとの secret
+#   (SUPABASE_STG_INGEST_DB_PASSWORD / SUPABASE_PROD_INGEST_DB_PASSWORD)。postgres のパスワードは使わない
+# - production は staging が成功した時だけ書く。同じコミットで本番の migration
+#   (Deploy Supabase Migrations) が走っていれば、それが成功するのを待つ (スキーマが先に揃うように)
+# - 人手キューは Job Summary + artifact (ingest-queue-report-<環境>) で確認する。
 #   捌き方: one-more-time/docs/operations/occurrence-ingest-runbook.md (private)
-# - Slack: 取り込みが失敗した時と、対応が要る人手キューがある時に、本番系へメンション付きで 1 通送る。
-#   dry-run は送らない。main 以外の ref からの dispatch はテストモード (開発系・[TEST]・メンションなし)。
-#   振り分けの詳細は .github/scripts/notify/ingest-result-message.sh
-name: Ingest Occurrences (staging)
+# - Slack: 取り込みが失敗した時と、対応が要る人手キューがある時に、2 つの環境の結果をまとめて
+#   本番系へメンション付きで 1 通送る。dry-run は送らない。main 以外の ref からの dispatch は
+#   テストモード (開発系・[TEST]・メンションなし)。文面は .github/scripts/notify/ingest-result-message.sh
+name: Ingest Occurrences
 
 on:
   push:
@@ -28,6 +28,11 @@ on:
       - "apps/ai-writer/lib/utils/date.ts"
   workflow_dispatch:
     inputs:
+      target:
+        description: "取り込み先 (both は staging → production の順。production は main からだけ動く)"
+        type: choice
+        options: [staging, production, both]
+        default: staging
       dry_run:
         description: "dry-run (計画とキューの表示のみ、書き込みなし)"
         type: boolean
@@ -36,96 +41,205 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ingest-staging
-  cancel-in-progress: false
+env:
+  # push は実書き込み (この式は 'false' になる)、workflow_dispatch は dry_run 入力に従う
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
 
 jobs:
-  ingest:
+  staging:
+    if: github.event_name == 'push' || inputs.target == 'staging' || inputs.target == 'both'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: staging
-    env:
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_STG_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_STG_PROJECT_ID }}
-      # push は実書き込み (この式は 'false' になる)、workflow_dispatch は dry_run 入力
-      # (boolean の入力。env では 'true' / 'false' の文字列になる) に従う。
-      # 取り込みと Slack 通知の両方が読む
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-
+    # 書き込む run だけを環境ごとに 1 つのグループで順に流す。待っている書き込みの job は、後の書き込みの
+    # run に置き換えられる (concurrency の既定) が、後の run が全件を取り込むので抜けは出ない。dry-run は
+    # run ごとのグループにして、待っていた書き込みの job を押し出さないようにする (production も同じ)
+    concurrency:
+      group: ingest-staging-${{ inputs.dry_run && github.run_id || 'write' }}
+      cancel-in-progress: false
+    outputs:
+      notify: ${{ steps.msg.outputs.notify }}
+      text: ${{ steps.msg.outputs.text }}
+      body: ${{ steps.msg.outputs.body }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      # 作品と会場の一覧 (YAML) は private のリポジトリにある。読み取り専用の deploy key で取得する
+      - name: Checkout templates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: ".tool-versions"
-          cache: "pnpm"
+          repository: ${{ github.repository_owner }}/revolution-templates
+          ssh-key: ${{ secrets.TEMPLATES_DEPLOY_KEY }}
+          path: .templates-src
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Sync masters and ingest occurrences
+        id: sync
+        uses: ./.github/actions/sync-and-ingest
+        with:
+          target: staging
+          dry-run: ${{ env.DRY_RUN }}
+          project-ref: ${{ secrets.SUPABASE_STG_PROJECT_ID }}
+          db-password: ${{ secrets.SUPABASE_STG_INGEST_DB_PASSWORD }}
+          templates-path: .templates-src
 
-      - name: Build staging Session Pooler URL
-        # deploy-supabase-migrations.yml の構築 step を踏襲 (percent-encode + mask)
-        run: |
-          set -euo pipefail
-          if [ -z "${SUPABASE_DB_PASSWORD:-}" ]; then
-            echo "::error title=Missing secret::SUPABASE_STG_DB_PASSWORD is empty or unset."
-            exit 1
-          fi
-          if [ -z "${SUPABASE_PROJECT_REF:-}" ]; then
-            echo "::error title=Missing secret::SUPABASE_STG_PROJECT_ID is empty or unset."
-            exit 1
-          fi
-          PASSWORD_ENCODED=$(jq -rn --arg p "$SUPABASE_DB_PASSWORD" '$p|@uri')
-          echo "::add-mask::$PASSWORD_ENCODED"
-          INGEST_DATABASE_URL="postgresql://postgres.${SUPABASE_PROJECT_REF}:${PASSWORD_ENCODED}@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres"
-          echo "::add-mask::$INGEST_DATABASE_URL"
-          echo "INGEST_DATABASE_URL=$INGEST_DATABASE_URL" >> "$GITHUB_ENV"
-
-      - name: Ingest occurrences
-        id: ingest
-        working-directory: apps/frontend
-        # 通常は 20 秒程度。止まった時に、後の通知 step の時間を job の上限 (10 分) に残す
-        # (タイムアウトした step の outcome は failure)
-        timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          if [ "${DRY_RUN}" = "true" ]; then
-            pnpm ingest:occurrences --dry-run
-          else
-            pnpm ingest:occurrences
-          fi
-
-      - name: Upload manual-review queue
+      # この環境の文面を作り、job の出力で notify の job へ渡す。待っている間に置き換えられた job は
+      # step が動かないので、文面を作らない (後の run が全件を取り込むので、知らせることは無い)
+      - name: Build the Slack message
+        id: msg
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        env:
+          JOB_STATUS: ${{ job.status }}
+          INGEST_OUTCOME: ${{ steps.sync.outputs.ingest-outcome }}
+          QUEUE_ACTIONABLE: ${{ steps.sync.outputs.queue-actionable }}
+          QUEUE_WARNINGS: ${{ steps.sync.outputs.queue-warnings }}
+          QUEUE_BREAKDOWN: ${{ steps.sync.outputs.queue-breakdown }}
+          TARGET: staging
+        run: bash .github/scripts/notify/ingest-result-message.sh
+
+  production:
+    needs: staging
+    # staging を通した時は、staging が成功した時だけ。production だけを手で動かした時は staging は skipped。
+    # 本番は main からの実行だけ (dry-run も含む)。ブランチのコードに、本番に書けるパスワードを渡さない。
+    # この条件を変えたら、notify の job の PRODUCTION_PLANNED と警告の step も合わせる
+    if: >-
+      !cancelled()
+      && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both')
+      && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
+    runs-on: ubuntu-latest
+    # 本番の migration を待つ時間 (最長 45 分) を含む
+    timeout-minutes: 70  # migration を待つ 45 分 + seed と取り込みの上限 (各 5.5 分) + install
+    environment: production
+    concurrency:
+      group: ingest-production-${{ inputs.dry_run && github.run_id || 'write' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # 同じコミットの本番の migration の run を読む
+      actions: read
+    outputs:
+      notify: ${{ steps.msg.outputs.notify }}
+      text: ${{ steps.msg.outputs.text }}
+      body: ${{ steps.msg.outputs.body }}
+    steps:
+      # 文面の script を使うので、migration を待つ前に checkout する (待ちで落ちた時も文面を作れるように)
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: ingest-queue-report
-          path: apps/frontend/ingest-queue.json
-          if-no-files-found: ignore
-          retention-days: 30
+          persist-credentials: false
+
+      # 記事と migration を同じ PR でマージすると、2 つの workflow が同時に走る。取り込みは新しい列を
+      # 使うことがあるので、本番の migration が終わって成功してから書く。migration の run が無ければ待たない
+      # (migration の workflow は push の時点で run が作られる。この job は staging の後に動くので、
+      # その時点で run が無ければ、このコミットに migration は無い)
+      - name: Wait for the production migration of this commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list -R "$REPO" --workflow deploy-supabase-migrations.yml --commit "$SHA" \
+            --event push --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run_id" ]; then
+            echo "このコミットの本番の migration はありません"
+            exit 0
+          fi
+          echo "本番の migration (run $run_id) を待ちます"
+          # migration の run は、前の migration の run の後ろで待つことがある (concurrency)。
+          # 1 つの run が最長 13 分ほどなので、2 つ分と待ちを見て 45 分待つ
+          # gh の一時的な失敗 (rate limit・通信) では止めず、次の回で読み直す
+          for _ in $(seq 1 135); do
+            status=$(gh run view "$run_id" -R "$REPO" --json status --jq .status || true)
+            [ "$status" = "completed" ] && break
+            sleep 20
+          done
+          # job 名 deploy-production は deploy-supabase-migrations.yml の job の名前 (変えたらここも直す)
+          conclusion=$(gh run view "$run_id" -R "$REPO" --json status,jobs \
+            --jq 'if .status != "completed" then "timeout" else ([.jobs[] | select(.name == "deploy-production") | .conclusion] | first // "missing") end' \
+            || echo "unknown")
+          if [ "$conclusion" = "cancelled" ]; then
+            # migration の workflow の concurrency で、後の push の run に置き換えられた時。後の push の
+            # 取り込みが、その migration の後に全件を取り込む
+            echo "::error title=Production migration cancelled::本番の migration (run $run_id) が cancelled のため、本番には取り込みません。後の push の run に置き換えられた時は、その run の取り込みが全件を入れます。そうでなければ、migration を確かめてから target=production で手動実行してください。"
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "::error title=Production migration not successful::本番の migration (run $run_id) の deploy-production が ${conclusion} のため、本番には取り込みません。migration を直してから、この workflow を target=production で手動実行してください。"
+            exit 1
+          fi
+          echo "本番の migration は成功しました"
+
+      - name: Checkout templates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/revolution-templates
+          ssh-key: ${{ secrets.TEMPLATES_DEPLOY_KEY }}
+          path: .templates-src
+          persist-credentials: false
+
+      - name: Sync masters and ingest occurrences
+        id: sync
+        uses: ./.github/actions/sync-and-ingest
+        with:
+          target: production
+          dry-run: ${{ env.DRY_RUN }}
+          project-ref: ${{ secrets.SUPABASE_PROD_PROJECT_ID }}
+          db-password: ${{ secrets.SUPABASE_PROD_INGEST_DB_PASSWORD }}
+          templates-path: .templates-src
 
       - name: Build the Slack message
         id: msg
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
-          INGEST_OUTCOME: ${{ steps.ingest.outcome }}
-          QUEUE_ACTIONABLE: ${{ steps.ingest.outputs.queue_actionable }}
-          QUEUE_WARNINGS: ${{ steps.ingest.outputs.queue_warnings }}
-          QUEUE_BREAKDOWN: ${{ steps.ingest.outputs.queue_breakdown }}
-          TARGET: staging
+          INGEST_OUTCOME: ${{ steps.sync.outputs.ingest-outcome }}
+          QUEUE_ACTIONABLE: ${{ steps.sync.outputs.queue-actionable }}
+          QUEUE_WARNINGS: ${{ steps.sync.outputs.queue-warnings }}
+          QUEUE_BREAKDOWN: ${{ steps.sync.outputs.queue-breakdown }}
+          TARGET: production
         run: bash .github/scripts/notify/ingest-result-message.sh
 
+  notify:
+    needs: [staging, production]
+    # dry-run は送らない (人が dispatch して結果を見ている)
+    if: always() && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout notify scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      # main 以外から production を選んだ時は、production の job が動かない。黙って飛ばさず、注意を残す
+      - name: Warn that production runs only from main
+        if: github.ref != 'refs/heads/main' && (inputs.target == 'production' || inputs.target == 'both')
+        run: echo "::warning title=Production skipped::production への取り込みは main からだけ動きます。このブランチの実行では production に触れていません。"
+
+      - name: Build the Slack message
+        id: msg
+        env:
+          STAGING_RESULT: ${{ needs.staging.result }}
+          STAGING_NOTIFY: ${{ needs.staging.outputs.notify }}
+          STAGING_TEXT: ${{ needs.staging.outputs.text }}
+          STAGING_BODY: ${{ needs.staging.outputs.body }}
+          PRODUCTION_RESULT: ${{ needs.production.result }}
+          PRODUCTION_NOTIFY: ${{ needs.production.outputs.notify }}
+          PRODUCTION_TEXT: ${{ needs.production.outputs.text }}
+          PRODUCTION_BODY: ${{ needs.production.outputs.body }}
+          # production に書く予定だった実行か (staging の失敗で production が skipped になったことを伝えるため)
+          PRODUCTION_PLANNED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.target == 'production' || inputs.target == 'both') }}
+        run: bash .github/scripts/notify/ingest-result-combined.sh
+
       - name: Notify Slack
-        if: always() && steps.msg.outputs.notify == 'true'
+        if: steps.msg.outputs.notify == 'true'
         uses: ./.github/actions/slack-notify
         with:
           token: ${{ secrets.SLACK_BOT_TOKEN }}

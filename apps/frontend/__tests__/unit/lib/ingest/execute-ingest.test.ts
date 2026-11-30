@@ -118,12 +118,10 @@ function makeTxDb(options: { failOnEventSlug?: string } = {}) {
           };
         }
         calls.push({ op: 'insert', table, values });
-        // occurrences の insert は直接 await され、event_titles 等は
-        // onConflictDoNothing() が await されるため、両対応の thenable を返す
+        // occurrences の insert は onConflictDoUpdate()、event_titles 等は onConflictDoNothing() が await される
         return {
           onConflictDoNothing: () => Promise.resolve(undefined),
-          then: (resolve: (value: undefined) => unknown) =>
-            Promise.resolve(undefined).then(resolve),
+          onConflictDoUpdate: () => Promise.resolve(undefined),
         };
       },
     }),
