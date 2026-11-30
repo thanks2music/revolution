@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { EmptyState } from '@/components/molecules/EmptyState';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata } from '@/lib/metadata';
-import { titleKindLabel } from '@/lib/title/contracts';
+import { titleMediaLabels } from '@/lib/title/contracts';
 import { listTitleDetails } from '@/lib/title/queries';
 import { getTitleUrl } from '@/lib/title/title-url';
 
@@ -62,9 +62,14 @@ export default async function TitlesPage() {
                     className="flex flex-wrap items-center gap-2 rounded-2xl border border-(--line-soft) bg-bg-elevated p-3 shadow-xs transition-colors hover:border-primary-300"
                   >
                     <span className="font-display font-bold text-ink-strong">{title.name}</span>
-                    <span className="rounded-md bg-bg-tinted px-1.5 py-0.5 font-display text-xs tracking-wide text-primary-700">
-                      {titleKindLabel(title.kind)}
-                    </span>
+                    {titleMediaLabels(title.media).map((label) => (
+                      <span
+                        key={label}
+                        className="rounded-md bg-bg-tinted px-1.5 py-0.5 font-display text-xs tracking-wide text-primary-700"
+                      >
+                        {label}
+                      </span>
+                    ))}
                     <span aria-hidden="true" className="ml-auto text-ink-muted">
                       ›
                     </span>

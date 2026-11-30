@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { EventTypeSlugSchema } from './category';
 import { EVENT_SLUG_REGEX } from './event';
 import { EventDataOccurrenceSchema } from './mdx-frontmatter';
+import { MediaTypeEnum } from './media-type';
 import { TITLE_SLUG_REGEX } from './title';
 
 /**
@@ -18,26 +19,10 @@ import { TITLE_SLUG_REGEX } from './title';
  */
 
 /**
- * メディアタイプ enum。`MediaType` type は `z.infer<typeof MediaTypeEnum>` で derive し、
- * hand-maintained TS union との drift を回避する (追加/削除は本ファイルのみで完結)。
+ * メディアタイプ enum。値の定義は `media-type.ts` (記事の frontmatter・DB と共有するため)。
+ * 既存の import 先を変えないよう、ここから re-export する。
  */
-export const MediaTypeEnum = z.enum([
-  'anime',
-  'anime_movie',
-  'manga',
-  'game',
-  'vtuber',
-  'youtuber',
-  'idol',
-  'utaite',
-  'voice_actor',
-  'vocaloid',
-  'character',
-  'movie',
-  'drama',
-  'tokusatsu',
-  'other',
-]);
+export { MediaTypeEnum };
 
 /**
  * 原作タイプ enum。`SourceType` type は `z.infer<typeof SourceTypeEnum>` で derive し、
@@ -71,6 +56,15 @@ const WorkEntrySchema = z.object({
    */
   title_en: z.string().nullable(),
   is_primary: z.boolean(),
+  /**
+   * この作品の媒体 (2026-11-30 追加)。コラボの作品ごとに違う (例: YouTuber とキャラクター)。
+   * 記事の `event_data.title_media` の元になる。判断できなければ null。
+   *
+   * `.catch(null)`: JSON Schema では必須のまま (strict mode)、読む時は項目が無い・知らない値でも null にする。
+   * 作品ごとの媒体は補助の情報なので、これのために抽出全体を寛容な読み取りへ落とさない
+   * (スキーマで縛らない Anthropic の応答や、プロンプトにまだ項目が無い間)
+   */
+  media_type: MediaTypeEnum.nullable().catch(null),
 });
 
 const StoreSchema = z.object({

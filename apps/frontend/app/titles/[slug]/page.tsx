@@ -37,7 +37,7 @@ import { getEventUrl } from '@/lib/event/event-url';
 import { getAllArticles } from '@/lib/mdx/articles';
 import { generateContentMetadata } from '@/lib/metadata';
 import { selectTitleArticles } from '@/lib/title/article-links';
-import { titleKindLabel } from '@/lib/title/contracts';
+import { titleMediaLabels } from '@/lib/title/contracts';
 import { getTitleHubData, listTitleParams } from '@/lib/title/queries';
 import {
   getTitleArticlesUrl,
@@ -125,9 +125,19 @@ export default async function TitlePage(props: TitlePageProps) {
         </nav>
 
         <header className="mb-12">
-          <span className="inline-flex items-center rounded-full bg-bg-tinted px-3 py-1 font-display text-xs tracking-wide text-primary-700">
-            {titleKindLabel(title.kind)}
-          </span>
+          {/* 媒体は複数ありうる (漫画とアニメなど)。無い作品は出さない */}
+          {title.media.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="媒体">
+              {titleMediaLabels(title.media).map((label) => (
+                <li
+                  key={label}
+                  className="inline-flex items-center rounded-full bg-bg-tinted px-3 py-1 font-display text-xs tracking-wide text-primary-700"
+                >
+                  {label}
+                </li>
+              ))}
+            </ul>
+          )}
           <h1 className="mt-3 font-display text-3xl font-bold leading-tight text-ink-strong md:text-4xl/10">
             {title.name}
           </h1>

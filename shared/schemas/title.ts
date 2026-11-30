@@ -2,11 +2,12 @@ import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 
 import { titles } from './db/titles';
+import { TitleMediaEnum } from './media-type';
 
 /**
  * Schema-SDD 真実源: titles の zod 契約 (Layer1)
  *
- * titles master の slug / name / name_kana / kind のバリデーション真実源。
+ * titles master の slug / name / name_kana / kind / media のバリデーション真実源。
  * AI Writer / Frontend から再利用される。
  *
  * - `TITLE_SLUG_REGEX` は URL 正準を守る制約。`shared/schemas/db/titles.ts`
@@ -44,8 +45,9 @@ export const TITLE_KIND_VALUES = [
 ] as const;
 
 /**
- * titles 行の select スキーマ。DB の NOT NULL 制約 (slug / name / kind /
- * created_at) と nullable (name_kana) をそのまま zod 側でも保持する。
+ * titles 行の select スキーマ。DB の NOT NULL 制約 (slug / name / media / media_locked /
+ * created_at) と nullable (name_kana / kind) をそのまま zod 側でも保持する。
+ * kind は 2026-11-30 から NULL 可 (媒体の集まり media に置き換え中)。
  */
 export const TitleSchema = createSelectSchema(titles);
 
@@ -56,13 +58,15 @@ export const TitleSchema = createSelectSchema(titles);
  * - slug: ASCII lowercase + ハイフンのみ + 先頭/末尾/連続ハイフン禁止
  * - name: trim 後に空でない (`'   '` を拒否)
  * - name_kana: 任意 (null/undefined OK)。値ありの場合は空文字拒否 (`''` を拒否)
- * - kind: `TITLE_KIND_VALUES` の literal union
+ * - kind: `TITLE_KIND_VALUES` の literal union。NULL 可・省略可 (2026-11-30、media に置き換え中)
+ * - media: `TITLE_MEDIA_VALUES` の配列 (DB の CHECK と二段防御)。省略時は DB の既定値 (空)
  */
 export const TitleInsertSchema = createInsertSchema(titles, {
   slug: z.string().regex(TITLE_SLUG_REGEX, 'ASCII lowercase + hyphen, no leading/trailing/consecutive hyphen'),
   name: z.string().trim().min(1, 'name required (non-blank)'),
   nameKana: z.string().min(1, 'name_kana must be non-empty when present').nullable().optional(),
-  kind: z.enum(TITLE_KIND_VALUES),
+  kind: z.enum(TITLE_KIND_VALUES).nullable().optional(),
+  media: z.array(TitleMediaEnum).optional(),
 });
 
 export type Title = z.infer<typeof TitleSchema>;

@@ -59,7 +59,7 @@ const TITLE_ROW = {
   slug: 'detective-conan',
   name: '名探偵コナン',
   nameKana: null,
-  kind: 'manga',
+  media: ['manga'],
 };
 
 const EVENT_TITLE_ROWS = [
@@ -138,7 +138,7 @@ describe('listTitleDetails', () => {
     mockCreatePublicClient.mockReturnValue(
       makeClient({
         titles: {
-          data: [TITLE_ROW, { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, kind: 'other' }],
+          data: [TITLE_ROW, { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, media: [] }],
           error: null,
         },
       }),
@@ -147,7 +147,7 @@ describe('listTitleDetails', () => {
     const { listTitleDetails } = await importQueries();
     await expect(listTitleDetails()).resolves.toEqual([
       TITLE_ROW,
-      { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, kind: 'other' },
+      { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, media: [] },
     ]);
   });
 
@@ -174,7 +174,7 @@ describe('listTitleParams / listTitleDetails の集合一致', () => {
     const calls: { method: string; args: unknown[] }[] = [];
     const rows = [
       TITLE_ROW,
-      { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, kind: 'other' },
+      { slug: 'pochacco', name: 'ポチャッコ', nameKana: null, media: [] },
     ];
     mockCreatePublicClient.mockReturnValue(makeClient({ titles: { data: rows, error: null } }, calls));
 

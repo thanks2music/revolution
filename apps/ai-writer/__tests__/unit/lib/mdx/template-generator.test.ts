@@ -457,6 +457,21 @@ describe('serializeFrontmatter — event_data nested YAML round-trip (Sprint C-�
     expect(parsed.event_data?.title_slugs).toEqual(['sample-work']);
   });
 
+  it('event_data.title_media (作品ごとの媒体) の round-trip', () => {
+    const withTitleMedia: MdxFrontmatter = {
+      ...baseFrontmatter,
+      event_data: {
+        primary_category_slug: 'collabo-cafe',
+        title_slugs: ['dozle', 'hapidanbui'],
+        title_media: { dozle: ['youtuber'], hapidanbui: ['character', 'anime'] },
+      },
+    };
+    const serialized = serializeFrontmatter(withTitleMedia);
+    expect(serialized).toContain('  title_media:\n    dozle: ["youtuber"]\n    hapidanbui: ["character", "anime"]');
+    const parsed = buildRoundTripContent(withTitleMedia);
+    expect(parsed.event_data?.title_media).toEqual({ dozle: ['youtuber'], hapidanbui: ['character', 'anime'] });
+  });
+
   it('event_data.occurrences[] を含む nested YAML の round-trip (Q4=C 由来の中核ケース)', () => {
     const withOccurrences: MdxFrontmatter = {
       ...baseFrontmatter,

@@ -51,12 +51,23 @@ describe('取り込み専用のロール ingest_writer', () => {
   it('取り込みと seed が使う upsert と改名ができる', async () => {
     await asIngestWriter(sql, async (tx) => {
       const [title] = await tx`
-        INSERT INTO titles (slug, name, kind) VALUES ('test-ingest-writer-title', 'テスト作品', 'anime')
+        INSERT INTO titles (slug, name, kind, media) VALUES ('test-ingest-writer-title', 'テスト作品', 'anime', '{anime}')
         ON CONFLICT (slug) DO UPDATE SET name = excluded.name RETURNING id`;
       await tx`
         INSERT INTO titles (slug, name, kind) VALUES ('test-ingest-writer-title', 'テスト作品 改', 'anime')
         ON CONFLICT (slug) DO UPDATE SET name = excluded.name`;
       await tx`UPDATE titles SET slug = 'test-ingest-writer-title2' WHERE id = ${title.id}`;
+      // 作品の媒体 (0035): seed は手書きの media を固定、無ければ和集合で足す。取り込みも和集合で足す
+      await tx`
+        INSERT INTO titles (slug, name, kind, media, media_locked)
+        VALUES ('test-ingest-writer-title2', 'テスト作品 改', 'anime', '{manga}', false)
+        ON CONFLICT (slug) DO UPDATE SET
+          media = CASE WHEN excluded.media_locked THEN excluded.media
+            ELSE ARRAY(SELECT m FROM unnest(titles.media || excluded.media) WITH ORDINALITY AS t(m, i) GROUP BY m ORDER BY min(i)) END,
+          media_locked = excluded.media_locked`;
+      const [withMedia] = await tx`SELECT media FROM titles WHERE id = ${title.id}`;
+      expect(withMedia.media).toEqual(['anime', 'manga']);
+      await tx`INSERT INTO titles (slug, name, media) VALUES ('test-ingest-writer-title3', '辞書から作る作品', '{youtuber}')`;
       await tx`
         INSERT INTO title_aliases (alias, title_id) VALUES ('test-ingest-writer-alias', ${title.id})
         ON CONFLICT DO NOTHING`;

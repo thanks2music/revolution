@@ -11,7 +11,7 @@ import { EventDataSchema } from '@revolution/schemas/mdx-frontmatter';
 
 function buildValidExtractionResponse() {
   return {
-    works: [{ title: 'テスト作品', title_en: null, is_primary: true }],
+    works: [{ title: 'テスト作品', title_en: null, is_primary: true, media_type: null }],
     store: { name: 'テスト店舗', multiple_locations: null },
     メディアタイプ: 'anime',
     原作タイプ: 'manga_based',
@@ -269,5 +269,22 @@ describe('extraction-response schema — event types are the five', () => {
     // 受け皿の `other` は補助タグとして意味を持たない。
     payload.event_data.supplementary_category_slugs = ['other'];
     expect(ExtractionResponseSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe('extraction-response schema — works[].media_type (2026-11-30)', () => {
+  it('作品ごとの媒体を受け取り、項目が無い・知らない値は null にする (抽出全体を落とさない)', () => {
+    const base = buildValidExtractionResponse();
+    const withMedia = { ...base, works: [{ title: 'テスト作品', title_en: null, is_primary: true, media_type: 'youtuber' }] };
+    const withoutKey = { ...base, works: [{ title: 'テスト作品', title_en: null, is_primary: true }] };
+    const unknownValue = { ...base, works: [{ title: 'テスト作品', title_en: null, is_primary: true, media_type: 'podcast' }] };
+
+    const parsedWithMedia = ExtractionResponseSchema.safeParse(withMedia);
+    expect(parsedWithMedia.success && parsedWithMedia.data.works[0].media_type).toBe('youtuber');
+    for (const payload of [withoutKey, unknownValue]) {
+      const parsed = ExtractionResponseSchema.safeParse(payload);
+      expect(parsed.success).toBe(true);
+      expect(parsed.success && parsed.data.works[0].media_type).toBeNull();
+    }
   });
 });

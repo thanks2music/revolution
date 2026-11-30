@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+
+import { TITLE_MEDIA_VALUES } from '../media-type';
 
 /**
  * Schema-SDD 真実源 (DB レイヤ): public.titles
@@ -20,6 +22,11 @@ import { bigint, check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
  * - `kind` は作品種別の enum。CHECK 制約で許容値を 5 値に固定
  *   (`anime` / `manga` / `game` / `novel` / `other`)。将来追加時は
  *   migration で CHECK を DROP → ADD の 1 migration で対応する。
+ * - `kind` は 2026-11-30 から NULL 可 (媒体の集まり `media` に置き換え中。列の削除は別の Issue)。
+ *   辞書の手書きの作品で `kind` だけがある物は、seed が `media` に写す。
+ * - `media` は作品の媒体の集まり (2026-11-30、`shared/schemas/media-type.ts` の `TITLE_MEDIA_VALUES`)。
+ *   記事の `event_data.title_media` から取り込みが和集合で貯める。`media_locked` が true の作品は、
+ *   手書きの辞書の `media` が正で、取り込みは足さない (seed がその値で置き換える)。
  * - `created_at` は SSoT v3 全テーブル共通の運用パターン (profiles / venues /
  *   events / occurrences / reviews すべてに付与済) を踏襲。
  *
@@ -49,7 +56,9 @@ export const titles = pgTable(
     slug: text('slug').notNull().unique(),
     name: text('name').notNull(),
     nameKana: text('name_kana'),
-    kind: text('kind').notNull(),
+    kind: text('kind'),
+    media: text('media').array().notNull().default(sql`'{}'::text[]`),
+    mediaLocked: boolean('media_locked').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -70,6 +79,11 @@ export const titles = pgTable(
     check(
       'titles_kind_allowed',
       sql`${table.kind} in ('anime','manga','game','novel','other')`,
+    ),
+    // Layer2: DB CHECK。media の要素は TITLE_MEDIA_VALUES のどれか (zod と二段防御)
+    check(
+      'titles_media_allowed',
+      sql`${table.media} <@ ${sql.raw(`ARRAY[${TITLE_MEDIA_VALUES.map((v) => `'${v}'`).join(',')}]::text[]`)}`,
     ),
   ],
 );

@@ -74,12 +74,14 @@ begin
 end $$;
 
 -- ── 作品 ──────────────────────────────────────────────────────────────
-insert into public.titles (slug, name, name_kana, kind)
-values ('seed-kaiju-nichijou', 'シード怪獣の日常', 'しーどかいじゅうのにちじょう', 'anime')
+-- media は作品の媒体の集まり (migration 0035)。作品ページのラベルはここから出す
+insert into public.titles (slug, name, name_kana, kind, media)
+values ('seed-kaiju-nichijou', 'シード怪獣の日常', 'しーどかいじゅうのにちじょう', 'anime', '{anime,manga}')
 on conflict (slug) do update
   set name = excluded.name,
       name_kana = excluded.name_kana,
-      kind = excluded.kind;
+      kind = excluded.kind,
+      media = excluded.media;
 
 -- ── 会場 ──────────────────────────────────────────────────────────────
 -- 4 件目 (online-seed) は venue_id を使わずに venue_label だけで開催を表す
