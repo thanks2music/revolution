@@ -70,9 +70,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               {CATCH_COPY_SHORT}
             </p>
           )}
-          <div className="hidden md:block">
-            <PcNav />
-          </div>
+          <PcNav />
         </div>
 
         {/*
@@ -95,9 +93,7 @@ const Header = ({ variant = 'default' }: { variant?: HeaderVariant }) => {
               <HeaderSearchForm />
             </Suspense>
           </div>
-          <div className="hidden md:block">
-            <AuthNav />
-          </div>
+          <AuthNav />
           <HeaderAuthSlot />
         </div>
       </div>

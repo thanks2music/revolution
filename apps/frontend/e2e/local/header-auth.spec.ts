@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 import { sessionCookiesFor } from '../../test-support/member-session';
 import {
@@ -18,6 +18,15 @@ test.use({ viewport: { width: 390, height: 844 } });
 const header = (page: Page) => page.getByRole('banner');
 const loginLink = (page: Page) => header(page).getByRole('link', { name: 'ログイン', exact: true });
 const menuButton = (page: Page) => header(page).getByLabel('メニューを開閉');
+
+/** Server Action の呼び出し (POST に Next-Action のヘッダー) を受けて、handle に任せる。ほかは通す */
+async function onServerAction(page: Page, handle: (route: Route) => Promise<void>) {
+  await page.route('**/*', route =>
+    route.request().method() === 'POST' && route.request().headers()['next-action']
+      ? handle(route)
+      : route.continue()
+  );
+}
 
 test.describe('ログインしていない時', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -45,10 +54,8 @@ test.describe('ログインしていない時', () => {
     // ログイン状態を取る Server Action (POST に Next-Action のヘッダー) を遅らせる
     let release!: () => void;
     const held = new Promise<void>(resolve => (release = resolve));
-    await page.route('**/*', async route => {
-      if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
-        await held;
-      }
+    await onServerAction(page, async route => {
+      await held;
       await route.continue();
     });
 
@@ -144,11 +151,7 @@ test.describe('メニューからログアウトする', () => {
     await menuButton(page).click();
 
     // ログイン状態を取り終えた後の Server Action (ここではログアウト) を落とす
-    await page.route('**/*', route =>
-      route.request().method() === 'POST' && route.request().headers()['next-action']
-        ? route.abort()
-        : route.continue()
-    );
+    await onServerAction(page, route => route.abort());
     const menu = page.getByRole('navigation', { name: 'グローバルナビゲーション (モバイル)' });
     await menu.getByRole('button', { name: 'ログアウト' }).click();
 
@@ -270,11 +273,7 @@ test.describe('PC のヘッダー', () => {
       await page.goto('/articles');
       await page.getByRole('button', { name: 'アカウントのメニュー' }).click();
 
-      await page.route('**/*', route =>
-        route.request().method() === 'POST' && route.request().headers()['next-action']
-          ? route.abort()
-          : route.continue()
-      );
+      await onServerAction(page, route => route.abort());
       await page.getByRole('menuitem', { name: 'ログアウト' }).click();
 
       await expect(page.getByRole('menuitem', { name: /ログアウトに失敗しました/ })).toBeVisible();

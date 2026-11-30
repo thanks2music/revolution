@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * PC のヘッダーの右端 (Figma の PC/Header の「ログイン=前 / 済み / 読み込み中」)。
+ * PC のヘッダーの右端 (Figma の PC/Header の「ログイン=前 / 済み / 読み込み中」。md 以上で出す)。
  *
  * - 読み込み中: ボタンと同じ大きさのスケルトン。取得の前に「ログイン」を出すと、ログイン済みの人にも
  *   一瞬見える
@@ -22,7 +22,12 @@ import { Lock, MoreHorizontal } from 'lucide-react';
 
 import { useAuthNav } from '@/components/molecules/AuthNavProvider';
 import { LoginLink } from '@/components/molecules/LoginLink';
-import { MENU_ITEM } from '@/components/molecules/PcNav';
+import {
+  FOCUS_RING,
+  MENU_CONTENT,
+  MENU_ITEM,
+  MENU_SIDE_OFFSET,
+} from '@/components/molecules/header-menu-styles';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +40,9 @@ import { useSignOut } from '@/lib/auth/use-sign-out';
 import { ACCOUNT_ITEMS, PREPARING_SUFFIX } from '@/lib/site-nav';
 import { cn } from '@/lib/utils';
 
-const FOCUS_RING =
-  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
-
 export function AuthNav() {
   return (
-    <div className="flex w-[110px] shrink-0 items-center justify-end">
+    <div className="hidden w-[110px] shrink-0 items-center justify-end md:flex">
       <SlotContent />
     </div>
   );
@@ -86,7 +88,7 @@ function AccountMenu() {
         >
           <MoreHorizontal aria-hidden="true" className="size-5" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={6} className="w-[220px] p-1.5">
+        <DropdownMenuContent align="end" sideOffset={MENU_SIDE_OFFSET} className={MENU_CONTENT}>
           {ACCOUNT_ITEMS.map(item =>
             item.preparing ? (
               // デザインはあるがまだ作っていない項目 (用語「準備中」)。押せない灰色
@@ -120,8 +122,7 @@ function AccountMenu() {
           >
             {signOut.label}
             {signOut.error && (
-              // 項目にフォーカスがある間も赤のままにする (項目の class が中の文字の色を上書きするため !)
-              <span className="text-xs text-status-cancelled!">{signOut.error}</span>
+              <span className="text-xs text-status-cancelled">{signOut.error}</span>
             )}
           </DropdownMenuItem>
         </DropdownMenuContent>

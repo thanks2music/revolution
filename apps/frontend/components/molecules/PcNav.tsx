@@ -10,17 +10,22 @@ import {
   DropdownMenuLinkItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  FOCUS_RING,
+  MENU_CONTENT,
+  MENU_ITEM,
+  MENU_SIDE_OFFSET,
+} from '@/components/molecules/header-menu-styles';
 import { EXPLORE_ITEMS, MAIN_ITEMS } from '@/lib/site-nav';
 import { cn } from '@/lib/utils';
 
-const NAV_LINK =
-  'font-display inline-flex min-h-10 items-center text-sm font-bold tracking-wide text-ink-strong transition-colors hover:text-primary-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
-
-/** メニューの中の項目 (Figma の「探す ▾」「⋯」の行。高さ 41・左右 18) */
-export const MENU_ITEM = 'px-[18px] py-2.5 text-sm text-ink-strong';
+const NAV_LINK = cn(
+  'font-display inline-flex min-h-10 items-center text-sm font-bold tracking-wide text-ink-strong transition-colors hover:text-primary-600',
+  FOCUS_RING
+);
 
 /**
- * PC のヘッダーのナビ (Figma の PC/Header)。探す ▾ / 新着記事 / 口コミを書く / マイページ (ログイン済みだけ)。
+ * PC のヘッダーのナビ (Figma の PC/Header。md 以上で出す)。探す ▾ / 新着記事 / 口コミを書く / マイページ (ログイン済みだけ)。
  * 項目は SP のメニューと同じ `lib/site-nav.ts` を使う。
  *
  * マイページはログイン状態が決まってから出す (取得前とログイン前は出さない。one-more-time #377)。
@@ -29,7 +34,10 @@ export const MENU_ITEM = 'px-[18px] py-2.5 text-sm text-ink-strong';
 export function PcNav() {
   const { status } = useAuthNav();
   return (
-    <nav aria-label="グローバルナビゲーション" className="flex items-center gap-5 lg:gap-6">
+    <nav
+      aria-label="グローバルナビゲーション"
+      className="hidden items-center gap-5 md:flex lg:gap-6"
+    >
       <ExploreMenu />
       {MAIN_ITEMS.map(item => (
         <Link key={item.href} href={item.href} className={NAV_LINK}>
@@ -60,7 +68,7 @@ function ExploreMenu() {
         探す
         <ChevronDown aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={6} className="w-[220px] p-1.5">
+      <DropdownMenuContent align="start" sideOffset={MENU_SIDE_OFFSET} className={MENU_CONTENT}>
         {EXPLORE_ITEMS.map(item => (
           <DropdownMenuLinkItem
             key={item.href}
