@@ -68,7 +68,9 @@ export function planTitleAdditions(
 
       added.add(slug);
       const oldSlug = entry.aliases.find(
-        (alias) => alias !== slug && TITLE_SLUG_REGEX.test(alias) && snapshot.titleIdBySlug.has(alias),
+        // 旧い slug が今の辞書でほかの作品の slug でもある時は改名しない (その作品の行を奪わない)
+        (alias) =>
+          alias !== slug && TITLE_SLUG_REGEX.test(alias) && !dictionary.has(alias) && snapshot.titleIdBySlug.has(alias),
       );
       if (oldSlug !== undefined) plan.renames.push({ from: oldSlug, to: entry.slug });
       else plan.titles.push({ slug: entry.slug, name: entry.name });

@@ -149,6 +149,15 @@ export const EXPECTED_MEDIA_TYPE_LABELS: Record<z.infer<typeof MediaTypeEnum>, s
 };
 
 /**
+ * 媒体の値 → §6.2 の日本語表記。知らない値は undefined。
+ * templates の YAML にまだラベルが無い値 (媒体の値は revolution が先に増やす) のフォールバックと、
+ * 作品ページの媒体のラベルに使う (2026-11-30)
+ */
+export function canonicalMediaTypeLabel(value: string): string | undefined {
+  return (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string | undefined>)[value];
+}
+
+/**
  * 両方 miss 時の最終フォールバック値 (§6.2 「両方 miss の場合: 「作品」で代用」準拠)。
  */
 export const MEDIA_FORM_FALLBACK_LABEL = '作品';

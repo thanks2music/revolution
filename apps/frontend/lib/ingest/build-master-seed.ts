@@ -13,7 +13,7 @@
  * 2. `name` の正規化形も alias に入れる (正式名でも引けるように)
  * 3. 別エンティティ間で alias が衝突したら seed を止める (collisions として返す)
  */
-import { TITLE_MEDIA_VALUES, type TitleMedia } from '@revolution/schemas/media-type';
+import { TITLE_MEDIA_VALUES, TitleMediaEnum, type TitleMedia } from '@revolution/schemas/media-type';
 import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 
@@ -74,10 +74,6 @@ export interface SeedPlan {
   collisions: Array<{ table: 'title_aliases' | 'venue_aliases'; alias: string; slugs: string[] }>;
   /** slug 形式違反・kind 不正など。1 件でもあれば seed を実行してはいけない。 */
   errors: string[];
-}
-
-function isTitleMedia(value: string): value is TitleMedia {
-  return (TITLE_MEDIA_VALUES as readonly string[]).includes(value);
 }
 
 /** kind (1 値の旧い種別) → 媒体。other は媒体を持たない */
@@ -146,7 +142,7 @@ export function buildMasterSeed(
       );
       continue;
     }
-    const invalidMedia = (entry.media ?? []).filter((value) => !isTitleMedia(value));
+    const invalidMedia = (entry.media ?? []).filter((value) => !TitleMediaEnum.safeParse(value).success);
     if (entry.media !== undefined && (entry.media.length === 0 || invalidMedia.length > 0)) {
       plan.errors.push(
         `titles["${name}"]: media は ${TITLE_MEDIA_VALUES.join('/')} から 1 つ以上 (不正: ${invalidMedia.join(', ') || '空'})`,

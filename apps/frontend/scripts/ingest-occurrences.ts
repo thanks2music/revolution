@@ -208,9 +208,7 @@ async function main(): Promise<void> {
 
     // DB に無い作品のうち、辞書にある物を作る (人手のキューに残るのは辞書にも無い作品だけになる)
     const dictionary = loadTitleDictionary();
-    const additions = dictionary
-      ? planTitleAdditions(articles, snapshot, dictionary)
-      : { titles: [], renames: [], titleAliases: [] };
+    const additions = planTitleAdditions(articles, snapshot, dictionary ?? new Map());
     if (!dictionary) console.log('辞書から作る作品: TEMPLATES_SOURCE_PATH が無いため作らない');
     else {
       console.log(`辞書から作る作品: ${additions.titles.length} 件${additions.titles.length > 0 ? ` (${additions.titles.map((t) => `${t.slug} ${t.name}`).join(', ')})` : ''}`);

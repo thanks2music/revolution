@@ -1,5 +1,5 @@
 import { EventSchema as EventRowSchema } from '@revolution/schemas/event';
-import { EXPECTED_MEDIA_TYPE_LABELS } from '@revolution/schemas/media-form-mapping';
+import { canonicalMediaTypeLabel } from '@revolution/schemas/media-form-mapping';
 import { TitleSchema as TitleRowSchema } from '@revolution/schemas/title';
 import { z } from 'zod';
 
@@ -31,11 +31,11 @@ export const TITLE_DETAIL_COLUMNS = 'slug, name, nameKana:name_kana, media';
 
 /**
  * 作品の媒体 (`titles.media`) → 表示ラベル。媒体の表記は記事のリード文と同じ対訳
- * (`EXPECTED_MEDIA_TYPE_LABELS`) を使う。未知の値はそのまま出す (落とさない。DB CHECK が許容値を守っている前提)。
+ * (`canonicalMediaTypeLabel`) を使う。未知の値はそのまま出す (落とさない。DB CHECK が許容値を守っている前提)。
  * 媒体が無い作品は空の配列 (ラベルを出さない)。
  */
 export function titleMediaLabels(media: readonly string[]): string[] {
-  return media.map((value) => (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string>)[value] ?? value);
+  return media.map((value) => canonicalMediaTypeLabel(value) ?? value);
 }
 
 /**

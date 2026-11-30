@@ -46,7 +46,7 @@ import * as path from 'path';
 import yaml from 'js-yaml';
 import { z } from 'zod';
 
-import { EXPECTED_MEDIA_TYPE_LABELS } from '@revolution/schemas/media-form-mapping';
+import { canonicalMediaTypeLabel } from '@revolution/schemas/media-form-mapping';
 
 /**
  * メディアタイプ設定の型定義
@@ -283,7 +283,7 @@ export class MediaTypeMapperService {
   getLabel(mediaType: string): string {
     return (
       this.config.media_type_mappings[mediaType]?.label ||
-      (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string>)[mediaType] ||
+      canonicalMediaTypeLabel(mediaType) ||
       mediaType
     );
   }

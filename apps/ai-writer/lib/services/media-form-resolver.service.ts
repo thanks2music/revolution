@@ -33,7 +33,7 @@ import * as path from 'path';
 import yaml from 'js-yaml';
 
 import {
-  EXPECTED_MEDIA_TYPE_LABELS,
+  canonicalMediaTypeLabel,
   MediaFormMappingConfigSchema,
   MEDIA_FORM_FALLBACK_LABEL,
   type MediaFormMappingConfig,
@@ -125,8 +125,7 @@ export class MediaFormResolverService {
       ];
       // YAML にラベルが無い値は §6.2 の対訳を使う (媒体の値は revolution が先に増やし、templates が後から
       // ラベルを足すため。MediaTypeMapperService.getLabel と同じフォールバック)
-      const label =
-        mediaTypeEntry?.label ?? (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string | undefined>)[メディアタイプ];
+      const label = mediaTypeEntry?.label ?? canonicalMediaTypeLabel(メディアタイプ);
       if (label && label !== MEDIA_FORM_FALLBACK_LABEL) {
         return label;
       }
