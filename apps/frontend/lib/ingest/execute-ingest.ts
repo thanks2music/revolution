@@ -6,7 +6,7 @@
  * - **event 単位のトランザクション**: 1 event の失敗が他 event の取り込みを止めない
  * - 冪等: events は slug、occurrences は (event_id, slug) を自然キーに upsert
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/postgres-js';
 
 import { categories } from '@revolution/schemas/db/categories';
@@ -19,7 +19,11 @@ import { titles } from '@revolution/schemas/db/titles';
 import { venueAliases } from '@revolution/schemas/db/venue-aliases';
 import { venues } from '@revolution/schemas/db/venues';
 
+import type { TitleMedia } from '@revolution/schemas/media-type';
+
 import type { IngestPlan, MasterSnapshot } from './plan-ingest';
+import type { TitleAdditionPlan } from './plan-title-additions';
+import { unionMedia } from './title-media-sql';
 
 type Db = ReturnType<typeof drizzle>;
 
@@ -191,4 +195,89 @@ export async function executePlan(db: Db, plan: IngestPlan): Promise<ExecuteResu
   }
 
   return result;
+}
+
+/**
+ * 辞書から作る作品・改名する作品と、その別名を書く (2026-11-30)。1 つのトランザクションで書く。
+ * 作品は slug、別名は alias を自然キーに、既にあれば何もしない (同時に走った取り込みや seed と重なっても冪等)。
+ * 改名は、旧い slug の行があり新しい slug の行が無い時だけ行う。
+ * @returns 作った作品と改名した作品の数 (既にあった物は数えない)
+ */
+export async function executeTitleAdditions(
+  db: Db,
+  plan: TitleAdditionPlan
+): Promise<{ created: number; renamed: number }> {
+  if (plan.titles.length === 0 && plan.renames.length === 0) return { created: 0, renamed: 0 };
+  return db.transaction(async (tx) => {
+    let renamed = 0;
+    for (const { from, to } of plan.renames) {
+      const rows = await tx
+        .update(titles)
+        .set({ slug: to })
+        .where(
+          and(
+            eq(titles.slug, from),
+            sql`NOT EXISTS (SELECT 1 FROM ${titles} t WHERE t.slug = ${to})`
+          )
+        )
+        .returning({ id: titles.id });
+      renamed += rows.length;
+    }
+    const inserted =
+      plan.titles.length > 0
+        ? await tx
+            .insert(titles)
+            .values(plan.titles)
+            .onConflictDoNothing({ target: titles.slug })
+            .returning({ id: titles.id })
+        : [];
+    const slugs = [...plan.titles.map((t) => t.slug), ...plan.renames.map((r) => r.to)];
+    const rows = await tx
+      .select({ id: titles.id, slug: titles.slug })
+      .from(titles)
+      .where(inArray(titles.slug, slugs));
+    const idBySlug = new Map(rows.map((r) => [r.slug, r.id]));
+    const aliasRows = plan.titleAliases.flatMap(({ alias, titleSlug }) => {
+      const titleId = idBySlug.get(titleSlug);
+      return titleId === undefined ? [] : [{ alias, titleId }];
+    });
+    if (aliasRows.length > 0) await tx.insert(titleAliases).values(aliasRows).onConflictDoNothing();
+    return { created: inserted.length, renamed };
+  });
+}
+
+/**
+ * 作品の媒体に、記事から集めた媒体を和集合で足す (2026-11-30)。媒体を固定した作品 (media_locked) と、
+ * もう全部持っている作品は書かない。
+ * @returns 媒体が増えた作品の数
+ */
+export async function applyTitleMedia(
+  db: Db,
+  mediaByTitle: ReadonlyMap<number, TitleMedia[]>
+): Promise<number> {
+  if (mediaByTitle.size === 0) return 0;
+  // 1 つのトランザクションで書く (途中で失敗した時に、一部の作品だけ書いた状態を残さない)
+  return db.transaction(async (tx) => {
+    let updated = 0;
+    for (const [titleId, media] of mediaByTitle) {
+      // drizzle は配列の値を ($1, $2) に展開するので、ARRAY[...] で組む
+      const added = sql`ARRAY[${sql.join(
+        media.map((value) => sql`${value}`),
+        sql`, `
+      )}]::text[]`;
+      const rows = await tx
+        .update(titles)
+        .set({ media: unionMedia(sql`${titles.media}`, added) })
+        .where(
+          and(
+            eq(titles.id, titleId),
+            eq(titles.mediaLocked, false),
+            sql`NOT (${titles.media} @> ${added})`
+          )
+        )
+        .returning({ id: titles.id });
+      updated += rows.length;
+    }
+    return updated;
+  });
 }

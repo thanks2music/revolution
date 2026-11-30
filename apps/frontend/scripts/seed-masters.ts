@@ -49,6 +49,7 @@ import {
   type VenueMasterYaml,
 } from '../lib/ingest/build-master-seed';
 import { normalizeAlias } from '../lib/ingest/normalize-alias';
+import { unionMedia } from '../lib/ingest/title-media-sql';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const VERIFY = process.argv.includes('--verify');
@@ -104,7 +105,9 @@ async function main(): Promise<void> {
   const plan = buildMasterSeed(titleYaml, venueYaml);
 
   console.log('--- seed 実行計画 ---');
-  console.log(`titles:        ${plan.titles.length} 件 (kind 付きエントリのみ)`);
+  console.log(
+    `titles:        ${plan.titles.length} 件 (kind か media のある手書きのエントリ。media を固定: ${plan.titles.filter((t) => t.mediaLocked).length} 件)`,
+  );
   console.log(`title_aliases: ${plan.titleAliases.length} 件 (正規化済み)`);
   console.log(`venues:        ${plan.venues.length} 件`);
   console.log(`venue_aliases: ${plan.venueAliases.length} 件 (正規化済み)`);
@@ -170,7 +173,14 @@ async function main(): Promise<void> {
               .values(plan.titles)
               .onConflictDoUpdate({
                 target: titles.slug,
-                set: { name: sql`excluded.name`, kind: sql`excluded.kind` },
+                set: {
+                  name: sql`excluded.name`,
+                  kind: sql`excluded.kind`,
+                  // 手書きの media がある作品は置き換えて固定する。無い作品は、取り込みが貯めた媒体に kind から写した
+                  // 値を足す (貯めた媒体を消さない)
+                  media: sql`CASE WHEN excluded.media_locked THEN excluded.media ELSE ${unionMedia(sql`"titles"."media"`, sql`excluded.media`)} END`,
+                  mediaLocked: sql`excluded.media_locked`,
+                },
               })
               .returning({ id: titles.id, slug: titles.slug })
           : [];

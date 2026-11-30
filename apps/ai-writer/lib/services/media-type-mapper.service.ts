@@ -46,6 +46,8 @@ import * as path from 'path';
 import yaml from 'js-yaml';
 import { z } from 'zod';
 
+import { canonicalMediaTypeLabel } from '@revolution/schemas/media-form-mapping';
+
 /**
  * メディアタイプ設定の型定義
  */
@@ -269,7 +271,9 @@ export class MediaTypeMapperService {
    * @returns 日本語ラベル（例: 'アイドル', 'アニメ'）
    *
    * @description
-   * 未定義のメディアタイプの場合は、そのまま返却します。
+   * YAML にラベルが無い値は、§6.2 の対訳 (`EXPECTED_MEDIA_TYPE_LABELS`) を使う。媒体の値は revolution が先に
+   * 増やし、templates の YAML が後からラベルを足すため、その間に英語の slug が本文に出ないようにする。
+   * どちらにも無い値は、そのまま返却します。
    *
    * @example
    * mapper.getLabel('idol')    // → 'アイドル'
@@ -277,7 +281,11 @@ export class MediaTypeMapperService {
    * mapper.getLabel('unknown') // → 'unknown'
    */
   getLabel(mediaType: string): string {
-    return this.config.media_type_mappings[mediaType]?.label || mediaType;
+    return (
+      this.config.media_type_mappings[mediaType]?.label ||
+      canonicalMediaTypeLabel(mediaType) ||
+      mediaType
+    );
   }
 
   /**

@@ -17,6 +17,19 @@ describe('TitleInsertSchema', () => {
     ).not.toThrow();
   });
 
+  it('accepts a title without kind (kind is nullable since media replaced it) and a media list', () => {
+    expect(TitleInsertSchema.parse({ slug: 'dozle', name: 'ドズル社', media: ['youtuber'] })).toMatchObject({
+      media: ['youtuber'],
+    });
+    expect(TitleInsertSchema.parse({ slug: 'dozle', name: 'ドズル社', kind: null }).kind).toBeNull();
+  });
+
+  it('rejects media outside the title media values (other is not a title media)', () => {
+    for (const media of [['other'], ['podcast']]) {
+      expect(() => TitleInsertSchema.parse({ slug: 'dozle', name: 'ドズル社', media })).toThrow();
+    }
+  });
+
   it('accepts optional name_kana', () => {
     expect(() =>
       TitleInsertSchema.parse({

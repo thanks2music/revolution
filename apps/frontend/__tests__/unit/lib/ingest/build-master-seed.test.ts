@@ -11,7 +11,7 @@ const emptyVenues: VenueMasterYaml = { venues: {} };
 const emptyTitles: TitleRomajiYaml = { titles: {} };
 
 describe('buildMasterSeed', () => {
-  it('kind を持つ TitleEntry だけを titles の seed 対象にする', () => {
+  it('kind か media を持つ TitleEntry だけを titles の seed 対象にする', () => {
     const plan = buildMasterSeed(
       {
         titles: {
@@ -23,7 +23,9 @@ describe('buildMasterSeed', () => {
       emptyVenues,
     );
 
-    expect(plan.titles).toEqual([{ slug: 'jujutsu-kaisen', name: '呪術廻戦', kind: 'manga' }]);
+    expect(plan.titles).toEqual([
+      { slug: 'jujutsu-kaisen', name: '呪術廻戦', kind: 'manga', media: ['manga'], mediaLocked: false },
+    ]);
     expect(plan.errors).toEqual([]);
   });
 
@@ -109,6 +111,36 @@ describe('buildMasterSeed', () => {
         address: null,
       },
     ]);
+  });
+
+  it('手書きの media は固定 (mediaLocked)、kind だけなら kind から写す (other は媒体なし)', () => {
+    const plan = buildMasterSeed(
+      {
+        titles: {
+          僕のヒーローアカデミア: { slug: 'my-hero-academia', kind: 'manga', media: ['manga', 'anime', 'manga'] },
+          ドズル社: { slug: 'dozle', media: ['youtuber'] },
+          ポチャッコ: { slug: 'pochacco', kind: 'other' },
+        },
+      },
+      { venues: {} },
+    );
+    expect(plan.errors).toEqual([]);
+    expect(plan.titles).toEqual([
+      { slug: 'my-hero-academia', name: '僕のヒーローアカデミア', kind: 'manga', media: ['manga', 'anime'], mediaLocked: true },
+      { slug: 'dozle', name: 'ドズル社', kind: null, media: ['youtuber'], mediaLocked: true },
+      { slug: 'pochacco', name: 'ポチャッコ', kind: 'other', media: [], mediaLocked: false },
+    ]);
+  });
+
+  it('media の不正値と空の media を errors に集める', () => {
+    const plan = buildMasterSeed(
+      { titles: { 作品D: { slug: 'work-d', media: ['anime', 'other'] }, 作品E: { slug: 'work-e', media: [] } } },
+      { venues: {} },
+    );
+    expect(plan.titles).toEqual([]);
+    expect(plan.errors).toHaveLength(2);
+    expect(plan.errors[0]).toContain('不正: other');
+    expect(plan.errors[1]).toContain('不正: 空');
   });
 
   it('kind の不正値と slug の形式違反を errors に集める (seed 停止条件)', () => {

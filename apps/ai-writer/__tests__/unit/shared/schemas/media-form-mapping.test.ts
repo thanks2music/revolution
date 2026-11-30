@@ -3,7 +3,7 @@
  *
  * Focus:
  * - EXPECTED_ORIGINAL_TYPE_LABELS が SourceTypeEnum 全 16 種を網羅
- * - EXPECTED_MEDIA_TYPE_LABELS が MediaTypeEnum 全 15 種を網羅 (utaite 含む)
+ * - EXPECTED_MEDIA_TYPE_LABELS が MediaTypeEnum 全 23 種を網羅 (utaite と 2026-11-30 追加の 8 種を含む)
  * - `null` 値 (曖昧値の fallback 指示) が §6.2 定義通り (studio_production / original_with_creator / other)
  * - MediaFormMappingConfigSchema の schema shape が YAML config を parse できる
  */
@@ -50,11 +50,11 @@ describe('EXPECTED_ORIGINAL_TYPE_LABELS (§6.2 原作タイプ 16 種)', () => {
   });
 });
 
-describe('EXPECTED_MEDIA_TYPE_LABELS (§6.2 メディアタイプ 15 種、utaite 含む)', () => {
+describe('EXPECTED_MEDIA_TYPE_LABELS (§6.2 メディアタイプ 23 種)', () => {
   const allMediaTypes = MediaTypeEnum.options;
 
-  it('covers all MediaTypeEnum members (15 種、utaite 含む)', () => {
-    expect(allMediaTypes).toHaveLength(15);
+  it('covers all MediaTypeEnum members (23 種)', () => {
+    expect(allMediaTypes).toHaveLength(23);
     for (const key of allMediaTypes) {
       expect(EXPECTED_MEDIA_TYPE_LABELS).toHaveProperty(key);
     }
@@ -78,6 +78,17 @@ describe('EXPECTED_MEDIA_TYPE_LABELS (§6.2 メディアタイプ 15 種、utait
     expect(EXPECTED_MEDIA_TYPE_LABELS.tokusatsu).toBe('特撮');
   });
 
+  it('provides labels for the media added on 2026-11-30', () => {
+    expect(EXPECTED_MEDIA_TYPE_LABELS.musician).toBe('ミュージシャン');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.sports).toBe('スポーツ');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.novel).toBe('小説');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.stage).toBe('舞台');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.picture_book).toBe('絵本');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.art).toBe('アート');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.comedian).toBe('お笑い芸人');
+    expect(EXPECTED_MEDIA_TYPE_LABELS.tv_program).toBe('テレビ番組');
+  });
+
   it('provides fallback label for "other" media type', () => {
     expect(EXPECTED_MEDIA_TYPE_LABELS.other).toBe('作品');
   });
@@ -92,7 +103,7 @@ describe('MEDIA_FORM_FALLBACK_LABEL', () => {
 describe('MediaFormMappingConfigSchema', () => {
   /**
    * Zod v4 の `z.record(z.enum([...]), value)` は exhaustive record (全 enum values を key として要求)。
-   * media_type_mappings は 15 keys (utaite 含む)、original_type_labels は 16 keys 全て必須。
+   * original_type_labels は 16 keys 全て必須。media_type_mappings は `z.partialRecord` で、一部の値だけでよい。
    * `EXPECTED_MEDIA_TYPE_LABELS` / `EXPECTED_ORIGINAL_TYPE_LABELS` の canonical map をベースに mock を組む。
    */
   const validConfig = {
@@ -132,6 +143,12 @@ describe('MediaFormMappingConfigSchema', () => {
       last_updated: '2026/07/19',
     });
     expect(result.success).toBe(false);
+  });
+
+  it('accepts media_type_mappings without labels for some media (templates adds them later)', () => {
+    const { musician: _musician, sports: _sports, ...withoutNew } = validConfig.media_type_mappings;
+    const result = MediaFormMappingConfigSchema.safeParse({ ...validConfig, media_type_mappings: withoutNew });
+    expect(result.success).toBe(true);
   });
 
   it('rejects unknown media type slug in media_type_mappings', () => {

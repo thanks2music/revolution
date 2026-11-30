@@ -140,12 +140,39 @@ export function inheritEventKeys(eventData: EventData | undefined, keys: EventKe
     );
   }
 
+  if (merged.title_media) {
+    const titleMedia = alignTitleMediaKeys(merged.title_media, eventData.title_slugs, merged.title_slugs);
+    if (titleMedia) merged.title_media = titleMedia;
+    else delete merged.title_media;
+  }
+
   // 作り直した eventData は parseAndNormalizeEventData で同じスキーマを通っているので、ここで失敗するのは引き継いだ値が原因のときだけ
   if (!EventDataSchema.safeParse(merged).success) {
     return { eventData, kept: [], changes: [], rejected: '引き継ぐと event_data 全体が今の形式に合わなくなる' };
   }
   const rejected = invalid.length > 0 ? `既存の記事の値が今の形式に合わない項目は引き継がなかった (${invalid.join(', ')})` : null;
   return { eventData: merged, kept, changes, rejected };
+}
+
+/**
+ * `title_media` (作品ごとの媒体) のキーを、引き継いだ `title_slugs` に合わせる (2026-11-30)。
+ * 作り直した `title_slugs` にあって引き継いだ方に無い slug が 1 つ、その逆も 1 つだけなら、その 2 つを対応づけて
+ * キーを置き換える。それ以外の、引き継いだ `title_slugs` に無いキーは対応が決まらないので捨てる (推測で埋めない)。
+ * 何も残らなければ undefined
+ */
+export function alignTitleMediaKeys(
+  titleMedia: NonNullable<EventData['title_media']>,
+  rebuiltSlugs: readonly string[],
+  finalSlugs: readonly string[],
+): EventData['title_media'] {
+  const dropped = rebuiltSlugs.filter((slug) => !finalSlugs.includes(slug));
+  const restored = finalSlugs.filter((slug) => !rebuiltSlugs.includes(slug));
+  const rename = dropped.length === 1 && restored.length === 1 ? new Map([[dropped[0], restored[0]]]) : new Map();
+  const entries = Object.entries(titleMedia).flatMap(([slug, media]) => {
+    const key = finalSlugs.includes(slug) ? slug : rename.get(slug);
+    return key === undefined ? [] : [[key, media] as const];
+  });
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 /**

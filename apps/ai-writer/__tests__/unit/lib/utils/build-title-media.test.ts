@@ -1,0 +1,106 @@
+import { buildTitleMedia, SOURCE_TYPE_MEDIA } from '@/lib/utils/build-title-media';
+
+const dictionary: Record<string, string> = {
+  僕のヒーローアカデミア: 'my-hero-academia',
+  ドズル社: 'dozle',
+  はぴだんぶい: 'hapidanbui',
+};
+const slugOfTitle = (title: string) => dictionary[title] ?? null;
+
+describe('buildTitleMedia', () => {
+  it('主の作品に、メディアタイプと原作タイプから寄せた媒体をまとめる (原作が漫画のアニメ)', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: '僕のヒーローアカデミア', is_primary: true, media_type: 'anime' }],
+        titleSlugs: ['my-hero-academia'],
+        primaryMediaType: 'anime',
+        sourceType: 'manga_based',
+        slugOfTitle,
+      }),
+    ).toEqual({ 'my-hero-academia': ['anime', 'manga'] });
+  });
+
+  it('コラボの作品ごとに別の媒体を持つ (主の作品だけに抽出のメディアタイプを足す)', () => {
+    expect(
+      buildTitleMedia({
+        works: [
+          { title: 'ドズル社', is_primary: true, media_type: 'youtuber' },
+          { title: 'はぴだんぶい', is_primary: false, media_type: 'character' },
+        ],
+        titleSlugs: ['dozle', 'hapidanbui'],
+        primaryMediaType: 'youtuber',
+        sourceType: 'youtuber',
+        slugOfTitle,
+      }),
+    ).toEqual({ dozle: ['youtuber'], hapidanbui: ['character'] });
+  });
+
+  it('どちらとも取れる原作タイプは足さない', () => {
+    for (const sourceType of ['studio_production', 'original_with_creator', 'illustrator_based', 'other']) {
+      expect(SOURCE_TYPE_MEDIA[sourceType]).toBeUndefined();
+    }
+    expect(
+      buildTitleMedia({
+        works: [{ title: 'ドズル社', is_primary: true, media_type: null }],
+        titleSlugs: ['dozle'],
+        primaryMediaType: 'anime_movie',
+        sourceType: 'studio_production',
+        slugOfTitle,
+      }),
+    ).toEqual({ dozle: ['anime_movie'] });
+  });
+
+  it('other と知らない値は入れず、何も残らなければ undefined', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: 'ドズル社', is_primary: true, media_type: 'podcast' }],
+        titleSlugs: ['dozle'],
+        primaryMediaType: 'other',
+        sourceType: 'other',
+        slugOfTitle,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('辞書に無い作品は、作品が 1 つの時だけ title_slugs の先頭を使う', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: '新しい作品', is_primary: true, media_type: 'game' }],
+        titleSlugs: ['new-work'],
+        slugOfTitle,
+      }),
+    ).toEqual({ 'new-work': ['game'] });
+
+    expect(
+      buildTitleMedia({
+        works: [
+          { title: 'ドズル社', is_primary: true, media_type: 'youtuber' },
+          { title: '新しい作品', is_primary: false, media_type: 'game' },
+        ],
+        titleSlugs: ['dozle', 'new-work'],
+        slugOfTitle,
+      }),
+    ).toEqual({ dozle: ['youtuber'] });
+  });
+
+  it('title_slugs に無い slug は入れない (記事の更新で既存の slug に戻した時など)', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: '僕のヒーローアカデミア', is_primary: true, media_type: 'anime' }],
+        titleSlugs: ['boku-no-hero-academia'],
+        slugOfTitle,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('主の作品の印が無ければ先頭を主とみなす', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: '僕のヒーローアカデミア', media_type: null }],
+        titleSlugs: ['my-hero-academia'],
+        primaryMediaType: 'anime',
+        slugOfTitle,
+      }),
+    ).toEqual({ 'my-hero-academia': ['anime'] });
+  });
+});

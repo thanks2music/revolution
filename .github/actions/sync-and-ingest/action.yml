@@ -15,7 +15,8 @@ description: >-
 # パスワードは各環境の secret に入れておく。運用は private の取り込みの運用手順書。
 #
 # dry-run の時は、seed は DB に接続せず計画だけを表示し、取り込みは DB を読んで計画と人手のキューを表示する。
-# seed をしないので、YAML に足したばかりの作品・会場は、dry-run の計画では人手のキューに残って見える。
+# seed をしないので、YAML に足したばかりの作品・会場は、dry-run の計画では人手のキューに残って見える
+# (辞書から取り込みが作る作品は、作る予定として計画に含める)。
 
 inputs:
   target:
@@ -131,6 +132,8 @@ runs:
       env:
         INGEST_DATABASE_URL: ${{ steps.db-url.outputs.database-url }}
         INGEST_TARGET: ${{ inputs.target }}
+        # DB に無い作品のうち、辞書 (手書き + 自動生成) にある物を取り込みが作る
+        TEMPLATES_SOURCE_PATH: ${{ github.workspace }}/${{ inputs.templates-path }}
       run: timeout --kill-after=30s 5m pnpm ingest:occurrences ${SYNC_ARGS:+"$SYNC_ARGS"}
 
     - name: Upload manual-review queue

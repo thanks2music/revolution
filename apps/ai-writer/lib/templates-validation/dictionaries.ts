@@ -8,6 +8,7 @@
 import * as path from 'path';
 import { z } from 'zod';
 import { CATEGORY_SLUG_REGEX } from '@revolution/schemas/category';
+import { TitleMediaListSchema } from '@revolution/schemas/media-type';
 import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 import type { TemplateIssue } from './issues';
@@ -27,6 +28,8 @@ const TitleEntrySchema = z.union([
   z.object({
     slug: SlugSchema,
     kind: z.enum(TITLE_KIND_VALUES).optional(),
+    // 作品の媒体 (2026-11-30)。あれば seed が DB の媒体をこの値で固定する
+    media: TitleMediaListSchema.optional(),
     english_title: NonEmpty.optional(),
     short_title: NonEmpty.optional(),
     aliases: z.array(NonEmpty).optional(),

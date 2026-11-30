@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from '@jest/globals';
 import {
+  alignTitleMediaKeys,
   describeEventKeys,
   findSlugChanges,
   inheritEventKeys,
@@ -121,6 +122,30 @@ describe('更新の PR の名前', () => {
     expect(updatePrTitle('collabo-cafe', '01m4s065g1hchh9d')).toBe(
       '♻️ Update article (AI Writer): collabo-cafe/01m4s065g1hchh9d',
     );
+  });
+});
+
+describe('alignTitleMediaKeys (title_media のキーを引き継いだ title_slugs に合わせる)', () => {
+  it('入れ替わった slug が 1 対 1 ならキーを置き換え、決まらないキーは捨てる', () => {
+    expect(alignTitleMediaKeys({ 'boku-no-hero-academia': ['anime'] }, ['boku-no-hero-academia'], ['my-hero-academia'])).toEqual({
+      'my-hero-academia': ['anime'],
+    });
+    expect(
+      alignTitleMediaKeys({ a: ['anime'], b: ['game'], c: ['manga'] }, ['a', 'b', 'c'], ['a', 'x', 'y']),
+    ).toEqual({ a: ['anime'] });
+    expect(alignTitleMediaKeys({ b: ['game'] }, ['a', 'b'], ['a', 'x', 'y'])).toBeUndefined();
+  });
+
+  it('inheritEventKeys が title_slugs を戻した時、title_media も合わせる', () => {
+    const result = inheritEventKeys(
+      {
+        primary_category_slug: 'collabo-cafe',
+        title_slugs: ['boku-no-hero-academia'],
+        title_media: { 'boku-no-hero-academia': ['anime', 'manga'] },
+      } as never,
+      { title_slugs: ['my-hero-academia'] },
+    );
+    expect(result.eventData?.title_media).toEqual({ 'my-hero-academia': ['anime', 'manga'] });
   });
 });
 

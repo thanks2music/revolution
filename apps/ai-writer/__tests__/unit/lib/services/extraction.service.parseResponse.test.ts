@@ -152,6 +152,22 @@ describe('ExtractionService.parseResponse — Layer 2 safeParse contract', () =>
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it('メディアタイプを返さなかった時だけ、既定値で補ったことを印にする (作品の媒体に使わないため)', async () => {
+    const withMedia = await new ExtractionService(
+      stubTemplateLoader(),
+      stubAiProvider(buildSchemaConformingResponse()),
+    ).extractFromOfficialSite({ primary_official_url: 'https://example.com', page_content: 'stub' });
+    expect(withMedia.メディアタイプ補完).toBeUndefined();
+
+    const { メディアタイプ: _omitted, ...withoutMedia } = JSON.parse(buildSchemaConformingResponse());
+    const defaulted = await new ExtractionService(
+      stubTemplateLoader(),
+      stubAiProvider(JSON.stringify(withoutMedia)),
+    ).extractFromOfficialSite({ primary_official_url: 'https://example.com', page_content: 'stub' });
+    expect(defaulted.メディアタイプ).toBe('anime');
+    expect(defaulted.メディアタイプ補完).toBe(true);
+  });
+
   it('validated path carries event_data object through unchanged (P0 main goal)', async () => {
     const service = new ExtractionService(
       stubTemplateLoader(),

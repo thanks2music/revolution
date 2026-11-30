@@ -1,4 +1,6 @@
+import { MediaTypeEnum, TITLE_MEDIA_VALUES } from '@revolution/schemas/media-type';
 import {
+  EventDataSchema,
   MdxFrontmatterSchema,
   type MdxFrontmatter,
 } from '@revolution/schemas/mdx-frontmatter';
@@ -831,5 +833,32 @@ describe('MdxFrontmatterSchema', () => {
         expect(result.success).toBe(false);
       });
     });
+  });
+});
+
+describe('EventDataSchema.title_media (作品ごとの媒体、2026-11-30)', () => {
+  const base = { primary_category_slug: 'collabo-cafe', title_slugs: ['dozle', 'hapidanbui'] };
+
+  it('作品の slug → 媒体の集まりを受け取る (無くてもよい)', () => {
+    expect(EventDataSchema.safeParse(base).success).toBe(true);
+    const parsed = EventDataSchema.safeParse({ ...base, title_media: { dozle: ['youtuber'], hapidanbui: ['character', 'anime'] } });
+    expect(parsed.success && parsed.data.title_media).toEqual({ dozle: ['youtuber'], hapidanbui: ['character', 'anime'] });
+  });
+
+  it.each([
+    ['other (作品の媒体ではない)', { dozle: ['other'] }],
+    ['知らない値', { dozle: ['podcast'] }],
+    ['空の配列', { dozle: [] }],
+    ['slug の形でないキー', { Dozle: ['youtuber'] }],
+  ])('%s は拒む', (_label, titleMedia) => {
+    expect(EventDataSchema.safeParse({ ...base, title_media: titleMedia }).success).toBe(false);
+  });
+});
+
+describe('media-type (媒体の値)', () => {
+  it('媒体は 23 種で、作品の媒体は other を除く 22 種', () => {
+    expect(MediaTypeEnum.options).toHaveLength(23);
+    expect(TITLE_MEDIA_VALUES).toHaveLength(22);
+    expect(TITLE_MEDIA_VALUES).not.toContain('other');
   });
 });
