@@ -180,6 +180,13 @@ describe('取り込み専用のロール ingest_writer', () => {
     }
   });
 
+  it('private の関数のうち ingest_writer が呼べるのは merge_title だけ (後から足す関数で実行権限を外し忘れた時に気づく)', async () => {
+    const rows = await sql`
+      SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'private' AND has_function_privilege('ingest_writer', p.oid, 'EXECUTE')`;
+    expect(rows.map((r) => r.proname)).toEqual(['merge_title']);
+  });
+
   it('取り込みに関係の無い表 (口コミ・会員) は読めない', async () => {
     await asIngestWriter(sql, async (tx) => {
       await denied(tx, (sp) => sp`SELECT 1 FROM reviews LIMIT 1`);

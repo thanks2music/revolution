@@ -29,7 +29,7 @@
  * - 停止条件 (exit 1): YAML の形式違反 / 別エンティティ間 alias 衝突 (naming doc §3 帰結 3) /
  *   既存 alias 行が別エンティティを指している (黙って付け替えない)
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -107,7 +107,9 @@ async function main(): Promise<void> {
   const titleYaml = loadYamlFile<TitleRomajiYaml>(resolve(configDir, 'title-romaji-mapping.yaml'));
   const venueYaml = loadYamlFile<VenueMasterYaml>(resolve(configDir, 'venue-master.yaml'));
 
-  const plan = buildMasterSeed(titleYaml, venueYaml);
+  const generatedPath = resolve(configDir, 'title-romaji-mapping.generated.yaml');
+  const generatedTitleYaml = existsSync(generatedPath) ? loadYamlFile<TitleRomajiYaml>(generatedPath) : undefined;
+  const plan = buildMasterSeed(titleYaml, venueYaml, generatedTitleYaml);
 
   console.log('--- seed 実行計画 ---');
   console.log(
@@ -171,7 +173,9 @@ async function main(): Promise<void> {
       // --- titles の統合 (シリーズを親にまとめた作品。子の行の企画と別名を親へ移し、子の行を消す。2026-12-02) ---
       // 改名の後、別名の upsert の前に行う (子の行の別名が残ると、別名の衝突の確認で止まる)
       for (const m of renames.merges) {
-        if (await mergeTitleInto(tx, m)) console.log(mergeLine(m));
+        // 計画を作った後に行が消えていたら止める (黙って飛ばすと、子の行の別名が後の衝突の確認で別の理由に見える)
+        if (!(await mergeTitleInto(tx, m))) throw new Error(`titles の統合ができない (行が無い): ${m.from} → ${m.into}`);
+        console.log(mergeLine(m));
       }
 
       // --- titles (自然キー: slug)。drizzle は values([]) で throw するため空配列を避ける

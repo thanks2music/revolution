@@ -119,6 +119,8 @@ function collectAliases(
 export function buildMasterSeed(
   titleYaml: TitleRomajiYaml,
   venueYaml: VenueMasterYaml,
+  /** 自動生成の辞書。そこで作品として定義されている slug を、改名・統合の旧 slug から除くために使う */
+  generatedTitleYaml?: TitleRomajiYaml,
 ): SeedPlan {
   const plan: SeedPlan = {
     titles: [],
@@ -180,10 +182,15 @@ export function buildMasterSeed(
     }
   }
 
-  // 改名の候補から、seed するほかの作品の slug を除く (その行を改名で奪わないため)
-  const plannedTitleSlugs = new Set(plan.titles.map((t) => t.slug));
+  // 改名・統合の候補から、辞書 (手書き・自動生成) で作品として定義されている slug を除く。辞書にまだ自分の項目がある
+  // 作品の行を、改名で奪ったり統合で消したりしないため (取り込みの planTitleAdditions の `!dictionary.has(alias)` と同じ)
+  const dictionarySlugs = new Set(
+    [titleYaml, generatedTitleYaml].flatMap((yaml) =>
+      Object.values(yaml?.titles ?? {}).map((entry) => (typeof entry === 'string' ? entry : entry.slug)),
+    ),
+  );
   plan.titleRenameCandidates = plan.titleRenameCandidates
-    .map((c) => ({ ...c, oldSlugs: c.oldSlugs.filter((old) => !plannedTitleSlugs.has(old)) }))
+    .map((c) => ({ ...c, oldSlugs: c.oldSlugs.filter((old) => !dictionarySlugs.has(old)) }))
     .filter((c) => c.oldSlugs.length > 0);
 
   // --- venues: 全エントリが seed 対象 ---
@@ -249,6 +256,11 @@ export interface TitleRenamePlan {
  * - 新しい slug が DB に無ければ、旧 slug の行の 1 つ目を改名し、残りはその行にまとめる
  * - 新しい slug が DB にあれば、旧 slug の行をすべてその行にまとめる (シリーズを親にまとめた時。2026-12-02)
  * - 同じ旧 slug を 2 つの作品が使おうとしたら止める
+ * - 改名で残す行は、作品名がこの作品の名前と同じ行を優先する。無ければ別名の順
+ *
+ * 子の作品を親にまとめるのは seed だけ (取り込みは旧 slug の行を 1 つ改名するだけで、統合はしない)。
+ * そのため、DB に子の行が 2 つ以上ある親や、親の行が既にある親は、seed の対象 (手書きの辞書で kind か media がある作品)
+ * にする (2026-12-02)
  *
  * @param existing DB の titles の slug → name
  */
@@ -272,7 +284,11 @@ export function planTitleRenames(
     if (mismatched.length > 0 || taken.length > 0) continue;
 
     for (const old of present) claimed.set(old, slug);
-    const [first, ...rest] = present;
+    // 改名で残す行は、作品名がこの作品の名前 (names の先頭) と同じ行を先にする (続編の行を親の行として残さないため)
+    const [first, ...rest] = [...present].sort(
+      (a, b) =>
+        Number(normalizeAlias(existing.get(b)!) === names[0]) - Number(normalizeAlias(existing.get(a)!) === names[0]),
+    );
     const merge = (from: string) => ({ from, fromName: existing.get(from)!, into: slug });
     if (existing.has(slug)) plan.merges.push(merge(first));
     else plan.renames.push({ from: first, to: slug });

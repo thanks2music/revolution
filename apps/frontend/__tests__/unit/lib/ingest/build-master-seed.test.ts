@@ -169,6 +169,22 @@ describe('buildMasterSeed', () => {
 });
 
 describe('titles の改名 (辞書で slug を変えた作品)', () => {
+  it('辞書 (手書きの seed しない作品・自動生成) で作品として定義されている slug は、改名・統合の候補から除く', () => {
+    const plan = buildMasterSeed(
+      {
+        titles: {
+          親: { slug: 'parent', kind: 'manga', aliases: ['child-old', 'child-hand', 'child-generated'] },
+          手書きの子: { slug: 'child-hand' },
+        },
+      },
+      emptyVenues,
+      { titles: { 生成の子: { slug: 'child-generated' } } },
+    );
+    expect(plan.titleRenameCandidates).toEqual([
+      { slug: 'parent', oldSlugs: ['child-old'], names: ['親', 'child-old', 'child-hand', 'child-generated'] },
+    ]);
+  });
+
   it('slug の形の alias を改名の候補にする (日本語の alias と、seed するほかの作品の slug は除く)', () => {
     const plan = buildMasterSeed(
       {
@@ -224,6 +240,15 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
     expect(planTitleRenames([a], new Map([['work-a-old', '作品A'], ['romaji-a', '作品A']]))).toEqual({
       renames: [{ from: 'work-a-old', to: 'work-a-new' }],
       merges: [{ from: 'romaji-a', fromName: '作品A', into: 'work-a-new' }],
+      errors: [],
+    });
+  });
+
+  it('改名で残す行は、作品名がこの作品の名前と同じ行を優先する (続編の行を親の行として残さない)', () => {
+    const series = { slug: 'parent-new', oldSlugs: ['sequel', 'parent-old'], names: ['親', '続編'] };
+    expect(planTitleRenames([series], new Map([['sequel', '続編'], ['parent-old', '親']]))).toEqual({
+      renames: [{ from: 'parent-old', to: 'parent-new' }],
+      merges: [{ from: 'sequel', fromName: '続編', into: 'parent-new' }],
       errors: [],
     });
   });
