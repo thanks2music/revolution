@@ -247,17 +247,24 @@ export async function executeTitleAdditions(
 }
 
 /**
- * 作品 from を作品 into にまとめる (2026-12-02、シリーズは親の slug)。DB の関数 `public.merge_title` (migration 0036) を呼ぶ。
+ * 作品 from を作品 into にまとめる (2026-12-02、シリーズは親の slug)。DB の関数 `private.merge_title` (migration 0036) を呼ぶ。
  *
  * - 企画の結び付き (event_titles) と別名 (title_aliases) を into へ移し (同じ企画が into にも結ばれていれば消す)、
  *   into の媒体を固定していなければ from の媒体を和集合で足し、from の行を消す
  * - 取り込み専用のロール ingest_writer に DELETE を持たせないため、DB の関数にまとめてある
- * - どの行をまとめるかは呼ぶ側が決める (seed は `planTitleRenames` で、作品名の照合を通った物だけ)
+ * - どの行をまとめるかは呼ぶ側が決める (seed は `planTitleRenames` で、作品名の照合を通った物だけ)。
+ *   fromName は呼ぶ側が読んだ子の作品名で、行の作品名と違えば DB の関数が例外で止める
  *
  * @returns まとめたら true。from か into の行が無ければ何もせずに false (再実行しても同じ結果になる)
  */
-export async function mergeTitleInto(db: Pick<Db, 'execute'>, from: string, into: string): Promise<boolean> {
-  const [row] = await db.execute<{ merged: boolean }>(sql`SELECT public.merge_title(${from}, ${into}) AS merged`);
+export async function mergeTitleInto(
+  db: Pick<Db, 'execute'>,
+  merge: { from: string; fromName: string; into: string }
+): Promise<boolean> {
+  const { from, fromName, into } = merge;
+  const [row] = await db.execute<{ merged: boolean }>(
+    sql`SELECT private.merge_title(${from}, ${fromName}, ${into}) AS merged`
+  );
   return row?.merged === true;
 }
 

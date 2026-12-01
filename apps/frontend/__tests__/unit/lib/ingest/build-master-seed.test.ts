@@ -213,8 +213,8 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
     ).toEqual({
       renames: [],
       merges: [
-        { from: 'child-a', into: 'parent' },
-        { from: 'child-c', into: 'parent' },
+        { from: 'child-a', fromName: '子A', into: 'parent' },
+        { from: 'child-c', fromName: '子C', into: 'parent' },
       ],
       errors: [],
     });
@@ -223,7 +223,7 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
   it('新しい slug の行が無く、旧 slug の行が 2 つ以上あれば、1 つ目を改名して残りをまとめる', () => {
     expect(planTitleRenames([a], new Map([['work-a-old', '作品A'], ['romaji-a', '作品A']]))).toEqual({
       renames: [{ from: 'work-a-old', to: 'work-a-new' }],
-      merges: [{ from: 'romaji-a', into: 'work-a-new' }],
+      merges: [{ from: 'romaji-a', fromName: '作品A', into: 'work-a-new' }],
       errors: [],
     });
   });

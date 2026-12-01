@@ -171,7 +171,7 @@ async function main(): Promise<void> {
       // --- titles の統合 (シリーズを親にまとめた作品。子の行の企画と別名を親へ移し、子の行を消す。2026-12-02) ---
       // 改名の後、別名の upsert の前に行う (子の行の別名が残ると、別名の衝突の確認で止まる)
       for (const m of renames.merges) {
-        if (await mergeTitleInto(tx, m.from, m.into)) console.log(mergeLine(m));
+        if (await mergeTitleInto(tx, m)) console.log(mergeLine(m));
       }
 
       // --- titles (自然キー: slug)。drizzle は values([]) で throw するため空配列を避ける

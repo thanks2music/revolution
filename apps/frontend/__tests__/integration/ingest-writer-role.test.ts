@@ -114,7 +114,7 @@ describe('取り込み専用のロール ingest_writer', () => {
     });
   });
 
-  it('作品を親にまとめる関数 merge_title (0036) を呼べ、企画の結び付き・別名・媒体を親へ移して子の行を消す', async () => {
+  it('作品を親にまとめる関数 private.merge_title (0036) を呼べ、企画の結び付き・別名・媒体を親へ移して子の行を消す', async () => {
     await asIngestWriter(sql, async (tx) => {
       const [parent] = await tx`
         INSERT INTO titles (slug, name, media) VALUES ('test-merge-parent', '親', '{manga}') RETURNING id`;
@@ -133,7 +133,18 @@ describe('取り込み専用のロール ingest_writer', () => {
       await denied(tx, (sp) => sp`DELETE FROM titles WHERE id = ${child.id}`);
       await denied(tx, (sp) => sp`DELETE FROM event_titles WHERE title_id = ${child.id}`);
 
-      const [{ merged }] = await tx`SELECT public.merge_title('test-merge-child', 'test-merge-parent') AS merged`;
+      // 子の作品名が、呼ぶ側が読んだ名前と違えば止める (計画の後に行が変わった時や slug の取り違え)
+      await expect(
+        tx.savepoint((sp) => sp`SELECT private.merge_title('test-merge-child', '別の作品', 'test-merge-parent')`),
+      ).rejects.toThrow(/not the expected one/);
+      // 親の行が無ければ何もしない (子の行と結び付きを残す)
+      const [{ merged: noParent }] = await tx`
+        SELECT private.merge_title('test-merge-child', '子', 'test-merge-missing') AS merged`;
+      expect(noParent).toBe(false);
+      const [{ count: kept }] = await tx`SELECT count(*)::int AS count FROM event_titles WHERE title_id = ${child.id}`;
+      expect(kept).toBe(2);
+
+      const [{ merged }] = await tx`SELECT private.merge_title('test-merge-child', '子', 'test-merge-parent') AS merged`;
       expect(merged).toBe(true);
       const links = await tx`SELECT event_id FROM event_titles WHERE title_id = ${parent.id} ORDER BY event_id`;
       expect(links.map((r) => r.event_id)).toEqual([shared.id, childOnly.id].sort((a, b) => Number(a) - Number(b)));
@@ -147,15 +158,24 @@ describe('取り込み専用のロール ingest_writer', () => {
       expect(childRows).toBe(0);
 
       // 2 回目 (子の行が無い) は何もしない
-      const [{ merged: again }] = await tx`SELECT public.merge_title('test-merge-child', 'test-merge-parent') AS merged`;
+      const [{ merged: again }] = await tx`SELECT private.merge_title('test-merge-child', '子', 'test-merge-parent') AS merged`;
       expect(again).toBe(false);
+
+      // 媒体を固定した親には、子の媒体を足さない
+      await tx`INSERT INTO titles (slug, name, media) VALUES ('test-merge-child2', '子2', '{game}')`;
+      await tx`UPDATE titles SET media_locked = true WHERE id = ${parent.id}`;
+      const [{ merged: locked }] = await tx`
+        SELECT private.merge_title('test-merge-child2', '子2', 'test-merge-parent') AS merged`;
+      expect(locked).toBe(true);
+      const [lockedParent] = await tx`SELECT media FROM titles WHERE id = ${parent.id}`;
+      expect(lockedParent.media).toEqual(['manga', 'anime']);
     });
   });
 
   it('merge_title は ingest_writer のほかの API のロール (anon・authenticated・service_role) からは呼べない', async () => {
     for (const role of ['anon', 'authenticated', 'service_role']) {
       const [{ allowed }] = await sql`
-        SELECT has_function_privilege(${role}, 'public.merge_title(text, text)', 'EXECUTE') AS allowed`;
+        SELECT has_function_privilege(${role}, 'private.merge_title(text, text, text)', 'EXECUTE') AS allowed`;
       expect({ role, allowed }).toEqual({ role, allowed: false });
     }
   });

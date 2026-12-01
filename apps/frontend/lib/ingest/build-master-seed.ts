@@ -232,10 +232,11 @@ export interface TitleRenamePlan {
   renames: Array<{ from: string; to: string }>;
   /**
    * 親の作品にまとめる行 (2026-12-02、シリーズは親の slug)。DB の from の行の企画の結び付きと別名を into へ移し、
-   * from の行を消す (`mergeTitleInto`)。改名の後に行う
+   * from の行を消す (`mergeTitleInto`)。改名の後に行う。fromName は計画を作った時に DB から読んだ子の作品名
+   * (DB の関数が、まとめる直前の行と同じかを確かめる)
    */
-  merges: Array<{ from: string; into: string }>;
-  /** 1 件でもあれば seed を実行してはいけない (どちらの行を残すかは人手で決める) */
+  merges: Array<{ from: string; fromName: string; into: string }>;
+  /** 1 件でもあれば seed を実行してはいけない (作品名が違う行や、同じ旧 slug を 2 つの作品が使う時など。人手で解決する) */
   errors: string[];
 }
 
@@ -272,9 +273,10 @@ export function planTitleRenames(
 
     for (const old of present) claimed.set(old, slug);
     const [first, ...rest] = present;
-    if (existing.has(slug)) plan.merges.push({ from: first, into: slug });
+    const merge = (from: string) => ({ from, fromName: existing.get(from)!, into: slug });
+    if (existing.has(slug)) plan.merges.push(merge(first));
     else plan.renames.push({ from: first, to: slug });
-    plan.merges.push(...rest.map((from) => ({ from, into: slug })));
+    plan.merges.push(...rest.map(merge));
   }
   return plan;
 }
