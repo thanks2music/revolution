@@ -34,6 +34,7 @@ import yaml from 'js-yaml';
 
 import {
   canonicalMediaTypeLabel,
+  canonicalOriginalTypeLabel,
   MediaFormMappingConfigSchema,
   MEDIA_FORM_FALLBACK_LABEL,
   type MediaFormMappingConfig,
@@ -136,9 +137,9 @@ export class MediaFormResolverService {
 
     // Step 2: 原作タイプへフォールバック (曖昧値 = null 対訳は skip)
     if (原作タイプ) {
-      const originalLabel = this.config.original_type_labels[
-        原作タイプ as keyof typeof this.config.original_type_labels
-      ];
+      // YAML に無い原作タイプ (revolution が先に足した値) は §6.2 の対訳を使う。YAML の null は曖昧値の指示
+      const labels = this.config.original_type_labels as Record<string, string | null | undefined>;
+      const originalLabel = 原作タイプ in labels ? labels[原作タイプ] : canonicalOriginalTypeLabel(原作タイプ);
       if (originalLabel) {
         return originalLabel;
       }

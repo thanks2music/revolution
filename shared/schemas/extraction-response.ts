@@ -31,6 +31,8 @@ export { MediaTypeEnum };
 export const SourceTypeEnum = z.enum([
   'manga_based',
   'novel_based',
+  // 2026-11-30 追加: 絵本が原作 (表記「絵本」、敬称「先生」)。novel_based だとリード文が「小説」になるため
+  'picture_book_based',
   'original_with_creator',
   'game_creator_based',
   'music_creator_based',

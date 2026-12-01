@@ -2,7 +2,7 @@
  * Layer 1 tests for media-form-mapping schema (§6.2 対訳マップの canonical spec 検証).
  *
  * Focus:
- * - EXPECTED_ORIGINAL_TYPE_LABELS が SourceTypeEnum 全 16 種を網羅
+ * - EXPECTED_ORIGINAL_TYPE_LABELS が SourceTypeEnum 全 17 種を網羅 (2026-11-30 に picture_book_based)
  * - EXPECTED_MEDIA_TYPE_LABELS が MediaTypeEnum 全 23 種を網羅 (utaite と 2026-11-30 追加の 8 種を含む)
  * - `null` 値 (曖昧値の fallback 指示) が §6.2 定義通り (studio_production / original_with_creator / other)
  * - MediaFormMappingConfigSchema の schema shape が YAML config を parse できる
@@ -16,11 +16,11 @@ import {
 } from '@revolution/schemas/media-form-mapping';
 import { MediaTypeEnum, SourceTypeEnum } from '@revolution/schemas/extraction-response';
 
-describe('EXPECTED_ORIGINAL_TYPE_LABELS (§6.2 原作タイプ 16 種)', () => {
+describe('EXPECTED_ORIGINAL_TYPE_LABELS (§6.2 原作タイプ 17 種)', () => {
   const allSourceTypes = SourceTypeEnum.options;
 
-  it('covers all SourceTypeEnum members (16 種)', () => {
-    expect(allSourceTypes).toHaveLength(16);
+  it('covers all SourceTypeEnum members (17 種)', () => {
+    expect(allSourceTypes).toHaveLength(17);
     for (const key of allSourceTypes) {
       expect(EXPECTED_ORIGINAL_TYPE_LABELS).toHaveProperty(key);
     }
@@ -36,6 +36,7 @@ describe('EXPECTED_ORIGINAL_TYPE_LABELS (§6.2 原作タイプ 16 種)', () => {
   it('provides direct Japanese labels for non-ambiguous types', () => {
     expect(EXPECTED_ORIGINAL_TYPE_LABELS.manga_based).toBe('漫画');
     expect(EXPECTED_ORIGINAL_TYPE_LABELS.novel_based).toBe('小説');
+    expect(EXPECTED_ORIGINAL_TYPE_LABELS.picture_book_based).toBe('絵本');
     expect(EXPECTED_ORIGINAL_TYPE_LABELS.game_creator_based).toBe('ゲーム');
     expect(EXPECTED_ORIGINAL_TYPE_LABELS.illustrator_based).toBe('イラスト');
     expect(EXPECTED_ORIGINAL_TYPE_LABELS.music_creator_based).toBe('楽曲');
@@ -103,7 +104,7 @@ describe('MEDIA_FORM_FALLBACK_LABEL', () => {
 describe('MediaFormMappingConfigSchema', () => {
   /**
    * Zod v4 の `z.record(z.enum([...]), value)` は exhaustive record (全 enum values を key として要求)。
-   * original_type_labels は 16 keys 全て必須。media_type_mappings は `z.partialRecord` で、一部の値だけでよい。
+   * original_type_labels と media_type_mappings は `z.partialRecord` で、一部の値だけでよい (templates が後から足す)。
    * `EXPECTED_MEDIA_TYPE_LABELS` / `EXPECTED_ORIGINAL_TYPE_LABELS` の canonical map をベースに mock を組む。
    */
   const validConfig = {
@@ -149,6 +150,11 @@ describe('MediaFormMappingConfigSchema', () => {
     const { musician: _musician, sports: _sports, ...withoutNew } = validConfig.media_type_mappings;
     const result = MediaFormMappingConfigSchema.safeParse({ ...validConfig, media_type_mappings: withoutNew });
     expect(result.success).toBe(true);
+  });
+
+  it('accepts original_type_labels without a newly added source type (templates adds it later)', () => {
+    const { picture_book_based: _picture, ...withoutNew } = validConfig.original_type_labels;
+    expect(MediaFormMappingConfigSchema.safeParse({ ...validConfig, original_type_labels: withoutNew }).success).toBe(true);
   });
 
   it('rejects unknown media type slug in media_type_mappings', () => {

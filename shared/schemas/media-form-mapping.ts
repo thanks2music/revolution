@@ -28,7 +28,7 @@ import { MediaTypeEnum, SourceTypeEnum } from './extraction-response';
  * `MediaTypeEnum` / `SourceTypeEnum` は `extraction-response.ts` から re-use し、hand-maintained
  * TS union との drift を回避する (Sprint C-β P0 で確立した pattern)。
  */
-export const OriginalTypeLabelSchema = z.record(SourceTypeEnum, z.string().nullable());
+export const OriginalTypeLabelSchema = z.partialRecord(SourceTypeEnum, z.string().nullable());
 
 /**
  * メディアタイプ → 日本語表記のマッピング。§6.2 準拠。
@@ -106,6 +106,7 @@ export type OriginalTypeLabel = z.infer<typeof OriginalTypeLabelSchema>;
 export const EXPECTED_ORIGINAL_TYPE_LABELS: Record<z.infer<typeof SourceTypeEnum>, string | null> = {
   manga_based: '漫画',
   novel_based: '小説', // 2026-11-24 に「ライトノベル」から変更 (一般の小説の原作でも誤りにならない表記)
+  picture_book_based: '絵本', // 2026-11-30 追加
   original_with_creator: null, // メディアタイプにフォールバック
   game_creator_based: 'ゲーム',
   illustrator_based: 'イラスト',
@@ -155,6 +156,14 @@ export const EXPECTED_MEDIA_TYPE_LABELS: Record<z.infer<typeof MediaTypeEnum>, s
  */
 export function canonicalMediaTypeLabel(value: string): string | undefined {
   return (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string | undefined>)[value];
+}
+
+/**
+ * 原作タイプ → §6.2 の日本語表記。表に無い値は undefined、曖昧値は null (`EXPECTED_ORIGINAL_TYPE_LABELS` と同じ)。
+ * templates の YAML にまだ無い原作タイプ (revolution が先に足す) のフォールバックに使う (2026-11-30)
+ */
+export function canonicalOriginalTypeLabel(value: string): string | null | undefined {
+  return (EXPECTED_ORIGINAL_TYPE_LABELS as Record<string, string | null | undefined>)[value];
 }
 
 /**
