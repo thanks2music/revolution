@@ -8,7 +8,7 @@
  * ## 解決優先度 (Sprint D Phase 2-a canonical spec、refined reversal)
  * 1. **メディアタイプ 14 種を優先** (anime → アニメ、manga → 漫画、character → キャラクター 等)
  *    - ただし media label が `'作品'` (generic fallback) の場合は Step 2 に進む
- * 2. 原作タイプ 16 種にフォールバック (曖昧値 = null 対訳は skip)
+ * 2. 原作タイプ 17 種にフォールバック (曖昧値 = null 対訳は skip)
  * 3. 両方 miss / 未指定の場合は hardcoded '作品' を返す
  *
  * ## 反転の狙い (Sprint D Phase 2-a)
@@ -34,7 +34,7 @@ import yaml from 'js-yaml';
 
 import {
   canonicalMediaTypeLabel,
-  canonicalOriginalTypeLabel,
+  EXPECTED_ORIGINAL_TYPE_LABELS,
   MediaFormMappingConfigSchema,
   MEDIA_FORM_FALLBACK_LABEL,
   type MediaFormMappingConfig,
@@ -103,7 +103,7 @@ export class MediaFormResolverService {
    * ## 解決優先度 (refined reversal)
    * 1. **メディアタイプ 14 種を優先** (label が有効かつ「作品」でない場合はそれを返す)
    * 2. メディア label が「作品」(generic fallback) or メディアタイプ未指定 / unknown の場合は
-   *    原作タイプ 16 種にフォールバック (曖昧値 null 対訳は skip)
+   *    原作タイプ 17 種にフォールバック (曖昧値 null 対訳は skip)
    * 3. 両方 miss / 未指定の場合は hardcoded '作品' を返す
    *
    * @param 原作タイプ - `SourceTypeEnum` の値 (manga_based / novel_based / ...) または undefined
@@ -138,8 +138,9 @@ export class MediaFormResolverService {
     // Step 2: 原作タイプへフォールバック (曖昧値 = null 対訳は skip)
     if (原作タイプ) {
       // YAML に無い原作タイプ (revolution が先に足した値) は §6.2 の対訳を使う。YAML の null は曖昧値の指示
-      const labels = this.config.original_type_labels as Record<string, string | null | undefined>;
-      const originalLabel = 原作タイプ in labels ? labels[原作タイプ] : canonicalOriginalTypeLabel(原作タイプ);
+      const labels: Record<string, string | null | undefined> = this.getOriginalTypeLabels();
+      // 自分のキーだけを見る (寛容な読み取りの経路で 'constructor' などが来ても、継承した値をラベルにしない)
+      const originalLabel = Object.hasOwn(labels, 原作タイプ) ? labels[原作タイプ] : undefined;
       if (originalLabel) {
         return originalLabel;
       }
@@ -152,10 +153,12 @@ export class MediaFormResolverService {
   }
 
   /**
-   * §6.2 原作タイプ 16 種 → 日本語表記マップ全体を取得 (デバッグ / test 用)。
+   * §6.2 原作タイプ → 日本語表記マップ全体。YAML の値を、§6.2 の対訳 (`EXPECTED_ORIGINAL_TYPE_LABELS`) の上に重ねる
+   * (YAML に無い原作タイプ = revolution が先に足した値は、対訳を使う)。`resolve()` とリード文の連体修飾語
+   * (`lead-generator`) の両方がこれを読む。
    */
   getOriginalTypeLabels(): MediaFormMappingConfig['original_type_labels'] {
-    return this.config.original_type_labels;
+    return { ...EXPECTED_ORIGINAL_TYPE_LABELS, ...this.config.original_type_labels };
   }
 
   /**

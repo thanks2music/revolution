@@ -8,7 +8,7 @@
  * - 作品ごとの媒体は、抽出の `works[].media_type`
  * - 主の作品には、抽出の `メディアタイプ` と、`原作タイプ` から寄せた媒体も足す (原作が漫画のアニメなら
  *   漫画とアニメ)。どちらとも取れる原作タイプ (`SOURCE_TYPE_MEDIA` に無い物) は足さない
- * - 原作から寄せた媒体を足すのは、主の作品の媒体が原作を翻案した媒体 (`ADAPTATION_MEDIA`) の時だけ。
+ * - 原作から寄せた媒体を足すのは、主の作品の媒体が原作を翻案した媒体 (`ADAPTATION_MEDIA`) か、媒体が分からない時。
  *   作曲もする歌い手に musician、VTuber に youtuber が混ざらないように (2026-11-30 BOSS 決定)
  * - 作品の slug は、作品名を辞書で引いて決める。辞書に無い作品は、作品が 1 つの時だけ `title_slugs` の
  *   先頭を使う (複数の時は対応が決まらないので入れない。推測で埋めない)
@@ -81,8 +81,10 @@ export function buildTitleMedia(params: {
     if (work === primary) {
       const primaryMedia = toTitleMedia(primaryMediaType);
       media.push(primaryMedia);
-      // 原作の媒体は、主の作品が翻案の媒体の時だけ (作品の媒体が分からない時は、作品側の media_type で見る)
-      const adapted = [primaryMedia, toTitleMedia(work.media_type)].some((m) => m !== null && ADAPTATION_MEDIA.has(m));
+      // 原作の媒体は、主の作品が翻案ではない媒体 (歌い手・VTuber など) と分かっている時だけ足さない。
+      // 媒体が分からない時 (補った値を使わない時など) は、原作の媒体だけでも残す
+      const known = [primaryMedia, toTitleMedia(work.media_type)].filter((m): m is TitleMedia => m !== null);
+      const adapted = known.length === 0 || known.some((m) => ADAPTATION_MEDIA.has(m));
       if (adapted && sourceType) media.push(SOURCE_TYPE_MEDIA[sourceType] ?? null);
     }
     for (const value of media) {

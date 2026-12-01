@@ -4,7 +4,7 @@ import { MediaTypeEnum, SourceTypeEnum } from './extraction-response';
 
 /**
  * Schema-SDD 真実源: `apps/ai-writer/config/media-type-mapping.yaml` の追加セクション
- * `original_type_labels` (§6.2 メディア形態表記マップの原作タイプ 16 種側) + 既存
+ * `original_type_labels` (§6.2 メディア形態表記マップの原作タイプ 17 種側) + 既存
  * `media_type_mappings.*.label` (§6.2 メディアタイプ 14 種 fallback 側) を統合した
  * config schema。
  *
@@ -20,7 +20,7 @@ import { MediaTypeEnum, SourceTypeEnum } from './extraction-response';
  */
 
 /**
- * 原作タイプ (16 種) → 日本語表記のマッピング。
+ * 原作タイプ (17 種) → 日本語表記のマッピング。
  *
  * §6.2 準拠。`studio_production` / `original_with_creator` / `other` はメディアタイプに依存する
  * 曖昧値であり、YAML では `null` (フォールバック指示) として宣言する。
@@ -57,9 +57,9 @@ export const MediaTypeMappingEntrySchema = z.object({
 /**
  * `media-type-mapping.yaml` 全体の schema (Sprint C-β P11 拡張版)。
  *
- * 既存の `media_type_mappings` に加え、`original_type_labels` セクション (§6.2 原作タイプ 16 種 →
- * 日本語対訳) を必須化する。既存 config (Sprint C-β P11 前) との後方互換は移行時に破壊されるが、
- * `MediaFormResolverService` が本 schema に基づいてバリデーションするため、YAML 更新漏れは起動時に検知される。
+ * 既存の `media_type_mappings` に加え、`original_type_labels` セクション (§6.2 原作タイプ 17 種 →
+ * 日本語対訳) を持つ。2026-11-30 から両方とも部分的な record で、YAML に無い値は §6.2 の対訳
+ * (`EXPECTED_*_LABELS`) を使う (revolution が先に値を足し、templates が後から YAML に足すため)。
  */
 export const MediaFormMappingConfigSchema = z.object({
   version: z
@@ -74,7 +74,7 @@ export const MediaFormMappingConfigSchema = z.object({
       'At least one media type mapping is required'
     ),
   /**
-   * Sprint C-β P11 追加: §6.2 原作タイプ 16 種 → 日本語表記マップ。
+   * Sprint C-β P11 追加: §6.2 原作タイプ 17 種 → 日本語表記マップ。
    * 曖昧値 (`studio_production` / `original_with_creator` / `other`) は `null` を明示宣言し、
    * `MediaFormResolverService` が `メディアタイプ` にフォールバックする。
    */
@@ -155,15 +155,9 @@ export const EXPECTED_MEDIA_TYPE_LABELS: Record<z.infer<typeof MediaTypeEnum>, s
  * 作品ページの媒体のラベルに使う (2026-11-30)
  */
 export function canonicalMediaTypeLabel(value: string): string | undefined {
-  return (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string | undefined>)[value];
-}
-
-/**
- * 原作タイプ → §6.2 の日本語表記。表に無い値は undefined、曖昧値は null (`EXPECTED_ORIGINAL_TYPE_LABELS` と同じ)。
- * templates の YAML にまだ無い原作タイプ (revolution が先に足す) のフォールバックに使う (2026-11-30)
- */
-export function canonicalOriginalTypeLabel(value: string): string | null | undefined {
-  return (EXPECTED_ORIGINAL_TYPE_LABELS as Record<string, string | null | undefined>)[value];
+  return Object.hasOwn(EXPECTED_MEDIA_TYPE_LABELS, value)
+    ? (EXPECTED_MEDIA_TYPE_LABELS as Record<string, string>)[value]
+    : undefined;
 }
 
 /**

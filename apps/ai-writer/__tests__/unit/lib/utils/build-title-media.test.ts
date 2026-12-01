@@ -80,6 +80,18 @@ describe('buildTitleMedia', () => {
     ).toEqual({ dozle: ['anime', 'picture_book'] });
   });
 
+  it('媒体が分からない時は、原作の媒体だけでも残す', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: '僕のヒーローアカデミア', is_primary: true, media_type: null }],
+        titleSlugs: ['my-hero-academia'],
+        primaryMediaType: null,
+        sourceType: 'manga_based',
+        slugOfTitle,
+      }),
+    ).toEqual({ 'my-hero-academia': ['manga'] });
+  });
+
   it('other と知らない値は入れず、何も残らなければ undefined', () => {
     expect(
       buildTitleMedia({
