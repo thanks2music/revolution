@@ -80,6 +80,17 @@ describe('buildTitleMedia', () => {
     ).toEqual({ dozle: ['anime', 'picture_book'] });
   });
 
+  it('知らない原作タイプ (constructor 等) から媒体を作らない', () => {
+    expect(
+      buildTitleMedia({
+        works: [{ title: 'ドズル社', is_primary: true, media_type: 'anime' }],
+        titleSlugs: ['dozle'],
+        sourceType: 'constructor',
+        slugOfTitle,
+      }),
+    ).toEqual({ dozle: ['anime'] });
+  });
+
   it('媒体が分からない時は、原作の媒体だけでも残す', () => {
     expect(
       buildTitleMedia({

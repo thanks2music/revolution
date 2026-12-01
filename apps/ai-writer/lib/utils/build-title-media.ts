@@ -85,7 +85,8 @@ export function buildTitleMedia(params: {
       // 媒体が分からない時 (補った値を使わない時など) は、原作の媒体だけでも残す
       const known = [primaryMedia, toTitleMedia(work.media_type)].filter((m): m is TitleMedia => m !== null);
       const adapted = known.length === 0 || known.some((m) => ADAPTATION_MEDIA.has(m));
-      if (adapted && sourceType) media.push(SOURCE_TYPE_MEDIA[sourceType] ?? null);
+      // 自分のキーだけを見る (寛容な読み取りの経路で 'constructor' などが来ても、継承した値を媒体にしない)
+      if (adapted && sourceType && Object.hasOwn(SOURCE_TYPE_MEDIA, sourceType)) media.push(SOURCE_TYPE_MEDIA[sourceType]);
     }
     for (const value of media) {
       if (value === null) continue;
