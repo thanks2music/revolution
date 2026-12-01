@@ -8,7 +8,7 @@
  * - 会場: frontmatter の `event_data.occurrences` の件数
  * - メニュー・グッズ・ノベルティ: それぞれの節 (`## …メニュー` など) の品目の行。
  *   品目の見出し (`### …`)、表の行 (`<tr><th scope="row">` / Markdown の表)、箇条書き (`- …`) を数える。
- *   ノベルティは、導入の文 (「ノベルティー「A」「B」が…」) があれば、その品名の数を数える (`noveltySentenceNames`)
+ *   ノベルティは、導入の文 (「ノベルティー「A」「B」が…」) の品名が品目の行より多ければ、品名の数を数える (`noveltyItemLines`)
  *
  * 古い記事は品目を画像だけで載せている (`### メニューラインナップ` の下に画像) ことがあり、数が読めない。
  * 更新前の数が 0 の項目は「比べられない」として止めない (BOSS 決定 2026-10-17。減ったかは差分で人が確かめる)。
@@ -155,12 +155,15 @@ export function noveltySentenceNames(lines: readonly string[]): string[] | null 
 }
 
 /**
- * ノベルティの品目の数: 導入の文の品名の数と、品目の行 (見出し・箇条書き) の数の大きい方。
- * 今の書式では見出しは文の品名の一部なので、文の数になる。文の無い古い記事は品目の行の数。
- * 古い記事に、一部の品名だけを挙げた文 (LLM が書いたもの) があっても、品目の行より少なく数えない
+ * ノベルティの品目の行。数えるとき (`countArticleItems`) と品名を読むとき (`readArticleItems`) で同じものを使う。
+ * 導入の文の品名が品目の行 (見出し・箇条書き) より多ければ、品名を見出しの形 (`### 品名`) にして返す。
+ * 今の書式では見出しは文の品名の一部なので、文の品名になる。文の無い古い記事や、一部の品名だけを挙げた古い文
+ * (LLM が書いたもの) では、品目の行になる
  */
-function countNoveltyItems(lines: readonly string[]): number {
-  return Math.max(noveltySentenceNames(lines)?.length ?? 0, countSectionItems(lines));
+export function noveltyItemLines(lines: readonly string[]): string[] {
+  const itemLines = sectionItemLines(lines);
+  const names = noveltySentenceNames(lines) ?? [];
+  return names.length > itemLines.length ? names.map((name) => `### ${name}`) : itemLines;
 }
 
 /** frontmatter と本文を分ける (frontmatter が無ければ全体を本文とみなす) */
@@ -176,7 +179,7 @@ export function countArticleItems(mdx: string): ArticleCounts {
     venues: Array.isArray(occurrences) ? occurrences.length : 0,
     menu: countSectionItems(sectionLines(body, SECTION_HEADINGS.menu)),
     goods: countSectionItems(sectionLines(body, SECTION_HEADINGS.goods)),
-    novelty: countNoveltyItems(sectionLines(body, SECTION_HEADINGS.novelty)),
+    novelty: noveltyItemLines(sectionLines(body, SECTION_HEADINGS.novelty)).length,
   };
 }
 

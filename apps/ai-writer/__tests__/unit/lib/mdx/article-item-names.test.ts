@@ -221,6 +221,10 @@ describe('readArticleItems とノベルティの導入の文 (one-more-time #421
     ]);
   });
 
+  it('一部の品名だけを挙げた古い文より見出しが多ければ、見出しを読む (数えるときと同じ)', () => {
+    expect(readArticleItems(article(['ノベルティー「A」をプレゼント', '### A', '### B', '### C'])).novelty.map((i) => i.name)).toEqual(['A', 'B', 'C']);
+  });
+
   it('導入の文が無い古い記事は、これまでどおり見出しを読む', () => {
     expect(readArticleItems(article(['### ホログラムステッカー'])).novelty.map((i) => i.name)).toEqual(['ホログラムステッカー']);
   });

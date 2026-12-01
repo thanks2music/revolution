@@ -193,9 +193,10 @@ export function renderNoveltyItems(
   itemImages: readonly string[],
   trailingImages: string,
 ): string {
-  const headings = names.flatMap((name, index) =>
-    itemImages[index] ? [withItemImage(fillTemplate(config.itemLine, { name: escapeMdxText(name) }), itemImages[index])] : [],
-  );
+  const headings = names.flatMap((name, index) => {
+    const image = itemImages[index];
+    return image ? [`${fillTemplate(config.itemLine, { name: escapeMdxText(name) })}\n\n${image}`] : [];
+  });
   const other = headings.length > 0 ? otherImagesBlock(config.otherImagesHeading, trailingImages) : trailingImages;
   return [...headings, other].filter(Boolean).join('\n\n');
 }

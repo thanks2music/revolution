@@ -14,7 +14,7 @@ import { characterKey } from '@/lib/services/vision-api/merge-vision-into-extrac
 import {
   COUNT_LABELS,
   SECTION_HEADINGS,
-  noveltySentenceNames,
+  noveltyItemLines,
   sectionItemLines,
   sectionLines,
   splitBody,
@@ -88,16 +88,15 @@ export type ArticleItems = Record<ItemKey, ArticleItem[]>;
 
 export function readArticleItems(mdx: string): ArticleItems {
   const body = splitBody(mdx);
-  const items = (key: ItemKey) =>
-    sectionItemLines(sectionLines(body, SECTION_HEADINGS[key]))
-      .map(parseItemLine)
-      .filter((item): item is ArticleItem => item !== null);
-  // ノベルティは、数えるときと同じく導入の文の品名を正にする (見出しは画像が当たった品目にしか無い。one-more-time #421)
-  const noveltyNames = noveltySentenceNames(sectionLines(body, SECTION_HEADINGS.novelty));
-  const novelty = noveltyNames
-    ? noveltyNames.filter((name) => itemNameKey(name)).map((name) => ({ name, character: null, price: null }))
-    : items('novelty');
-  return { menu: items('menu'), goods: items('goods'), novelty };
+  const items = (lines: readonly string[]) =>
+    lines.map(parseItemLine).filter((item): item is ArticleItem => item !== null);
+  const section = (key: ItemKey) => sectionLines(body, SECTION_HEADINGS[key]);
+  return {
+    menu: items(sectionItemLines(section('menu'))),
+    goods: items(sectionItemLines(section('goods'))),
+    // ノベルティは数えるときと同じ行を読む (導入の文の品名。見出しは画像が当たった品目にしか無い。one-more-time #421)
+    novelty: items(noveltyItemLines(section('novelty'))),
+  };
 }
 
 /** 品名は同じで、価格かキャラクター名が変わった品目 (`before` / `after` は変わった値) */
