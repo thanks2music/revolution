@@ -173,6 +173,16 @@ describe('MediaFormResolverService.resolve - YAML にラベルの無い媒体 (2
     expect(resolver.resolve(null, 'musician')).toBe('ミュージシャン');
     expect(resolver.resolve('manga_based', 'tv_program')).toBe('テレビ番組');
   });
+
+  it('YAML に無い原作タイプも §6.2 の対訳を使う (絵本が原作のアニメで「小説」と出さない)', () => {
+    expect(resolver.resolve('picture_book_based', 'other')).toBe('絵本');
+    // リード文の連体修飾語も同じ表を読む
+    expect(resolver.getOriginalTypeLabels().picture_book_based).toBe('絵本');
+  });
+
+  it('知らない値 (constructor 等) をラベルにしない', () => {
+    expect(resolver.resolve('constructor', 'toString')).toBe('作品');
+  });
 });
 
 describe('MediaFormResolverService.resolve - 最終フォールバック「作品」 (Step 3)', () => {

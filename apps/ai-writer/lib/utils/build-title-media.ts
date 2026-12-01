@@ -8,6 +8,8 @@
  * - 作品ごとの媒体は、抽出の `works[].media_type`
  * - 主の作品には、抽出の `メディアタイプ` と、`原作タイプ` から寄せた媒体も足す (原作が漫画のアニメなら
  *   漫画とアニメ)。どちらとも取れる原作タイプ (`SOURCE_TYPE_MEDIA` に無い物) は足さない
+ * - 原作から寄せた媒体を足すのは、主の作品の媒体が原作を翻案した媒体 (`ADAPTATION_MEDIA`) か、媒体が分からない時。
+ *   作曲もする歌い手に musician、VTuber に youtuber が混ざらないように (2026-11-30 BOSS 決定)
  * - 作品の slug は、作品名を辞書で引いて決める。辞書に無い作品は、作品が 1 つの時だけ `title_slugs` の
  *   先頭を使う (複数の時は対応が決まらないので入れない。推測で埋めない)
  * - `title_slugs` に無い slug と、`other`・知らない値は入れない (寛容な読み取りの経路では LLM の値がそのまま来る)
@@ -28,6 +30,7 @@ export interface WorkWithMedia {
 export const SOURCE_TYPE_MEDIA: Readonly<Record<string, TitleMedia>> = {
   manga_based: 'manga',
   novel_based: 'novel',
+  picture_book_based: 'picture_book',
   game_creator_based: 'game',
   music_creator_based: 'musician',
   original_anime: 'anime',
@@ -39,6 +42,17 @@ export const SOURCE_TYPE_MEDIA: Readonly<Record<string, TitleMedia>> = {
   voice_actor: 'voice_actor',
   tokusatsu: 'tokusatsu',
 };
+
+/** 原作を翻案した媒体。主の作品がこれらの時だけ、原作から寄せた媒体を足す */
+export const ADAPTATION_MEDIA: ReadonlySet<TitleMedia> = new Set([
+  'anime',
+  'anime_movie',
+  'manga',
+  'game',
+  'drama',
+  'movie',
+  'stage',
+]);
 
 function toTitleMedia(value: string | null | undefined): TitleMedia | null {
   const parsed = TitleMediaEnum.safeParse(value);
@@ -65,7 +79,14 @@ export function buildTitleMedia(params: {
 
     const media = [toTitleMedia(work.media_type)];
     if (work === primary) {
-      media.push(toTitleMedia(primaryMediaType), sourceType ? (SOURCE_TYPE_MEDIA[sourceType] ?? null) : null);
+      const primaryMedia = toTitleMedia(primaryMediaType);
+      media.push(primaryMedia);
+      // 原作の媒体は、主の作品が翻案ではない媒体 (歌い手・VTuber など) と分かっている時だけ足さない。
+      // 媒体が分からない時 (補った値を使わない時など) は、原作の媒体だけでも残す
+      const known = [primaryMedia, toTitleMedia(work.media_type)].filter((m): m is TitleMedia => m !== null);
+      const adapted = known.length === 0 || known.some((m) => ADAPTATION_MEDIA.has(m));
+      // 自分のキーだけを見る (寛容な読み取りの経路で 'constructor' などが来ても、継承した値を媒体にしない)
+      if (adapted && sourceType && Object.hasOwn(SOURCE_TYPE_MEDIA, sourceType)) media.push(SOURCE_TYPE_MEDIA[sourceType]);
     }
     for (const value of media) {
       if (value === null) continue;
