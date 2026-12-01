@@ -7,7 +7,8 @@
  * 前後とも MDX の文字列から同じ規則で数える (片方だけ抽出結果から数えると、書式の違いで食い違う)。
  * - 会場: frontmatter の `event_data.occurrences` の件数
  * - メニュー・グッズ・ノベルティ: それぞれの節 (`## …メニュー` など) の品目の行。
- *   品目の見出し (`### …`)、表の行 (`<tr><th scope="row">` / Markdown の表)、箇条書き (`- …`) を数える
+ *   品目の見出し (`### …`)、表の行 (`<tr><th scope="row">` / Markdown の表)、箇条書き (`- …`) を数える。
+ *   ノベルティは、導入の文 (「ノベルティー「A」「B」が…」) があれば、その品名の数を数える (`noveltySentenceNames`)
  *
  * 古い記事は品目を画像だけで載せている (`### メニューラインナップ` の下に画像) ことがあり、数が読めない。
  * 更新前の数が 0 の項目は「比べられない」として止めない (BOSS 決定 2026-10-17。減ったかは差分で人が確かめる)。
@@ -104,6 +105,32 @@ export function countSectionItems(lines: readonly string[]): number {
   return sectionItemLines(lines).length;
 }
 
+/** ノベルティの導入の文の、「ノベルティー」の後ろに続く「」の並び (Templates の sections/03-novelty.yaml の rendered.sentence) */
+const NOVELTY_SENTENCE_NAMES = /ノベルティー?((?:「[^「」]+」)+)/;
+
+/**
+ * ノベルティの節の導入の文に並ぶ品名 (文が無ければ null)。
+ *
+ * 画像が当たらなかった品目は見出しを出さない (one-more-time #421) ので、見出しを数えると品目が減って見える。
+ * 品名は導入の文に必ず全部並ぶので、文があればそちらを数える (2026-12-02 BOSS 決定)。
+ * Templates の rendered.sentence の言い回しを変えたら、この正規表現も直す (直さないと見出しを数える形に戻る)。
+ * 画像の行 (alt に品名が入る) と見出しの行は見ない
+ */
+export function noveltySentenceNames(lines: readonly string[]): string[] | null {
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || /^[#<!|-]/.test(line)) continue;
+    const match = line.match(NOVELTY_SENTENCE_NAMES);
+    if (match) return [...match[1].matchAll(/「([^「」]+)」/g)].map((m) => m[1]);
+  }
+  return null;
+}
+
+/** ノベルティの品目の数: 導入の文があればその品名の数、無ければ (古い記事) 品目の行の数 */
+function countNoveltyItems(lines: readonly string[]): number {
+  return noveltySentenceNames(lines)?.length ?? countSectionItems(lines);
+}
+
 /** frontmatter と本文を分ける (frontmatter が無ければ全体を本文とみなす) */
 export function splitBody(mdx: string): string[] {
   const match = mdx.match(/^---\n[\s\S]*?\n---\n?/);
@@ -117,7 +144,7 @@ export function countArticleItems(mdx: string): ArticleCounts {
     venues: Array.isArray(occurrences) ? occurrences.length : 0,
     menu: countSectionItems(sectionLines(body, SECTION_HEADINGS.menu)),
     goods: countSectionItems(sectionLines(body, SECTION_HEADINGS.goods)),
-    novelty: countSectionItems(sectionLines(body, SECTION_HEADINGS.novelty)),
+    novelty: countNoveltyItems(sectionLines(body, SECTION_HEADINGS.novelty)),
   };
 }
 

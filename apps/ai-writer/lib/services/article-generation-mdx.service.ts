@@ -206,7 +206,7 @@ import {
   NOVELTY_RENDERED_KEYS,
   NOVELTY_SECTION,
   otherImagesBlock,
-  renderItemHeadings,
+  renderNoveltyItems,
   renderMenuItems,
   renderMenuTable,
   renderVenueList,
@@ -1732,7 +1732,8 @@ export class ArticleGenerationMdxService {
       if (!isEmptyList(detailedExtraction?.グッズ名)) keepSections.add('goods');
 
       // 品目ごとの形の節 (品目に写真が付いた・ノベルティ) は、照合できなかった画像を品目の後ろに「その他参考画像」の見出しを
-      // 付けて並べる (節の末尾の欄には並べない)。それ以外の節は、これまでどおり節の末尾の欄に並べる。
+      // 付けて並べる (節の末尾の欄には並べない。ノベルティは見出しが 1 つも残らなければ見出しを付けない: renderNoveltyItems)。
+      // それ以外の節は、これまでどおり節の末尾の欄に並べる。
       // メニューは品目に写真が 1 枚も付かなければ表にする (画像は節の末尾の欄のまま、表はその下。2026-10-15 BOSS 決定)
       const splitRest = (item: ReturnType<typeof itemImageTags>, category: ImageCategory, perItem: boolean) => {
         const rest = item.rest.map((image) => image.segments);
@@ -2420,10 +2421,16 @@ export class ArticleGenerationMdxService {
           ノベルティ名: extraction.ノベルティ名!.map(escapeMdxText),
         }),
       );
-      // 導入の文の下に、ノベルティ名ごとの見出し (照合できた画像はその下) と、照合できなかった画像を並べる
-      const blocks = renderItemHeadings(extraction.ノベルティ名!, rendered.item_line, novelty.itemImages);
-      const other = otherImagesBlock(rendered.other_images_heading, novelty.trailingImages);
-      result = appendToNoveltySection(result, [...blocks, other].filter(Boolean).join('\n\n'));
+      // 導入の文の下に、画像が当たった品目の見出しと画像、照合できなかった画像を並べる
+      result = appendToNoveltySection(
+        result,
+        renderNoveltyItems(
+          extraction.ノベルティ名!,
+          { itemLine: rendered.item_line, otherImagesHeading: rendered.other_images_heading },
+          novelty.itemImages,
+          novelty.trailingImages,
+        ),
+      );
     }
 
     if (result !== content) {

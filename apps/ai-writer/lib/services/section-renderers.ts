@@ -180,11 +180,24 @@ function withItemImage(heading: string, image: string | undefined): string {
 }
 
 /**
- * 品名だけの見出し (`line` に name を差し込んだもの) を並べ、`itemImages[i]` があれば i 番目の見出しの直後に続ける
- * (ノベルティ)
+ * ノベルティの導入の文の下に並べるブロック (one-more-time #421、2026-11-29 BOSS 決定)。
+ *
+ * - 画像が当たった品目だけ、品名の見出し (`itemLine` に name を差し込んだもの) と画像を並べる。
+ *   当たらなかった品目の見出しは出さない (見出しの下が空になるため。品名は導入の文に残る)
+ * - 照合できなかった画像 (`trailingImages`): 見出しが 1 つでも残れば `otherImagesHeading` を付けて後ろに並べる。
+ *   1 つも残らなければ見出しを付けず、画像だけを並べる
  */
-export function renderItemHeadings(names: readonly string[], line: string, itemImages: readonly string[] = []): string[] {
-  return names.map((name, index) => withItemImage(fillTemplate(line, { name: escapeMdxText(name) }), itemImages[index]));
+export function renderNoveltyItems(
+  names: readonly string[],
+  config: { itemLine: string; otherImagesHeading: string },
+  itemImages: readonly string[],
+  trailingImages: string,
+): string {
+  const headings = names.flatMap((name, index) =>
+    itemImages[index] ? [withItemImage(fillTemplate(config.itemLine, { name: escapeMdxText(name) }), itemImages[index])] : [],
+  );
+  const other = headings.length > 0 ? otherImagesBlock(config.otherImagesHeading, trailingImages) : trailingImages;
+  return [...headings, other].filter(Boolean).join('\n\n');
 }
 
 /** `placeholder` を含む行を `replacement` に置き換える (空なら行ごと消し、続く空行を詰める) */

@@ -11,7 +11,15 @@
  */
 import { itemNameKey } from '@/lib/services/merge-subpage-into-extraction';
 import { characterKey } from '@/lib/services/vision-api/merge-vision-into-extraction';
-import { COUNT_LABELS, SECTION_HEADINGS, sectionItemLines, sectionLines, splitBody, type CountKey } from './article-counts';
+import {
+  COUNT_LABELS,
+  SECTION_HEADINGS,
+  noveltySentenceNames,
+  sectionItemLines,
+  sectionLines,
+  splitBody,
+  type CountKey,
+} from './article-counts';
 
 type ItemKey = Exclude<CountKey, 'venues'>;
 
@@ -84,7 +92,12 @@ export function readArticleItems(mdx: string): ArticleItems {
     sectionItemLines(sectionLines(body, SECTION_HEADINGS[key]))
       .map(parseItemLine)
       .filter((item): item is ArticleItem => item !== null);
-  return { menu: items('menu'), goods: items('goods'), novelty: items('novelty') };
+  // ノベルティは、数えるときと同じく導入の文の品名を正にする (見出しは画像が当たった品目にしか無い。one-more-time #421)
+  const noveltyNames = noveltySentenceNames(sectionLines(body, SECTION_HEADINGS.novelty));
+  const novelty = noveltyNames
+    ? noveltyNames.filter((name) => itemNameKey(name)).map((name) => ({ name, character: null, price: null }))
+    : items('novelty');
+  return { menu: items('menu'), goods: items('goods'), novelty };
 }
 
 /** 品名は同じで、価格かキャラクター名が変わった品目 (`before` / `after` は変わった値) */

@@ -202,3 +202,26 @@ describe('describeItemNameDiffs', () => {
     ]);
   });
 });
+
+describe('readArticleItems とノベルティの導入の文 (one-more-time #421)', () => {
+  const article = (novelty: string[]) => ['---', 'post_id: "x"', '---', '## 作品 カフェのノベルティー', ...novelty].join('\n');
+
+  it('導入の文があれば、見出しではなく文の品名を読む (画像が当たらなかった品目は見出しが無い)', () => {
+    const items = readArticleItems(
+      article([
+        '「作品」カフェでは、ノベルティー「ポストカード」「ブロマイド」「ステッカー」が用意されている。',
+        '### ステッカー',
+        '<ArticleImage src="https://example.com/n.jpg" alt="ステッカー" />',
+      ]),
+    );
+    expect(items.novelty).toEqual([
+      { name: 'ポストカード', character: null, price: null },
+      { name: 'ブロマイド', character: null, price: null },
+      { name: 'ステッカー', character: null, price: null },
+    ]);
+  });
+
+  it('導入の文が無い古い記事は、これまでどおり見出しを読む', () => {
+    expect(readArticleItems(article(['### ホログラムステッカー'])).novelty.map((i) => i.name)).toEqual(['ホログラムステッカー']);
+  });
+});
