@@ -190,6 +190,7 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
   it('新しい slug が DB に無く、旧 slug の行 (作品名が同じ) が DB にあれば改名する', () => {
     expect(planTitleRenames([a], new Map([['work-a-old', '作品A'], ['work-c', '作品C']]))).toEqual({
       renames: [{ from: 'work-a-old', to: 'work-a-new' }],
+      merges: [],
       errors: [],
     });
   });
@@ -197,19 +198,47 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
   it('旧 slug の行の作品名が違えば改名せずに止める (ほかの作品の行を奪わない)', () => {
     const result = planTitleRenames([a], new Map([['romaji-a', '別の作品']]));
     expect(result.renames).toEqual([]);
+    expect(result.merges).toEqual([]);
     expect(result.errors).toHaveLength(1);
   });
 
   it('改名済み (新しい slug だけが DB にある) なら何もしない', () => {
-    expect(planTitleRenames([a], new Map([['work-a-new', '作品A']]))).toEqual({ renames: [], errors: [] });
+    expect(planTitleRenames([a], new Map([['work-a-new', '作品A']]))).toEqual({ renames: [], merges: [], errors: [] });
   });
 
-  it('新旧の両方が DB にある、または旧 slug の候補が 2 つ以上 DB にあるときは止める', () => {
-    expect(planTitleRenames([a], new Map([['work-a-new', '作品A'], ['work-a-old', '作品A']])).errors).toHaveLength(1);
-    expect(planTitleRenames([a], new Map([['work-a-old', '作品A'], ['romaji-a', '作品A']])).errors).toHaveLength(1);
+  it('新しい slug の行が既にあれば、旧 slug の行をすべてその行にまとめる (シリーズを親にまとめた時)', () => {
+    const series = { slug: 'parent', oldSlugs: ['child-a', 'child-b', 'child-c'], names: ['親', '子a', '子b', '子c'] };
+    expect(
+      planTitleRenames([series], new Map([['parent', '親'], ['child-a', '子A'], ['child-c', '子C']])),
+    ).toEqual({
+      renames: [],
+      merges: [
+        { from: 'child-a', into: 'parent' },
+        { from: 'child-c', into: 'parent' },
+      ],
+      errors: [],
+    });
   });
 
-  it('同じ旧 slug を 2 つの作品が改名しようとしたら止める', () => {
+  it('新しい slug の行が無く、旧 slug の行が 2 つ以上あれば、1 つ目を改名して残りをまとめる', () => {
+    expect(planTitleRenames([a], new Map([['work-a-old', '作品A'], ['romaji-a', '作品A']]))).toEqual({
+      renames: [{ from: 'work-a-old', to: 'work-a-new' }],
+      merges: [{ from: 'romaji-a', into: 'work-a-new' }],
+      errors: [],
+    });
+  });
+
+  it('旧 slug の行の 1 つでも作品名が違えば、その作品は改名も統合もせずに止める', () => {
+    const result = planTitleRenames(
+      [a],
+      new Map([['work-a-new', '作品A'], ['work-a-old', '作品A'], ['romaji-a', '別の作品']]),
+    );
+    expect(result.renames).toEqual([]);
+    expect(result.merges).toEqual([]);
+    expect(result.errors).toEqual([expect.stringContaining('romaji-a')]);
+  });
+
+  it('同じ旧 slug を 2 つの作品が使おうとしたら止める', () => {
     const result = planTitleRenames(
       [
         { slug: 'work-a-new', oldSlugs: ['shared-old'], names: ['作品a'] },
@@ -218,6 +247,7 @@ describe('titles の改名 (辞書で slug を変えた作品)', () => {
       new Map([['shared-old', '作品A']]),
     );
     expect(result.renames).toEqual([{ from: 'shared-old', to: 'work-a-new' }]);
+    expect(result.merges).toEqual([]);
     expect(result.errors).toHaveLength(1);
   });
 });

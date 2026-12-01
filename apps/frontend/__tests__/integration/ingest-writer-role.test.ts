@@ -7,8 +7,8 @@ import { localSql } from '@/test-support/local-supabase';
  * 取り込み専用のロール ingest_writer (migration 0034) の権限を、ローカルの実 DB で確かめる。
  *
  * CI の取り込み (seed:masters と ingest:occurrences) はこのロールで staging と production に書く。
- * 取り込みが使う upsert・改名が通り、それ以外 (消す・口コミや会員の表を読む・別名を書き換える) が
- * 拒まれることを固定する。
+ * 取り込みが使う upsert・改名と、作品を親にまとめる関数 (0036) が通り、それ以外 (消す・口コミや会員の表を読む・
+ * 別名を書き換える) が拒まれることを固定する。
  *
  * パスワードは migration に置かない (各環境で手で設定する) ので、ここではログインせず、
  * 1 つのトランザクションの中でロールを借りて (SET LOCAL ROLE) 確かめ、最後に巻き戻す。
@@ -112,6 +112,52 @@ describe('取り込み専用のロール ingest_writer', () => {
       await denied(tx, (sp) => sp`UPDATE occurrences SET rating_sum = 0 WHERE slug = 'test-ingest-writer-none'`);
       await denied(tx, (sp) => sp`UPDATE occurrences SET cancelled_at = now() WHERE slug = 'test-ingest-writer-none'`);
     });
+  });
+
+  it('作品を親にまとめる関数 merge_title (0036) を呼べ、企画の結び付き・別名・媒体を親へ移して子の行を消す', async () => {
+    await asIngestWriter(sql, async (tx) => {
+      const [parent] = await tx`
+        INSERT INTO titles (slug, name, media) VALUES ('test-merge-parent', '親', '{manga}') RETURNING id`;
+      const [child] = await tx`
+        INSERT INTO titles (slug, name, media) VALUES ('test-merge-child', '子', '{anime,manga}') RETURNING id`;
+      const [category] = await tx`SELECT id FROM categories LIMIT 1`;
+      const [shared] = await tx`
+        INSERT INTO events (slug, name, primary_category_id) VALUES ('test-merge-shared', '親と子の企画', ${category.id}) RETURNING id`;
+      const [childOnly] = await tx`
+        INSERT INTO events (slug, name, primary_category_id) VALUES ('test-merge-child-only', '子だけの企画', ${category.id}) RETURNING id`;
+      await tx`INSERT INTO event_titles (event_id, title_id) VALUES
+        (${shared.id}, ${parent.id}), (${shared.id}, ${child.id}), (${childOnly.id}, ${child.id})`;
+      await tx`INSERT INTO title_aliases (alias, title_id) VALUES ('test-merge-child-alias', ${child.id})`;
+
+      // 直接は消せない (DELETE は持たせない)。関数を通した時だけ消える
+      await denied(tx, (sp) => sp`DELETE FROM titles WHERE id = ${child.id}`);
+      await denied(tx, (sp) => sp`DELETE FROM event_titles WHERE title_id = ${child.id}`);
+
+      const [{ merged }] = await tx`SELECT public.merge_title('test-merge-child', 'test-merge-parent') AS merged`;
+      expect(merged).toBe(true);
+      const links = await tx`SELECT event_id FROM event_titles WHERE title_id = ${parent.id} ORDER BY event_id`;
+      expect(links.map((r) => r.event_id)).toEqual([shared.id, childOnly.id].sort((a, b) => Number(a) - Number(b)));
+      const [{ count: childLinks }] = await tx`SELECT count(*)::int AS count FROM event_titles WHERE title_id = ${child.id}`;
+      expect(childLinks).toBe(0);
+      const [alias] = await tx`SELECT title_id FROM title_aliases WHERE alias = 'test-merge-child-alias'`;
+      expect(alias.title_id).toBe(parent.id);
+      const [parentRow] = await tx`SELECT media FROM titles WHERE id = ${parent.id}`;
+      expect(parentRow.media).toEqual(['manga', 'anime']);
+      const [{ count: childRows }] = await tx`SELECT count(*)::int AS count FROM titles WHERE id = ${child.id}`;
+      expect(childRows).toBe(0);
+
+      // 2 回目 (子の行が無い) は何もしない
+      const [{ merged: again }] = await tx`SELECT public.merge_title('test-merge-child', 'test-merge-parent') AS merged`;
+      expect(again).toBe(false);
+    });
+  });
+
+  it('merge_title は ingest_writer のほかの API のロール (anon・authenticated・service_role) からは呼べない', async () => {
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      const [{ allowed }] = await sql`
+        SELECT has_function_privilege(${role}, 'public.merge_title(text, text)', 'EXECUTE') AS allowed`;
+      expect({ role, allowed }).toEqual({ role, allowed: false });
+    }
   });
 
   it('取り込みに関係の無い表 (口コミ・会員) は読めない', async () => {

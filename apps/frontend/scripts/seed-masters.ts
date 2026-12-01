@@ -20,9 +20,11 @@
  * - `--dry-run`: DB へ接続せず、実行計画 (件数と内訳) だけを表示する
  * - `--verify`: seed 後の検証。article-index.json の全 venue_label / title_slugs が
  *   マスタで解決できるかを DB 照合で報告する (書き込みなし)
- * - `--show-renames`: DB を読んで titles の改名の計画だけを表示する (書き込みなし)
+ * - `--show-renames`: DB を読んで titles の改名・統合の計画だけを表示する (書き込みなし)
  * - titles の改名: 辞書で slug を変えた作品は、旧 slug を slug の形の alias に残す。DB にその旧 slug の
  *   行があれば、upsert の前に新しい slug へ改名する (企画との結び付きを保つため。`planTitleRenames`)
+ * - titles の統合: 新しい slug の行が既にある (シリーズを親にまとめた) 時は、旧 slug の行の企画と別名を
+ *   その行へ移し、旧 slug の行を消す (`mergeTitleInto`、2026-12-02)
  * - 冪等: slug / alias を自然キーに upsert。再実行しても重複しない
  * - 停止条件 (exit 1): YAML の形式違反 / 別エンティティ間 alias 衝突 (naming doc §3 帰結 3) /
  *   既存 alias 行が別エンティティを指している (黙って付け替えない)
@@ -48,6 +50,7 @@ import {
   type TitleRomajiYaml,
   type VenueMasterYaml,
 } from '../lib/ingest/build-master-seed';
+import { mergeTitleInto } from '../lib/ingest/execute-ingest';
 import { normalizeAlias } from '../lib/ingest/normalize-alias';
 import { unionMedia } from '../lib/ingest/title-media-sql';
 
@@ -70,11 +73,13 @@ async function planRenames(
 }
 
 const renameLine = (r: TitleRenamePlan['renames'][number]) => `titles の改名: ${r.from} → ${r.to}`;
+const mergeLine = (m: TitleRenamePlan['merges'][number]) => `titles の統合: ${m.from} → ${m.into}`;
 
 function printRenames(renames: TitleRenamePlan): void {
   for (const error of renames.errors) console.error(`  - ${error}`);
-  if (renames.renames.length === 0) console.log('titles の改名: なし');
+  if (renames.renames.length === 0 && renames.merges.length === 0) console.log('titles の改名・統合: なし');
   for (const r of renames.renames) console.log(renameLine(r));
+  for (const m of renames.merges) console.log(mergeLine(m));
 }
 
 function fail(message: string): never {
@@ -157,11 +162,16 @@ async function main(): Promise<void> {
       const renames = await planRenames(tx, plan);
       if (renames.errors.length > 0) {
         printRenames(renames);
-        throw new Error(`titles の改名を決められない ${renames.errors.length} 件 (人手で解決してください)`);
+        throw new Error(`titles の改名・統合を決められない ${renames.errors.length} 件 (人手で解決してください)`);
       }
       for (const r of renames.renames) {
         await tx.update(titles).set({ slug: r.to }).where(eq(titles.slug, r.from));
         console.log(renameLine(r));
+      }
+      // --- titles の統合 (シリーズを親にまとめた作品。子の行の企画と別名を親へ移し、子の行を消す。2026-12-02) ---
+      // 改名の後、別名の upsert の前に行う (子の行の別名が残ると、別名の衝突の確認で止まる)
+      for (const m of renames.merges) {
+        if (await mergeTitleInto(tx, m.from, m.into)) console.log(mergeLine(m));
       }
 
       // --- titles (自然キー: slug)。drizzle は values([]) で throw するため空配列を避ける
