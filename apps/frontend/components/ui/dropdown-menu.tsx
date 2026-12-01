@@ -72,6 +72,14 @@ function DropdownMenuLabel({
   );
 }
 
+/**
+ * 項目 (DropdownMenuItem と DropdownMenuLinkItem) の共通の見た目。
+ * フォーカスの時の文字の色は項目に付け、中の文字は継承させる。中のアイコン (svg) だけ色を揃える
+ * (shadcn の既定は子孫すべての色を上書きし、項目の中で色を付けた文字まで塗り替えてしまうため)
+ */
+const ITEM_CLASS =
+  "group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:*:[svg]:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
 function DropdownMenuItem({
   className,
   inset,
@@ -87,9 +95,30 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
+        ITEM_CLASS,
+        'data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive',
         className
       )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * 別のページへ移るメニューの項目 (Base UI の Menu.LinkItem)。見た目は DropdownMenuItem と同じ。
+ * Next.js の Link で移る時は `render={<Link href="…" />}` を渡す (Base UI の公式の書き方)。
+ * 押したらメニューを閉じる (`closeOnClick` の既定は false なので true にしておく)
+ */
+function DropdownMenuLinkItem({
+  className,
+  closeOnClick = true,
+  ...props
+}: MenuPrimitive.LinkItem.Props) {
+  return (
+    <MenuPrimitive.LinkItem
+      data-slot="dropdown-menu-link-item"
+      closeOnClick={closeOnClick}
+      className={cn(ITEM_CLASS, className)}
       {...props}
     />
   );
@@ -246,6 +275,7 @@ export {
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuItem,
+  DropdownMenuLinkItem,
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,

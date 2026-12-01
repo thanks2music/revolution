@@ -1,6 +1,6 @@
 /**
- * ヘッダーのメニューの項目 (Figma の SP/Menu と、PC の「探す ▾」「⋯」は同じ項目)。今は SP のメニュー
- * (`MobileNavDisclosure`) が使う。PC のヘッダーを Figma に合わせる時も、ここを使う。
+ * ヘッダーのメニューの項目 (Figma の SP/Menu と、PC の「探す ▾」「⋯」は同じ項目)。SP のメニュー
+ * (`MobileNavDisclosure`) と、PC のナビ (`PcNav`)・「⋯」(`AuthNav`) が使う。
  * 「探す」の行き先はホームの「探す」のカード (`ExploreBlock`) と同じ。メニューには Figma どおり、
  * カードの 4 つのうち「会場で探す」を除いた 3 つを出す。
  *

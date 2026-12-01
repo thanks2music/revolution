@@ -1,14 +1,11 @@
 'use client';
 
-import { Suspense } from 'react';
-import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
 import { Lock } from 'lucide-react';
 
 import { useAuthNav } from '@/components/molecules/AuthNavProvider';
+import { LoginLink } from '@/components/molecules/LoginLink';
 import { MobileNavDisclosure } from '@/components/molecules/MobileNavDisclosure';
 import { Skeleton } from '@/components/ui/skeleton';
-import { loginHref } from '@/lib/auth/login-href';
 
 /**
  * SP のヘッダーの右端 (Figma の SP/Header の「ログイン=前 / 済み / 読み込み中」)。
@@ -37,32 +34,14 @@ function SlotContent() {
   if (status === 'authed') return <MobileNavDisclosure />;
 
   if (status === 'guest') {
-    // クエリ (検索の語など) も戻り先に入れる。useSearchParams は静的に描いたページで Suspense が要るので、
-    // 読めるまではパスだけの行き先にしておく (見た目は同じ)
+    // 南京錠の下に「ログイン」(食べログ・Retty と同じ形)
     return (
-      <Suspense fallback={<GuestLoginLink />}>
-        <GuestLoginLinkWithQuery />
-      </Suspense>
+      <LoginLink className="flex size-full flex-col items-center justify-center gap-px rounded-lg text-ink-strong transition-colors hover:bg-bg-tinted">
+        <Lock aria-hidden="true" className="size-5" strokeWidth={2} />
+        <span className="font-display text-[10px] leading-3 font-bold">ログイン</span>
+      </LoginLink>
     );
   }
 
   return <Skeleton className="size-full rounded-full" />;
-}
-
-function GuestLoginLinkWithQuery() {
-  return <GuestLoginLink search={useSearchParams().toString()} />;
-}
-
-/** 南京錠の下に「ログイン」(食べログ・Retty と同じ形) */
-function GuestLoginLink({ search }: { search?: string }) {
-  const pathname = usePathname();
-  return (
-    <Link
-      href={loginHref(pathname, search)}
-      className="flex size-full flex-col items-center justify-center gap-px rounded-lg text-ink-strong transition-colors hover:bg-bg-tinted"
-    >
-      <Lock aria-hidden="true" className="size-5" strokeWidth={2} />
-      <span className="font-display text-[10px] leading-3 font-bold">ログイン</span>
-    </Link>
-  );
 }

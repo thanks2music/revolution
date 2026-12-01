@@ -55,6 +55,13 @@ describe('ヘッダーの「ログイン」の行き先', () => {
     expect(loginHref('/', 'q=https://x')).toBe('/login');
   });
 
+  it('ログインの画面で持っている next は、検めずにそのまま渡す (受け取る側の sanitizeNextPath が倒す)', () => {
+    const href = loginHref('/login', 'next=%2F%2Fevil.com');
+    expect(href).toBe('/login?next=%2F%2Fevil.com');
+    const next = new URL(href, 'http://localhost').searchParams.get('next');
+    expect(sanitizeNextPath(next)).toBe('/mypage');
+  });
+
   it('/login と前方一致するだけの別のパスには next を付ける', () => {
     expect(loginHref('/login-help')).toBe('/login?next=%2Flogin-help');
   });

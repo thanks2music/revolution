@@ -24,9 +24,7 @@ const OtpTokenSchema = z
   .string()
   .regex(/^\d{6}$/, { message: '6 桁の数字コードを入力してください' });
 
-export type AuthActionResult =
-  | { ok: true }
-  | { ok: false; error: string };
+export type AuthActionResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Email OTP を送信する。shouldCreateUser:true で未登録 email も新規作成する。
@@ -61,10 +59,7 @@ export async function sendOtp(email: string): Promise<AuthActionResult> {
 /**
  * 6 桁 OTP を検証してセッションを確立する。
  */
-export async function verifyOtp(
-  email: string,
-  token: string,
-): Promise<AuthActionResult> {
+export async function verifyOtp(email: string, token: string): Promise<AuthActionResult> {
   const parsedEmail = EmailSchema.safeParse(email);
   if (!parsedEmail.success) {
     return { ok: false, error: 'メールアドレスが不正です' };
@@ -101,12 +96,13 @@ export interface AuthNavState {
 }
 
 /**
- * ヘッダー / モバイルナビ / フッターの会員導線 (M4) が出し分けに使う最小の認証状態。
+ * ヘッダーのログインの入口とメニュー (SP・PC) が出し分けに使う最小の認証状態。
  *
  * LikeButton の getFavoriteState と同じ思想: 認証状態は cookie 依存で動的なため、
  * Header (Server Component) で読むと記事ルート全体が動的化して SSG/ISR を壊す。
- * AuthNav (Client Component) がマウント後に本 Action を呼び、未ログイン=「ログイン / 登録」/
- * ログイン済み=「マイページ」を出し分ける。記事本文の静的レンダリングは不変。
+ * AuthNavProvider (Client Component) がマウント後に本 Action を呼び、ヘッダーは
+ * 取得前=スケルトン / 未ログイン=「ログイン」/ ログイン済み=メニュー (SP は ≡、PC は「⋯」と
+ * ナビのマイページ) を出し分ける。記事本文の静的レンダリングは不変。
  *
  * 判定は getClaims() で JWT をローカル検証する (認証済みかどうかだけが必要で、
  * profiles の onboarding 状態までは不要)。失敗・未ログインは安全側 (isAuthed:false) に
