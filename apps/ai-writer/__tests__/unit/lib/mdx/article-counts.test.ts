@@ -233,8 +233,17 @@ describe('ノベルティを導入の文から数える (one-more-time #421)', (
     ]);
   });
 
-  it('括弧が閉じていなければ文として読まず、見出しを数える', () => {
-    expect(noveltySentenceNames(['ノベルティー「ポストカード「A」が用意されている。'])).toBeNull();
-    expect(countArticleItems(article(['ノベルティー「ポストカード「A」が用意されている。', '### ステッカー'])).novelty).toBe(1);
+  it('括弧が閉じない品名があれば、内側の「…」をそれぞれ品名として読む (見出しの数に戻さない)', () => {
+    const unclosed = '「作品」カフェでは、ノベルティー「「ドリンク特典」「ステッカー」が用意されている。';
+    expect(noveltySentenceNames([unclosed])).toEqual(['ドリンク特典', 'ステッカー']);
+    expect(countArticleItems(article([unclosed, '### ステッカー'])).novelty).toBe(2);
+  });
+
+  it('空の「」は品名として数えない', () => {
+    expect(noveltySentenceNames(['ノベルティー「」「ステッカー」が用意されている。'])).toEqual(['ステッカー']);
+  });
+
+  it('古い記事で、文が一部の品名しか挙げていなければ、品目の行の数を採る', () => {
+    expect(countArticleItems(article(['ノベルティー「A」をプレゼント', '- A', '- B', '- C'])).novelty).toBe(3);
   });
 });

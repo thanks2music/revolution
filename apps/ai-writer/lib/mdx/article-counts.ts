@@ -144,14 +144,23 @@ export function noveltySentenceNames(lines: readonly string[]): string[] | null 
     const line = raw.trim();
     if (!line || /^[#<!|-]/.test(line)) continue;
     const match = NOVELTY_SENTENCE_START.exec(line);
-    if (match) return bracketedNames(line.slice(match.index + match[0].length));
+    if (!match) continue;
+    const rest = line.slice(match.index + match[0].length);
+    // 括弧が閉じない品名 (「「ドリンク特典」) があれば、内側の「…」をそれぞれ 1 つの品名として読む (見出しの数に戻さない)
+    const names = bracketedNames(rest) ?? [...rest.matchAll(/「([^「」]+)」/g)].map((m) => m[1]);
+    const kept = names.filter((name) => name.trim());
+    return kept.length > 0 ? kept : null;
   }
   return null;
 }
 
-/** ノベルティの品目の数: 導入の文があればその品名の数、無ければ (古い記事) 品目の行の数 */
+/**
+ * ノベルティの品目の数: 導入の文の品名の数と、品目の行 (見出し・箇条書き) の数の大きい方。
+ * 今の書式では見出しは文の品名の一部なので、文の数になる。文の無い古い記事は品目の行の数。
+ * 古い記事に、一部の品名だけを挙げた文 (LLM が書いたもの) があっても、品目の行より少なく数えない
+ */
 function countNoveltyItems(lines: readonly string[]): number {
-  return noveltySentenceNames(lines)?.length ?? countSectionItems(lines);
+  return Math.max(noveltySentenceNames(lines)?.length ?? 0, countSectionItems(lines));
 }
 
 /** frontmatter と本文を分ける (frontmatter が無ければ全体を本文とみなす) */
