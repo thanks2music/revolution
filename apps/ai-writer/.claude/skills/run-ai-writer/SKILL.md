@@ -21,7 +21,7 @@ description: ai-writer の記事パイプラインをローカルで実行し (p
 | `pnpm debug:mdx:raw --dry-run <URL>` | `op run` を通さない。通知はしない (1Password がロック中・非対話の時) |
 | `pnpm debug:mdx --dry-run --log <URL>` | `logs/` に実行ログと AI 呼び出しの JSONL を残す |
 
-**`--dry-run` を外さない**。外すと本物の記事 PR が作られ、Firestore と R2 にも書き込む。
+確かめるだけなら `--dry-run` を付ける。外すと本実行になり、本物の記事 PR が作られ、Firestore と R2 にも書き込む。本実行は、作業に要る時だけ行う (記事 PR はマージするまで公開されない)。
 
 ## 動かす価値のある流れ
 
