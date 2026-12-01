@@ -237,7 +237,7 @@ export type MediaType = MediaTypeFromSchema;
  * 原作タイプ (Zod schema SoT から derive)。追加/削除は
  * `shared/schemas/extraction-response.ts` の `SourceTypeEnum` で行う。
  *
- * 定義値: manga_based / novel_based / original_with_creator / game_creator_based /
+ * 定義値: manga_based / novel_based / picture_book_based / original_with_creator / game_creator_based /
  * illustrator_based / music_creator_based / original_anime / studio_production /
  * game_original / character_brand / vocaloid_character / youtuber / idol / voice_actor /
  * tokusatsu / other
