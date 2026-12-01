@@ -225,4 +225,16 @@ describe('ノベルティを導入の文から数える (one-more-time #421)', (
     expect(noveltySentenceNames(['<ArticleImage alt="ノベルティー「A」" />', '### ノベルティー「B」', '![ノベルティー「C」](x.jpg)'])).toBeNull();
     expect(noveltySentenceNames([sentence])).toEqual(['ポストカード', 'ブロマイド', 'ステッカー']);
   });
+
+  it('品名の中の「」は、括弧の対応を数えて 1 つの品名に含める', () => {
+    expect(noveltySentenceNames(['「作品」カフェでは、ノベルティー「ポストカード「A」ver.」「ステッカー」が用意されている。'])).toEqual([
+      'ポストカード「A」ver.',
+      'ステッカー',
+    ]);
+  });
+
+  it('括弧が閉じていなければ文として読まず、見出しを数える', () => {
+    expect(noveltySentenceNames(['ノベルティー「ポストカード「A」が用意されている。'])).toBeNull();
+    expect(countArticleItems(article(['ノベルティー「ポストカード「A」が用意されている。', '### ステッカー'])).novelty).toBe(1);
+  });
 });

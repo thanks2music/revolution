@@ -105,23 +105,46 @@ export function countSectionItems(lines: readonly string[]): number {
   return sectionItemLines(lines).length;
 }
 
-/** ノベルティの導入の文の、「ノベルティー」の後ろに続く「」の並び (Templates の sections/03-novelty.yaml の rendered.sentence) */
-const NOVELTY_SENTENCE_NAMES = /ノベルティー?((?:「[^「」]+」)+)/;
+/** ノベルティの導入の文の、品名の並びの始まり (Templates の sections/03-novelty.yaml の rendered.sentence の「ノベルティー「」) */
+const NOVELTY_SENTENCE_START = /ノベルティー?(?=「)/;
+
+/**
+ * `text` の先頭から続く「…」の並びを読む。品名の中の「」(「ポストカード「A」ver.」) は、括弧の対応を数えて 1 つの品名に含める。
+ * 括弧が閉じなければ null
+ */
+function bracketedNames(text: string): string[] | null {
+  const names: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (depth === 0) {
+      if (char !== '「') break;
+      depth = 1;
+      current = '';
+      continue;
+    }
+    if (char === '「') depth += 1;
+    if (char === '」') depth -= 1;
+    if (depth === 0) names.push(current);
+    else current += char;
+  }
+  return depth === 0 && names.length > 0 ? names : null;
+}
 
 /**
  * ノベルティの節の導入の文に並ぶ品名 (文が無ければ null)。
  *
  * 画像が当たらなかった品目は見出しを出さない (one-more-time #421) ので、見出しを数えると品目が減って見える。
  * 品名は導入の文に必ず全部並ぶので、文があればそちらを数える (2026-12-02 BOSS 決定)。
- * Templates の rendered.sentence の言い回しを変えたら、この正規表現も直す (直さないと見出しを数える形に戻る)。
+ * Templates の rendered.sentence の言い回しを変えたら、NOVELTY_SENTENCE_START も直す (直さないと見出しを数える形に戻る)。
  * 画像の行 (alt に品名が入る) と見出しの行は見ない
  */
 export function noveltySentenceNames(lines: readonly string[]): string[] | null {
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || /^[#<!|-]/.test(line)) continue;
-    const match = line.match(NOVELTY_SENTENCE_NAMES);
-    if (match) return [...match[1].matchAll(/「([^「」]+)」/g)].map((m) => m[1]);
+    const match = NOVELTY_SENTENCE_START.exec(line);
+    if (match) return bracketedNames(line.slice(match.index + match[0].length));
   }
   return null;
 }
