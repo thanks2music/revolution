@@ -259,9 +259,8 @@ export async function executeTitleAdditions(
  */
 export async function mergeTitleInto(
   db: Pick<Db, 'execute'>,
-  merge: { from: string; fromName: string; into: string }
+  { from, fromName, into }: { from: string; fromName: string; into: string }
 ): Promise<boolean> {
-  const { from, fromName, into } = merge;
   const [row] = await db.execute<{ merged: boolean }>(
     sql`SELECT private.merge_title(${from}, ${fromName}, ${into}) AS merged`
   );

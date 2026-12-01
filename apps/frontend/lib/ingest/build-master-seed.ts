@@ -18,6 +18,7 @@ import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 
 import { normalizeAlias } from './normalize-alias';
+import { buildTitleDictionary } from './plan-title-additions';
 
 // kind / slug の許容値は shared/schemas/{title,venue}.ts の真実源を import する
 // (PR #328 レビュー指摘: 再定義すると DB CHECK / zod / 本ファイルの 3 箇所同期が必要になる)
@@ -184,11 +185,7 @@ export function buildMasterSeed(
 
   // 改名・統合の候補から、辞書 (手書き・自動生成) で作品として定義されている slug を除く。辞書にまだ自分の項目がある
   // 作品の行を、改名で奪ったり統合で消したりしないため (取り込みの planTitleAdditions の `!dictionary.has(alias)` と同じ)
-  const dictionarySlugs = new Set(
-    [titleYaml, generatedTitleYaml].flatMap((yaml) =>
-      Object.values(yaml?.titles ?? {}).map((entry) => (typeof entry === 'string' ? entry : entry.slug)),
-    ),
-  );
+  const dictionarySlugs = new Set(buildTitleDictionary(titleYaml, generatedTitleYaml ?? { titles: {} }).keys());
   plan.titleRenameCandidates = plan.titleRenameCandidates
     .map((c) => ({ ...c, oldSlugs: c.oldSlugs.filter((old) => !dictionarySlugs.has(old)) }))
     .filter((c) => c.oldSlugs.length > 0);
@@ -285,10 +282,8 @@ export function planTitleRenames(
 
     for (const old of present) claimed.set(old, slug);
     // 改名で残す行は、作品名がこの作品の名前 (names の先頭) と同じ行を先にする (続編の行を親の行として残さないため)
-    const [first, ...rest] = [...present].sort(
-      (a, b) =>
-        Number(normalizeAlias(existing.get(b)!) === names[0]) - Number(normalizeAlias(existing.get(a)!) === names[0]),
-    );
+    const first = present.find((old) => normalizeAlias(existing.get(old)!) === names[0]) ?? present[0];
+    const rest = present.filter((old) => old !== first);
     const merge = (from: string) => ({ from, fromName: existing.get(from)!, into: slug });
     if (existing.has(slug)) plan.merges.push(merge(first));
     else plan.renames.push({ from: first, to: slug });
