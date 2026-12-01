@@ -8,6 +8,7 @@ import {
   countArticleItems,
   countSectionItems,
   describeShrinkCheck,
+  noveltySentenceNames,
   type ArticleCounts,
 } from '../../../../lib/mdx/article-counts';
 
@@ -182,5 +183,67 @@ describe('checkShrink', () => {
       'グッズ: 7 → 7',
       'ノベルティ: 比べられない (更新前の記事で数が読めない。更新後 2)',
     ]);
+  });
+});
+
+describe('ノベルティを導入の文から数える (one-more-time #421)', () => {
+  const sentence = '「作品」カフェでは、ノベルティー「ポストカード」「ブロマイド」「ステッカー」が用意されている。';
+  const article = (novelty: string[]) => [frontmatter(1), '## 作品 カフェのノベルティー', '', ...novelty].join('\n');
+
+  it('全部当たった: 見出しと文の品名の数が同じ', () => {
+    const mdx = article([sentence, '### ポストカード', '### ブロマイド', '### ステッカー']);
+    expect(countArticleItems(mdx).novelty).toBe(3);
+  });
+
+  it('一部だけ当たった: 見出しは 1 つでも、文の品名の 3 を数える', () => {
+    const mdx = article([sentence, '### ステッカー', '<ArticleImage src="https://example.com/s.jpg" alt="ステッカー" />', '### その他参考画像']);
+    expect(countArticleItems(mdx).novelty).toBe(3);
+  });
+
+  it('1 つも当たらなかった: 見出しが無くても、文の品名の 3 を数える', () => {
+    const mdx = article([sentence, '', '<ArticleImage src="https://example.com/a.jpg" alt="ノベルティー「ポストカード」" />']);
+    expect(countArticleItems(mdx).novelty).toBe(3);
+  });
+
+  it('見出しのある記事を見出しの無い形に作り直しても、減ったと判定しない', () => {
+    const before = countArticleItems(article([sentence, '### ポストカード', '### ブロマイド', '### ステッカー']));
+    const after = countArticleItems(article([sentence]));
+    expect(checkShrink(before, after).shrunk).toBe(false);
+  });
+
+  it('文から品名が減れば、減ったと判定する', () => {
+    const before = countArticleItems(article([sentence]));
+    const after = countArticleItems(article(['「作品」カフェでは、ノベルティー「ポストカード」が用意されている。']));
+    expect(checkShrink(before, after).comparisons.find((c) => c.key === 'novelty')).toMatchObject({ before: 3, after: 1, shrunk: true });
+  });
+
+  it('導入の文が無い古い記事は、これまでどおり見出しを数える', () => {
+    expect(countArticleItems(article(['### ステッカー', '### コースター'])).novelty).toBe(2);
+  });
+
+  it('画像の alt や見出しの「」は品名として読まない', () => {
+    expect(noveltySentenceNames(['<ArticleImage alt="ノベルティー「A」" />', '### ノベルティー「B」', '![ノベルティー「C」](x.jpg)'])).toBeNull();
+    expect(noveltySentenceNames([sentence])).toEqual(['ポストカード', 'ブロマイド', 'ステッカー']);
+  });
+
+  it('品名の中の「」は、括弧の対応を数えて 1 つの品名に含める', () => {
+    expect(noveltySentenceNames(['「作品」カフェでは、ノベルティー「ポストカード「A」ver.」「ステッカー」が用意されている。'])).toEqual([
+      'ポストカード「A」ver.',
+      'ステッカー',
+    ]);
+  });
+
+  it('括弧が閉じない品名があれば、内側の「…」をそれぞれ品名として読む (見出しの数に戻さない)', () => {
+    const unclosed = '「作品」カフェでは、ノベルティー「「ドリンク特典」「ステッカー」が用意されている。';
+    expect(noveltySentenceNames([unclosed])).toEqual(['ドリンク特典', 'ステッカー']);
+    expect(countArticleItems(article([unclosed, '### ステッカー'])).novelty).toBe(2);
+  });
+
+  it('空の「」は品名として数えない', () => {
+    expect(noveltySentenceNames(['ノベルティー「」「ステッカー」が用意されている。'])).toEqual(['ステッカー']);
+  });
+
+  it('古い記事で、文が一部の品名しか挙げていなければ、品目の行の数を採る', () => {
+    expect(countArticleItems(article(['ノベルティー「A」をプレゼント', '- A', '- B', '- C'])).novelty).toBe(3);
   });
 });

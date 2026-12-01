@@ -7,7 +7,8 @@
  * 前後とも MDX の文字列から同じ規則で数える (片方だけ抽出結果から数えると、書式の違いで食い違う)。
  * - 会場: frontmatter の `event_data.occurrences` の件数
  * - メニュー・グッズ・ノベルティ: それぞれの節 (`## …メニュー` など) の品目の行。
- *   品目の見出し (`### …`)、表の行 (`<tr><th scope="row">` / Markdown の表)、箇条書き (`- …`) を数える
+ *   品目の見出し (`### …`)、表の行 (`<tr><th scope="row">` / Markdown の表)、箇条書き (`- …`) を数える。
+ *   ノベルティは、導入の文 (「ノベルティー「A」「B」が…」) の品名が品目の行より多ければ、品名の数を数える (`noveltyItemLines`)
  *
  * 古い記事は品目を画像だけで載せている (`### メニューラインナップ` の下に画像) ことがあり、数が読めない。
  * 更新前の数が 0 の項目は「比べられない」として止めない (BOSS 決定 2026-10-17。減ったかは差分で人が確かめる)。
@@ -104,6 +105,67 @@ export function countSectionItems(lines: readonly string[]): number {
   return sectionItemLines(lines).length;
 }
 
+/** ノベルティの導入の文の、品名の並びの始まり (Templates の sections/03-novelty.yaml の rendered.sentence の「ノベルティー「」) */
+const NOVELTY_SENTENCE_START = /ノベルティー?(?=「)/;
+
+/**
+ * `text` の先頭から続く「…」の並びを読む。品名の中の「」(「ポストカード「A」ver.」) は、括弧の対応を数えて 1 つの品名に含める。
+ * 括弧が閉じなければ null
+ */
+function bracketedNames(text: string): string[] | null {
+  const names: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (depth === 0) {
+      if (char !== '「') break;
+      depth = 1;
+      current = '';
+      continue;
+    }
+    if (char === '「') depth += 1;
+    if (char === '」') depth -= 1;
+    if (depth === 0) names.push(current);
+    else current += char;
+  }
+  return depth === 0 && names.length > 0 ? names : null;
+}
+
+/**
+ * ノベルティの節の導入の文に並ぶ品名 (文が無ければ null)。
+ *
+ * 画像が当たらなかった品目は見出しを出さない (one-more-time #421) ので、見出しを数えると品目が減って見える。
+ * 品名は導入の文に必ず全部並ぶので、文があればそちらを数える (2026-12-02 BOSS 決定)。
+ * Templates の rendered.sentence の言い回しを変えたら、NOVELTY_SENTENCE_START も直す (直さないと見出しを数える形に戻る)。
+ * 画像の行 (alt に品名が入る) と見出しの行は見ない
+ */
+export function noveltySentenceNames(lines: readonly string[]): string[] | null {
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || /^[#<!|-]/.test(line)) continue;
+    const match = NOVELTY_SENTENCE_START.exec(line);
+    if (!match) continue;
+    const rest = line.slice(match.index + match[0].length);
+    // 括弧が閉じない品名 (「「ドリンク特典」) があれば、内側の「…」をそれぞれ 1 つの品名として読む (見出しの数に戻さない)
+    const names = bracketedNames(rest) ?? [...rest.matchAll(/「([^「」]+)」/g)].map((m) => m[1]);
+    const kept = names.filter((name) => name.trim());
+    return kept.length > 0 ? kept : null;
+  }
+  return null;
+}
+
+/**
+ * ノベルティの品目の行。数えるとき (`countArticleItems`) と品名を読むとき (`readArticleItems`) で同じものを使う。
+ * 導入の文の品名が品目の行 (見出し・箇条書き) より多ければ、品名を見出しの形 (`### 品名`) にして返す。
+ * 今の書式では見出しは文の品名の一部なので、文の品名になる。文の無い古い記事や、一部の品名だけを挙げた古い文
+ * (LLM が書いたもの) では、品目の行になる
+ */
+export function noveltyItemLines(lines: readonly string[]): string[] {
+  const itemLines = sectionItemLines(lines);
+  const names = noveltySentenceNames(lines) ?? [];
+  return names.length > itemLines.length ? names.map((name) => `### ${name}`) : itemLines;
+}
+
 /** frontmatter と本文を分ける (frontmatter が無ければ全体を本文とみなす) */
 export function splitBody(mdx: string): string[] {
   const match = mdx.match(/^---\n[\s\S]*?\n---\n?/);
@@ -117,7 +179,7 @@ export function countArticleItems(mdx: string): ArticleCounts {
     venues: Array.isArray(occurrences) ? occurrences.length : 0,
     menu: countSectionItems(sectionLines(body, SECTION_HEADINGS.menu)),
     goods: countSectionItems(sectionLines(body, SECTION_HEADINGS.goods)),
-    novelty: countSectionItems(sectionLines(body, SECTION_HEADINGS.novelty)),
+    novelty: noveltyItemLines(sectionLines(body, SECTION_HEADINGS.novelty)).length,
   };
 }
 

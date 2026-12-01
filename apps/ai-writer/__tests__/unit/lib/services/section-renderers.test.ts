@@ -24,6 +24,7 @@ import {
   renderVenueList,
   loadRendered,
   replaceNoveltySentence,
+  renderNoveltyItems,
 } from '@/lib/services/section-renderers';
 
 /** Templates の sections/02-menu.yaml の rendered.item_line と同じ */
@@ -447,5 +448,40 @@ describe('findSection / loadSectionYaml', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sections-'));
     fs.writeFileSync(path.join(dir, '02-menu.yaml'), 'section:\n  id: menu\n');
     expect(() => loadSectionYaml('02-menu.yaml', 'rendered', dir)).toThrow(/sync:templates/);
+  });
+});
+
+describe('renderNoveltyItems (one-more-time #421)', () => {
+  /** Templates の sections/03-novelty.yaml の rendered.item_line・other_images_heading と同じ */
+  const config = { itemLine: '### {{name}}', otherImagesHeading: '### その他参考画像' };
+  const names = ['ポストカード', 'ブロマイド'];
+  const image = (name: string) => `<ArticleImage src="https://example.com/${name}.jpg" alt="${name}" />`;
+
+  it('全部当たった: 品名の見出しと画像を並べ、照合できなかった画像は「その他参考画像」の下に並べる', () => {
+    expect(renderNoveltyItems(names, config, [image('a'), image('b')], image('c'))).toBe(
+      ['### ポストカード', '', image('a'), '', '### ブロマイド', '', image('b'), '', '### その他参考画像', '', image('c')].join('\n'),
+    );
+  });
+
+  it('一部だけ当たった: 当たらなかった品目の見出しは出さず、「その他参考画像」は付ける', () => {
+    expect(renderNoveltyItems(names, config, ['', image('b')], image('c'))).toBe(
+      ['### ブロマイド', '', image('b'), '', '### その他参考画像', '', image('c')].join('\n'),
+    );
+  });
+
+  it('1 つも当たらなかった: 見出しを 1 つも出さず、画像だけを並べる', () => {
+    expect(renderNoveltyItems(names, config, [], `${image('a')}\n\n${image('b')}`)).toBe(`${image('a')}\n\n${image('b')}`);
+  });
+
+  it('当たった品目があり、照合できなかった画像が無ければ「その他参考画像」は付けない', () => {
+    expect(renderNoveltyItems(names, config, [image('a')], '')).toBe(['### ポストカード', '', image('a')].join('\n'));
+  });
+
+  it('画像が 1 枚も無ければ空 (品名は導入の文にだけ残る)', () => {
+    expect(renderNoveltyItems(names, config, [], '')).toBe('');
+  });
+
+  it('品名の MDX の特殊文字はエスケープする', () => {
+    expect(renderNoveltyItems(['<A>'], config, [image('a')], '')).toBe(`### &#60;A&#62;\n\n${image('a')}`);
   });
 });
