@@ -18,6 +18,7 @@ import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 
 import { normalizeAlias } from './normalize-alias';
+import { buildTitleDictionary } from './plan-title-additions';
 
 // kind / slug の許容値は shared/schemas/{title,venue}.ts の真実源を import する
 // (PR #328 レビュー指摘: 再定義すると DB CHECK / zod / 本ファイルの 3 箇所同期が必要になる)
@@ -119,6 +120,8 @@ function collectAliases(
 export function buildMasterSeed(
   titleYaml: TitleRomajiYaml,
   venueYaml: VenueMasterYaml,
+  /** 自動生成の辞書。そこで作品として定義されている slug を、改名・統合の旧 slug から除くために使う */
+  generatedTitleYaml?: TitleRomajiYaml,
 ): SeedPlan {
   const plan: SeedPlan = {
     titles: [],
@@ -180,10 +183,11 @@ export function buildMasterSeed(
     }
   }
 
-  // 改名の候補から、seed するほかの作品の slug を除く (その行を改名で奪わないため)
-  const plannedTitleSlugs = new Set(plan.titles.map((t) => t.slug));
+  // 改名・統合の候補から、辞書 (手書き・自動生成) で作品として定義されている slug を除く。辞書にまだ自分の項目がある
+  // 作品の行を、改名で奪ったり統合で消したりしないため (取り込みの planTitleAdditions の `!dictionary.has(alias)` と同じ)
+  const dictionarySlugs = new Set(buildTitleDictionary(titleYaml, generatedTitleYaml ?? { titles: {} }).keys());
   plan.titleRenameCandidates = plan.titleRenameCandidates
-    .map((c) => ({ ...c, oldSlugs: c.oldSlugs.filter((old) => !plannedTitleSlugs.has(old)) }))
+    .map((c) => ({ ...c, oldSlugs: c.oldSlugs.filter((old) => !dictionarySlugs.has(old)) }))
     .filter((c) => c.oldSlugs.length > 0);
 
   // --- venues: 全エントリが seed 対象 ---
@@ -230,18 +234,30 @@ export function buildMasterSeed(
 
 export interface TitleRenamePlan {
   renames: Array<{ from: string; to: string }>;
-  /** 1 件でもあれば seed を実行してはいけない (どちらの行を残すかは人手で決める) */
+  /**
+   * 親の作品にまとめる行 (2026-12-02、シリーズは親の slug)。DB の from の行の企画の結び付きと別名を into へ移し、
+   * from の行を消す (`mergeTitleInto`)。改名の後に行う。fromName は計画を作った時に DB から読んだ子の作品名
+   * (DB の関数が、まとめる直前の行と同じかを確かめる)
+   */
+  merges: Array<{ from: string; fromName: string; into: string }>;
+  /** 1 件でもあれば seed を実行してはいけない (作品名が違う行や、同じ旧 slug を 2 つの作品が使う時など。人手で解決する) */
   errors: string[];
 }
 
 /**
- * DB の titles と照らして、改名する行を決める (Layer 1)。
+ * DB の titles と照らして、改名する行とまとめる行を決める (Layer 1)。
  *
- * - 新しい slug が DB に無く、旧 slug の候補のうち DB にあるものが 1 つだけなら、その行を改名する
- * - ただし、その行の作品名 (`name`) が、この作品の名前か別名 (正規化して) と同じときだけ。違えば止める
+ * - DB にある旧 slug の行は、どれも作品名 (`name`) が、この作品の名前か別名 (正規化して) と同じときだけ扱う。
+ *   1 つでも違えば、この作品は何もせずに止める
  *   (別名のローマ字がたまたまほかの作品の行の slug と同じだったときに、その行を奪わないため)
- * - 新しい slug と旧 slug の両方が DB にある、または旧 slug の候補が 2 つ以上 DB にあるときは止める
- * - 同じ旧 slug を 2 つの作品が改名しようとしたら止める
+ * - 新しい slug が DB に無ければ、旧 slug の行の 1 つ目を改名し、残りはその行にまとめる
+ * - 新しい slug が DB にあれば、旧 slug の行をすべてその行にまとめる (シリーズを親にまとめた時。2026-12-02)
+ * - 同じ旧 slug を 2 つの作品が使おうとしたら止める
+ * - 改名で残す行は、作品名がこの作品の名前と同じ行を優先する。無ければ別名の順
+ *
+ * 子の作品を親にまとめるのは seed だけ (取り込みは旧 slug の行を 1 つ改名するだけで、統合はしない)。
+ * そのため、DB に子の行が 2 つ以上ある親や、親の行が既にある親は、seed の対象 (手書きの辞書で kind か media がある作品)
+ * にする (2026-12-02)
  *
  * @param existing DB の titles の slug → name
  */
@@ -249,32 +265,29 @@ export function planTitleRenames(
   candidates: SeedPlan['titleRenameCandidates'],
   existing: ReadonlyMap<string, string>,
 ): TitleRenamePlan {
-  const plan: TitleRenamePlan = { renames: [], errors: [] };
+  const plan: TitleRenamePlan = { renames: [], merges: [], errors: [] };
   const claimed = new Map<string, string>();
   for (const { slug, oldSlugs, names } of candidates) {
     const present = oldSlugs.filter((old) => existing.has(old));
     if (present.length === 0) continue;
-    if (existing.has(slug)) {
-      plan.errors.push(`titles: 新しい slug "${slug}" と旧 slug "${present.join('", "')}" の両方が DB にある`);
-      continue;
+    const mismatched = present.filter((old) => !names.includes(normalizeAlias(existing.get(old)!)));
+    for (const old of mismatched) {
+      plan.errors.push(`titles: 旧 slug "${old}" の行の作品名「${existing.get(old)}」が、"${slug}" の作品名・別名と違う`);
     }
-    if (present.length > 1) {
-      plan.errors.push(`titles: "${slug}" の旧 slug の候補が DB に 2 つ以上ある ("${present.join('", "')}")`);
-      continue;
+    const taken = present.filter((old) => claimed.has(old));
+    for (const old of taken) {
+      plan.errors.push(`titles: 旧 slug "${old}" を "${claimed.get(old)}" と "${slug}" の両方が使おうとしている`);
     }
-    const from = present[0];
-    const fromName = existing.get(from)!;
-    if (!names.includes(normalizeAlias(fromName))) {
-      plan.errors.push(`titles: 旧 slug "${from}" の行の作品名「${fromName}」が、"${slug}" の作品名・別名と違う`);
-      continue;
-    }
-    const other = claimed.get(from);
-    if (other !== undefined) {
-      plan.errors.push(`titles: 旧 slug "${from}" を "${other}" と "${slug}" の両方が改名しようとしている`);
-      continue;
-    }
-    claimed.set(from, slug);
-    plan.renames.push({ from, to: slug });
+    if (mismatched.length > 0 || taken.length > 0) continue;
+
+    for (const old of present) claimed.set(old, slug);
+    // 改名で残す行は、作品名がこの作品の名前 (names の先頭) と同じ行を先にする (続編の行を親の行として残さないため)
+    const first = present.find((old) => normalizeAlias(existing.get(old)!) === names[0]) ?? present[0];
+    const rest = present.filter((old) => old !== first);
+    const merge = (from: string) => ({ from, fromName: existing.get(from)!, into: slug });
+    if (existing.has(slug)) plan.merges.push(merge(first));
+    else plan.renames.push({ from: first, to: slug });
+    plan.merges.push(...rest.map(merge));
   }
   return plan;
 }
