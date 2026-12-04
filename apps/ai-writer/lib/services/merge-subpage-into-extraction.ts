@@ -185,10 +185,15 @@ function mergeGoods(
   changes: string[]
 ): Pick<ExtractionResult, 'グッズ名' | 'グッズ詳細リスト'> {
   const ordered = [...pages.filter((p) => p.kind === 'goods'), ...pages.filter((p) => p.kind !== 'goods')];
+  const fromSubpages = ordered.flatMap((page) => page.グッズ詳細リスト ?? []);
+  // 下層ページにグッズが無ければ、トップページの値のまま (トップの詳細も含めて)
+  if (fromSubpages.length === 0) {
+    return { グッズ名: extraction.グッズ名, グッズ詳細リスト: extraction.グッズ詳細リスト };
+  }
   const indexByKey = new Map<string, number>();
   const details: SubpageGoodsItem[] = [];
   // トップページの詳細 (one-more-time #420) は最後に回す。下層ページに同じ品目があれば、欠けている値だけを補う
-  for (const item of [...ordered.flatMap((page) => page.グッズ詳細リスト ?? []), ...(extraction.グッズ詳細リスト ?? [])]) {
+  for (const item of [...fromSubpages, ...(extraction.グッズ詳細リスト ?? [])]) {
     const key = itemNameKey(item.name);
     const index = indexByKey.get(key);
     if (index === undefined) {
@@ -204,17 +209,13 @@ function mergeGoods(
       };
     }
   }
-  if (details.length === 0) {
-    return { グッズ名: extraction.グッズ名, グッズ詳細リスト: extraction.グッズ詳細リスト };
-  }
-
   const onlineOnly = new Set(details.filter((d) => d.sales === 'online_only').map((d) => itemNameKey(d.name)));
   const atVenue = details.filter((d) => d.sales !== 'online_only').map((d) => d.name);
   const fromTop = (extraction.グッズ名 ?? []).filter((name) => !onlineOnly.has(itemNameKey(name)));
   const グッズ名 = unionBy([atVenue, fromTop], itemNameKey, true);
 
   changes.push(
-    `グッズ: 下層ページの ${details.length} 件 (うちオンライン限定 ${onlineOnly.size} 件) を読み、会場で買えるグッズ名は ${グッズ名.length} 件`
+    `グッズ: 下層ページの ${fromSubpages.length} 件とトップページの詳細を合わせて ${details.length} 件 (うちオンライン限定 ${onlineOnly.size} 件)、会場で買えるグッズ名は ${グッズ名.length} 件`
   );
   return { グッズ名: グッズ名.length > 0 ? グッズ名 : null, グッズ詳細リスト: details };
 }

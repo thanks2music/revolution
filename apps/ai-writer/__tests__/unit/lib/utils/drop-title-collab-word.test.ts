@@ -37,4 +37,9 @@ describe('dropTitleCollabWord', () => {
     const title = 'とても長い作品名の特別な記念企画 × スイーツの店 12月19日よりコラボ開催';
     expect(dropTitleCollabWord(title, 30)).toBe(title);
   });
+
+  it('「{種別} in {場所}」の形 (ポップアップストアなど) は、カフェ・コラボが無くなっても外す', () => {
+    const title = 'とても長い作品名の特別な記念企画 ポップアップストア in 渋谷 12月1日よりコラボ開催';
+    expect(dropTitleCollabWord(title, title.length - 2)).toBe('とても長い作品名の特別な記念企画 ポップアップストア in 渋谷 12月1日より開催');
+  });
 });

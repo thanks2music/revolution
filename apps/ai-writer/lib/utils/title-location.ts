@@ -17,13 +17,18 @@
  * @module lib/utils/title-location
  */
 
-import type { StoreContext } from './store-derivation';
+import { CITY_JOIN_TITLE, formatRoundedCityLabel, parseRoundedCityLabel, type StoreContext } from './store-derivation';
 
 export interface TitleLocation {
   /** 作品名の後ろに置く場所の部分 */
   primary: string;
   /** primary では文字数の上限に収まらない時に使う、都市の形。primary が都市の形なら null */
   fallback: string | null;
+  /**
+   * プロンプトには載せないが、タイトルに含まれていてよい形。都市を数で丸めた形 (`カフェ in 3都市`)。
+   * 開催地をそろえる処理 (`enforceTitleCityLabel`) が、上限に収まらない時にこの形に置き換えるため
+   */
+  accepted?: string[];
 }
 
 type TitleLocationInput = Pick<StoreContext, '会場数' | 'ブランド一覧' | '見出し形式' | '代表店舗名' | '都市表記タイトル用'>;
@@ -48,16 +53,22 @@ export function deriveTitleLocation(store: TitleLocationInput, eventTypeLabel: s
   if (kind.length === 0) return null;
   const cities = store.都市表記タイトル用.trim();
   const cityForm = cities.length > 0 ? `${kind} in ${cities}` : null;
+  // 都市を数で丸めた形 (3 都市を並べると上限を超える時に、開催地をそろえる処理が使う)
+  const cityCount = parseRoundedCityLabel(cities) ?? cities.split(CITY_JOIN_TITLE).length;
+  const rounded = cityForm && cityCount >= 2 && parseRoundedCityLabel(cities) === null ? [`${kind} in ${formatRoundedCityLabel(cityCount)}`] : [];
   const venue = store.代表店舗名.trim();
 
   if (store.見出し形式 === 'venue' && venue.length > 0) {
-    if (store.会場数 === 1) return { primary: `${kind} in ${joinBrandAndStore(venue, store.ブランド一覧)}`, fallback: cityForm };
-    if (store.ブランド一覧.length === 1) return { primary: `× ${venue}`, fallback: cityForm };
+    // 会場が 1 つで都市が無い時は決めない (長い会場名で上限に収まらない時の逃げ道が無く、作り直しても通らないため。LLM に任せる)
+    if (store.会場数 === 1) {
+      return cityForm ? { primary: `${kind} in ${joinBrandAndStore(venue, store.ブランド一覧)}`, fallback: cityForm, accepted: rounded } : null;
+    }
+    if (store.ブランド一覧.length === 1) return { primary: `× ${venue}`, fallback: cityForm, accepted: rounded };
   }
-  return cityForm ? { primary: cityForm, fallback: null } : null;
+  return cityForm ? { primary: cityForm, fallback: null, accepted: rounded } : null;
 }
 
 /** タイトルが、決めた場所 (primary か fallback) をそのまま含むか */
 export function titleHasLocation(title: string, location: TitleLocation): boolean {
-  return title.includes(location.primary) || (location.fallback !== null && title.includes(location.fallback));
+  return [location.primary, location.fallback, ...(location.accepted ?? [])].some((form) => form !== null && title.includes(form));
 }

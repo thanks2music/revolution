@@ -238,9 +238,13 @@ function removeSummaryRows(content: string, labels: readonly string[]): string {
   return [...lines.slice(0, range.top), ...kept, ...lines.slice(range.bottom + 1)].join('\n');
 }
 
-/** 表の 1 行の最初のセル (行の名前) */
+/** 表の 1 行の最初のセル (行の名前)。LLM が付けた強調 (`**…**`)・末尾のコロン・全角の空白は外して比べる */
 function rowLabel(line: string): string {
-  return line.replace(/^\|/, '').split('|')[0]?.trim() ?? '';
+  const cell = line.replace(/^\|/, '').split('|')[0] ?? '';
+  return cell
+    .replace(/\*\*/g, '')
+    .replace(/[:：]\s*$/, '')
+    .replace(/^[\s　]+|[\s　]+$/g, '');
 }
 
 /**

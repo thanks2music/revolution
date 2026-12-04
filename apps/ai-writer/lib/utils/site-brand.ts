@@ -43,6 +43,11 @@ export function resolveSiteBrand(
   return null;
 }
 
+/** 照合用に、幅をそろえ (NFKC)、小文字にし、空白を除く */
+function normalizeForMatch(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
 export interface PrefixSiteBrandResult {
   occurrences: EventDataOccurrence[];
   /** 補った会場名 (ログ用。`前 → 後`) */
@@ -69,6 +74,8 @@ export function prefixSiteBrandToLabel(
   if (validateVenueLabel(trimmed, prefectures) !== null) return null;
   const names = brandNames.includes(siteBrand) ? brandNames : [...brandNames, siteBrand];
   const brand = matchBrand(trimmed, names);
+  // ブランド名を先頭以外に含む (「池袋 カフェA」)、または幅・大文字小文字だけ違う (「ＣＡＦＥ Ａ 池袋」) 会場名には足さない (重ねないため)
+  if (brand === null && normalizeForMatch(trimmed).includes(normalizeForMatch(siteBrand))) return null;
   if (brand === null) return `${siteBrand} ${trimmed}`;
   const rest = trimmed.slice(siteBrand.length);
   if (brand === siteBrand && rest.length > 0 && !/^\s/.test(rest)) return `${siteBrand} ${rest}`;
@@ -92,5 +99,14 @@ export function prefixSiteBrand(
     changes.push(`${occ.venue_label?.trim()} → ${prefixed}`);
     return { ...occ, venue_label: prefixed };
   });
-  return { occurrences: result, changes };
+  // 補った結果、同じ会場・同じ期間の要素が 2 つになったら 1 つにする (「渋谷店」と「カフェA渋谷店」が両方あった時)。
+  // 正規化 (occurrence-normalizer) の重複除きは、補う前に走っているため
+  const seen = new Set<string>();
+  const deduped = result.filter((occ) => {
+    const key = JSON.stringify([occ.venue_label, occ.starts_on, occ.ends_on, occ.official_url, occ.venue_slug]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { occurrences: deduped, changes };
 }

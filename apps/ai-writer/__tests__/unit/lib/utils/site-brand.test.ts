@@ -43,6 +43,16 @@ describe('prefixSiteBrand', () => {
     expect(result.occurrences.map((o) => o.venue_label)).toEqual(['東京', 'オンラインストア', 'カフェA 渋谷店']);
   });
 
+  it('does not add the brand again when the label has it elsewhere or in another width or case', () => {
+    const result = prefixSiteBrand([occ('渋谷 カフェA'), occ('ｶﾌｪＡ 梅田店')], 'カフェA', BRANDS);
+    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['渋谷 カフェA', 'ｶﾌｪＡ 梅田店']);
+  });
+
+  it('merges occurrences that become the same after adding the brand', () => {
+    const result = prefixSiteBrand([occ('渋谷店'), occ('カフェA渋谷店'), occ('カフェA 梅田店')], 'カフェA', BRANDS);
+    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['カフェA 渋谷店', 'カフェA 梅田店']);
+  });
+
   it('does nothing without a site brand, and keeps empty labels', () => {
     expect(prefixSiteBrand([occ('渋谷店')], null, BRANDS).occurrences[0].venue_label).toBe('渋谷店');
     expect(prefixSiteBrand([occ(null), occ('')], 'カフェA', BRANDS).occurrences.map((o) => o.venue_label)).toEqual([

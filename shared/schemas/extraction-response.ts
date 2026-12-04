@@ -4,7 +4,7 @@ import { EventTypeSlugSchema } from './category';
 import { EVENT_SLUG_REGEX } from './event';
 import { EventDataOccurrenceSchema } from './mdx-frontmatter';
 import { MediaTypeEnum } from './media-type';
-import { SubpageGoodsItemSchema } from './subpage-extraction-response';
+import { GoodsSalesSchema } from './subpage-extraction-response';
 import { TITLE_SLUG_REGEX } from './title';
 
 /**
@@ -166,11 +166,19 @@ export type Gender = z.infer<typeof GenderEnum>;
 export const VenueInfoSchema = z.object({
   /** occurrences[].venue_label と同じ書き方 (ブランド名 + 半角スペース + 店舗名) */
   会場名: z.string(),
-  住所: z.string().nullable(),
-  営業時間: z.string().nullable(),
-  支払い方法: z.string().nullable(),
+  // 値は .catch(null): スキーマに縛られない provider (Claude) が null のキーを省いても、要素ごと・一覧ごと落とさない
+  住所: z.string().nullable().catch(null),
+  営業時間: z.string().nullable().catch(null),
+  支払い方法: z.string().nullable().catch(null),
   /** 問い合わせ先 (メールアドレス・電話番号など、ページに書かれた物) */
-  問い合わせ先: z.string().nullable(),
+  問い合わせ先: z.string().nullable().catch(null),
+});
+
+/** トップページのグッズの品目 (`SubpageGoodsItemSchema` と同じ形。値の欠けで一覧ごと落とさないよう .catch(null)) */
+const ExtractionGoodsItemSchema = z.object({
+  name: z.string(),
+  price: z.string().nullable().catch(null),
+  sales: GoodsSalesSchema.nullable().catch(null),
 });
 export type VenueInfo = z.infer<typeof VenueInfoSchema>;
 
@@ -211,7 +219,7 @@ export const ExtractionResponseSchema = z.object({
   /** 会場ごとの案内 (one-more-time #420)。項目が無い・形が違う時は null (抽出全体を落とさない) */
   会場情報: z.array(VenueInfoSchema).nullable().catch(null),
   /** グッズの品名・価格・販売方法 (ページに書かれていれば。one-more-time #420) */
-  グッズ詳細リスト: z.array(SubpageGoodsItemSchema).nullable().catch(null),
+  グッズ詳細リスト: z.array(ExtractionGoodsItemSchema).nullable().catch(null),
   開催都道府県: z.array(z.string()).nullable(),
   コピーライト: z.string().nullable(),
   TwitterURL: z.string().nullable(),

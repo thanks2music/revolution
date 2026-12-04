@@ -312,6 +312,11 @@ describe('removeUnlistedSummaryRows', () => {
     expect(removeUnlistedSummaryRows(content, ['開催場所'])).toEqual({ content: table(['| 開催場所 | A |']), removed: ['コピーライト'] });
   });
 
+  it('LLM が強調やコロンを付けた雛形の行の名前は、雛形の行として残す', () => {
+    const content = table(['| **公式サイト** | [公式](https://example.com) |', '| 開催場所： | A |']);
+    expect(removeUnlistedSummaryRows(content, ['公式サイト', '開催場所']).removed).toEqual([]);
+  });
+
   it('まとめの表が無ければ、そのまま', () => {
     expect(removeUnlistedSummaryRows('本文', ['開催場所'])).toEqual({ content: '本文', removed: [] });
   });

@@ -15,10 +15,14 @@ export function dropTitleCollabWord(title: string, maxLength: number): string {
   // YAML の順 (末尾の短縮が先)。どちらか 1 つで収まれば、もう片方は残す
   let shortened = title.replace('よりコラボ開催', 'より開催');
   if (shortened.length > maxLength) shortened = shortened.replace('コラボカフェ in', 'カフェ in');
-  // 「カフェ」も「コラボ」も無くなるなら外さない (「作品 × {カフェの無いブランド} 12月19日より開催」は何のイベントか分からない。
-  // 3-title.yaml の absolute_rules の event_type_visibility)。上限を超えたままなら、呼び出し側が作り直す
-  return EVENT_TYPE_WORD.test(shortened) ? shortened : title;
+  // 「× {ブランド}」の形で「カフェ」も「コラボ」も無くなるなら外さない (「作品 × {カフェの無いブランド} 12月19日より開催」は
+  // 何のイベントか分からない。3-title.yaml の absolute_rules の event_type_visibility)。上限を超えたままなら、呼び出し側が作り直す。
+  // 「{種別} in {場所}」の形 (ポップアップストア・原画展など) は種別の語が残るので外してよい
+  return EVENT_TYPE_WORD.test(shortened) || TYPE_IN_LOCATION.test(shortened) ? shortened : title;
 }
 
 /** タイトルに残す必要のある語 (3-title.yaml の event_type_visibility: 「カフェ」か「コラボ」。店舗名の cafe も数える) */
 const EVENT_TYPE_WORD = /カフェ|コラボ|cafe/i;
+
+/** 「{種別} in {場所}」の形 (種別の語が場所の前にある) */
+const TYPE_IN_LOCATION = / in \S/;

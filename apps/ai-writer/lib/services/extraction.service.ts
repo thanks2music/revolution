@@ -134,7 +134,6 @@ export function pickExtractionJson(response: string): Record<string, unknown> {
   );
 }
 
-/** HTML のメニューの品目をそろえる。name の無い品目は捨て、無い値 (`"null"` を含む) は null にする。 */
 /** 会場ごとの案内 (lenient の経路でも読めるように 1 件ずつ拾う。会場名の無い要素と、値が 1 つも無い要素は除く) */
 export function toVenueInfo(value: unknown): VenueInfo[] | null {
   if (!Array.isArray(value)) return null;
@@ -173,6 +172,7 @@ export function toGoodsDetails(value: unknown): SubpageGoodsItem[] | null {
   return items.length > 0 ? items : null;
 }
 
+/** HTML のメニューの品目をそろえる。name の無い品目は捨て、無い値 (`"null"` を含む) は null にする。 */
 export function toExtractionMenuItems(value: unknown): ExtractionMenuItem[] | null {
   if (!Array.isArray(value)) return null;
   // `"null"` という文字列も値なしにする (02-menu の {{#if price}} を通って「null」と書かれないように)
