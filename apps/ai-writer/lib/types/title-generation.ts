@@ -75,6 +75,16 @@ export interface TitleGenerationRequest {
   extractedCityLabel?: string;
 
   /**
+   * タイトルの場所の部分（オプション。`deriveTitleLocation` の結果）
+   *
+   * @description
+   * 会場が 1 つなら `カフェ in {会場名}`、会場が複数でブランドが 1 つなら `× {ブランド}`、それ以外は都市の形
+   * (one-more-time #418、2026-12-04 BOSS 決定)。渡した時は、店舗名と開催都市の代わりにこの値をプロンプトに載せ、
+   * 生成したタイトルが primary か fallback をそのまま含むかを確かめる (含まなければ作り直す)。
+   */
+  extractedTitleLocation?: { primary: string; fallback: string | null };
+
+  /**
    * detail-extraction step で抽出済みの作品名（オプション）
    */
   extractedWorkName?: string;

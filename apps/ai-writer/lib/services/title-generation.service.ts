@@ -18,6 +18,7 @@ import type { MergedModularTemplate } from '@/lib/types/modular-template';
 import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-recorder';
 import { enforceTitleCityLabel } from '@/lib/utils/enforce-title-city-label';
 import { dropTitleCollabWord } from '@/lib/utils/drop-title-collab-word';
+import { titleHasLocation } from '@/lib/utils/title-location';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
 import { fillTemplate } from './section-renderers';
 import { TitleResponseSchema } from '@revolution/schemas/title-response';
@@ -156,6 +157,14 @@ export class TitleGenerationService {
           console.warn(`[TitleGeneration] 上限を超えたため「コラボ」を外しました: ${withCity} → ${title}`);
         }
 
+        // 場所の部分は確定値をそのまま使わせる (one-more-time #418)。LLM が店舗名を都市に短縮したり、別の会場名を書いたりしたら作り直す
+        const location = request.extractedTitleLocation;
+        if (location && !titleHasLocation(title, location)) {
+          lastFailure = `タイトルが場所の確定値（${location.primary}${location.fallback ? ` か ${location.fallback}` : ''}）を含んでいません「${title}」`;
+          console.warn(`[TitleGeneration] ${lastFailure} (${attempt}/${MAX_ATTEMPTS} 回目)`);
+          continue;
+        }
+
         // タイトルの文字数を検証
         const length = this.countCharacters(title);
         // ★ S1-d Phase 3 で 42 → 40 に是正。従来は 3 箇所で上限が食い違っていた:
@@ -227,7 +236,7 @@ export class TitleGenerationService {
     request: TitleGenerationRequest
   ): string {
     // YAMLテンプレートのルール定義をプロンプトに含める
-    const rulesSection = this.buildRulesSection(template, !!request.extractedCityLabel);
+    const rulesSection = this.buildRulesSection(template, !!request.extractedCityLabel, !!request.extractedTitleLocation);
 
     // 抽出済みデータセクション（detail-extraction step で抽出済みの情報がある場合）
     const extractedDataSection = this.buildExtractedDataSection(request, this.buildEndedEventNote(template, request));
@@ -293,6 +302,7 @@ ${extractedDataSection}
       request.extractedStoreName ||
       request.extractedWorkName ||
       request.extractedCityLabel ||
+      request.extractedTitleLocation ||
       request.extractedEventNumber;
 
     if (hasExtractedData) {
@@ -313,7 +323,14 @@ ${extractedDataSection}
       }
 
 
-      if (request.extractedStoreName) {
+      // 場所の確定値を渡す時は、店舗名と開催都市を載せない (どちらを使うかを LLM に選ばせない。one-more-time #418)
+      const location = request.extractedTitleLocation;
+      if (location) {
+        parts.push(`- タイトルの場所（確定）: ${location.primary}`);
+        if (location.fallback) parts.push(`- タイトルの場所（40文字に収まらない時）: ${location.fallback}`);
+      }
+
+      if (request.extractedStoreName && !location) {
         parts.push(`- 店舗名（確定）: ${request.extractedStoreName}`);
         parts.push(
           `  ※ **この表記をそのまま使う**。本文から他の会場名を拾って足したり、` +
@@ -324,7 +341,7 @@ ${extractedDataSection}
       // ★ S1-d Phase 3: 開催都市を構造化データで渡す。
       //   従来は本文 3000 字から LLM が読み取っており、開催地が落ちていた
       //   (実測: 東京・大阪の 2 会場開催なのに `in 渋谷`)。
-      if (request.extractedCityLabel) {
+      if (request.extractedCityLabel && !location) {
         parts.push(`- 開催都市（確定）: ${request.extractedCityLabel}`);
         parts.push(
           `  ※ 「カフェ in {都市}」形式で地名を出す場合は**この値をそのまま使う**。` +
@@ -374,8 +391,15 @@ ${extractedDataSection}
    * @param hasConfirmedCityLabel 開催都市の確定値を渡すか
    * @returns ルール定義のテキスト
    */
-  private buildRulesSection(template: MergedModularTemplate, hasConfirmedCityLabel: boolean): string {
+  private buildRulesSection(template: MergedModularTemplate, hasConfirmedCityLabel: boolean, hasTitleLocation = false): string {
     const sections: string[] = [];
+
+    // タイトルの場所の確定値の使い方 (one-more-time #418)。確定値を渡す時だけ送る
+    const locationRule = (template.logic as Record<string, unknown> | undefined)?.title_location_rule;
+    if (hasTitleLocation && typeof locationRule === 'string') {
+      sections.push(`## タイトルの場所（最優先）
+${locationRule}`);
+    }
 
     // 文字数制約（モジュール化テンプレート: constraints.title.length）
     const titleConstraints = (template.constraints as any)?.title;
