@@ -187,7 +187,8 @@ function mergeGoods(
   const ordered = [...pages.filter((p) => p.kind === 'goods'), ...pages.filter((p) => p.kind !== 'goods')];
   const indexByKey = new Map<string, number>();
   const details: SubpageGoodsItem[] = [];
-  for (const item of ordered.flatMap((page) => page.グッズ詳細リスト ?? [])) {
+  // トップページの詳細 (one-more-time #420) は最後に回す。下層ページに同じ品目があれば、欠けている値だけを補う
+  for (const item of [...ordered.flatMap((page) => page.グッズ詳細リスト ?? []), ...(extraction.グッズ詳細リスト ?? [])]) {
     const key = itemNameKey(item.name);
     const index = indexByKey.get(key);
     if (index === undefined) {

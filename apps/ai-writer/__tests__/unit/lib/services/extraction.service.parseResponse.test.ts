@@ -11,7 +11,9 @@ import {
   ExtractionService,
   pickExtractionJson,
   toExtractionMenuItems,
+  toGoodsDetails,
   toNoveltyNames,
+  toVenueInfo,
   toStringList,
 } from '@/lib/services/extraction.service';
 import type {
@@ -386,5 +388,34 @@ describe('pickExtractionJson — 答えに JSON が複数ある時 (omt #409)', 
 
   it('JSON が無ければ失敗にする', () => {
     expect(() => pickExtractionJson('答えられません')).toThrow('No JSON found in response');
+  });
+});
+
+describe('会場情報とグッズ詳細リスト (one-more-time #420)', () => {
+  it('toVenueInfo: 会場名の無い要素と、値が 1 つも無い要素を捨て、"null" や空文字は null にする', () => {
+    expect(
+      toVenueInfo([
+        { 会場名: 'カフェA 日比谷店', 住所: '東京都千代田区1', 営業時間: '11:00〜20:00', 支払い方法: '', 問い合わせ先: 'null' },
+        { 会場名: 'カフェA 枚方店', 住所: null, 営業時間: null, 支払い方法: null, 問い合わせ先: null },
+        { 住所: '大阪府' },
+        'x',
+      ]),
+    ).toEqual([{ 会場名: 'カフェA 日比谷店', 住所: '東京都千代田区1', 営業時間: '11:00〜20:00', 支払い方法: null, 問い合わせ先: null }]);
+    expect(toVenueInfo([])).toBeNull();
+    expect(toVenueInfo(undefined)).toBeNull();
+  });
+
+  it('toGoodsDetails: 品名の無い要素を捨て、決まった値以外の販売方法は null にする', () => {
+    expect(
+      toGoodsDetails([
+        { name: 'アクリルスタンド', price: '1,980円(税込)', sales: 'store' },
+        { name: '缶バッジ', price: '', sales: 'somewhere' },
+        { price: '100円' },
+      ]),
+    ).toEqual([
+      { name: 'アクリルスタンド', price: '1,980円(税込)', sales: 'store' },
+      { name: '缶バッジ', price: null, sales: null },
+    ]);
+    expect(toGoodsDetails(null)).toBeNull();
   });
 });

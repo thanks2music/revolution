@@ -120,6 +120,18 @@ describe('グッズ', () => {
     expect(merged.グッズ名).toEqual(['缶バッジ']);
   });
 
+  it('トップページの詳細は後ろに回し、下層ページに同じ品目があれば欠けた値だけを補う (one-more-time #420)', () => {
+    const { extraction: merged } = mergeSubpagesIntoExtraction(
+      extraction({ グッズ詳細リスト: [goods('缶バッジ', '550円(税込)', null), goods('アクリルスタンド', '1,980円(税込)', null)] }),
+      [page({ kind: 'goods', グッズ詳細リスト: [goods('缶バッジ', null, 'store')] })],
+    );
+
+    expect(merged.グッズ詳細リスト).toEqual([
+      goods('缶バッジ', '550円(税込)', 'store'),
+      goods('アクリルスタンド', '1,980円(税込)', null),
+    ]);
+  });
+
   it('同じ商品が複数のページにあれば、欠けている価格や販売方法を補い、種類数の付いた名前を残す', () => {
     const { extraction: merged } = mergeSubpagesIntoExtraction(extraction(), [
       page({ kind: 'menu', グッズ詳細リスト: [goods('プレート', '1,650円(税込)', null)] }),

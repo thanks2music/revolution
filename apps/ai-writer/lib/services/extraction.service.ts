@@ -22,6 +22,7 @@ import {
   GroupKindEnum,
   type Gender,
   type GroupKind,
+  type VenueInfo,
 } from '@revolution/schemas/extraction-response';
 
 import { YamlTemplateLoaderService } from './yaml-template-loader.service';
@@ -37,7 +38,7 @@ import {
 } from '@/lib/ai/observability/ai-call-recorder';
 import { getStepContext } from './pipeline-steps';
 import { isRecord, toOptionalString } from '@/lib/utils/llm-values';
-import type { SubpageGoodsItem } from '@revolution/schemas/subpage-extraction-response';
+import { GoodsSalesSchema, type SubpageGoodsItem } from '@revolution/schemas/subpage-extraction-response';
 import { PIPELINE_PROMPTS } from './pipeline-prompts';
 import { extractJsonObjectCandidates } from '@/lib/utils/json-object-candidates';
 
@@ -134,6 +135,44 @@ export function pickExtractionJson(response: string): Record<string, unknown> {
 }
 
 /** HTML のメニューの品目をそろえる。name の無い品目は捨て、無い値 (`"null"` を含む) は null にする。 */
+/** 会場ごとの案内 (lenient の経路でも読めるように 1 件ずつ拾う。会場名の無い要素と、値が 1 つも無い要素は除く) */
+export function toVenueInfo(value: unknown): VenueInfo[] | null {
+  if (!Array.isArray(value)) return null;
+  const optional = (v: unknown): string | null => toOptionalString(v) ?? null;
+  const items: VenueInfo[] = [];
+  for (const raw of value) {
+    if (!isRecord(raw)) continue;
+    const 会場名 = optional(raw.会場名);
+    if (!会場名) continue;
+    const item = {
+      会場名,
+      住所: optional(raw.住所),
+      営業時間: optional(raw.営業時間),
+      支払い方法: optional(raw.支払い方法),
+      問い合わせ先: optional(raw.問い合わせ先),
+    };
+    if (item.住所 || item.営業時間 || item.支払い方法 || item.問い合わせ先) items.push(item);
+  }
+  return items.length > 0 ? items : null;
+}
+
+/** グッズの品名・価格・販売方法 (品名の無い要素は除く。決まった値以外の販売方法は null) */
+export function toGoodsDetails(value: unknown): SubpageGoodsItem[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: SubpageGoodsItem[] = [];
+  for (const raw of value) {
+    if (!isRecord(raw)) continue;
+    const name = toOptionalString(raw.name);
+    if (!name) continue;
+    items.push({
+      name,
+      price: toOptionalString(raw.price) ?? null,
+      sales: GoodsSalesSchema.safeParse(raw.sales).data ?? null,
+    });
+  }
+  return items.length > 0 ? items : null;
+}
+
 export function toExtractionMenuItems(value: unknown): ExtractionMenuItem[] | null {
   if (!Array.isArray(value)) return null;
   // `"null"` という文字列も値なしにする (02-menu の {{#if price}} を通って「null」と書かれないように)
@@ -392,7 +431,7 @@ export interface ExtractionResult {
    */
   グッズ名: string[] | null;
   /**
-   * グッズの品名・価格・販売方法 (下層ページの抽出で読めたときだけ。トップページの抽出では null)。
+   * グッズの品名・価格・販売方法 (トップページと下層ページの抽出で読めたもの)。
    * グッズの節の末尾の一覧に使う
    */
   グッズ詳細リスト: SubpageGoodsItem[] | null;
@@ -416,6 +455,8 @@ export interface ExtractionResult {
   ゲーム実況: boolean | null;
   /** 店舗の住所（1店舗の場合のみ） */
   店舗の住所: string | null;
+  /** 会場ごとの案内 (住所・営業時間・支払い方法・問い合わせ先。まとめの表に使う。one-more-time #420) */
+  会場情報: VenueInfo[] | null;
   /**
    * 開催都道府県（日本語正式名称の配列）
    * @description 店舗名・住所から特定された都道府県
@@ -872,8 +913,8 @@ ${schemaStr}
         ノベルティ種類数: jsonData.ノベルティ種類数 || null,
         メニュー種類数: jsonData.メニュー種類数 || null,
         グッズ名: toStringList(jsonData.グッズ名),
-        // トップページの抽出は品名だけを読む。価格・販売方法は下層ページの抽出が埋める
-        グッズ詳細リスト: null,
+        // トップページに書かれた価格・販売方法 (one-more-time #420)。下層ページの抽出があれば、そちらを優先して合わせる
+        グッズ詳細リスト: toGoodsDetails(jsonData.グッズ詳細リスト),
         // 以前は返り値に入れておらず、本文の生成まで届いていなかった (SoT §3.3 の「捨てられている項目」)
         メニュー詳細リスト: toExtractionMenuItems(jsonData.メニュー詳細リスト),
         メニューテーマ説明: toOptionalString(jsonData.メニューテーマ説明) ?? null,
@@ -886,6 +927,7 @@ ${schemaStr}
         性別: GenderEnum.safeParse(jsonData.性別).data ?? null,
         ゲーム実況: typeof jsonData.ゲーム実況 === 'boolean' ? jsonData.ゲーム実況 : null,
         店舗の住所: jsonData.店舗の住所 || null,
+        会場情報: toVenueInfo(jsonData.会場情報),
         開催都道府県: jsonData.開催都道府県 || null,
         コピーライト: jsonData.コピーライト || null,
         TwitterURL: jsonData.TwitterURL || null,

@@ -4,6 +4,7 @@ import { EventTypeSlugSchema } from './category';
 import { EVENT_SLUG_REGEX } from './event';
 import { EventDataOccurrenceSchema } from './mdx-frontmatter';
 import { MediaTypeEnum } from './media-type';
+import { SubpageGoodsItemSchema } from './subpage-extraction-response';
 import { TITLE_SLUG_REGEX } from './title';
 
 /**
@@ -158,6 +159,21 @@ export const GenderEnum = z.enum(['female', 'male', 'mixed']);
 export type GroupKind = z.infer<typeof GroupKindEnum>;
 export type Gender = z.infer<typeof GenderEnum>;
 
+/**
+ * 会場ごとの案内 (まとめの表の営業時間・支払い方法・地図・お問い合わせ。one-more-time #420)。
+ * ページに書かれている値だけ。無い項目は null (表の行ごと出さない)
+ */
+export const VenueInfoSchema = z.object({
+  /** occurrences[].venue_label と同じ書き方 (ブランド名 + 半角スペース + 店舗名) */
+  会場名: z.string(),
+  住所: z.string().nullable(),
+  営業時間: z.string().nullable(),
+  支払い方法: z.string().nullable(),
+  /** 問い合わせ先 (メールアドレス・電話番号など、ページに書かれた物) */
+  問い合わせ先: z.string().nullable(),
+});
+export type VenueInfo = z.infer<typeof VenueInfoSchema>;
+
 export const ExtractionResponseSchema = z.object({
   works: z.array(WorkEntrySchema).min(1).max(4),
   store: StoreSchema,
@@ -192,6 +208,10 @@ export const ExtractionResponseSchema = z.object({
   メニューテーマ説明: z.string().nullable(),
   具体的なメニュー名リスト: z.array(z.string()).nullable(),
   店舗の住所: z.string().nullable(),
+  /** 会場ごとの案内 (one-more-time #420)。項目が無い・形が違う時は null (抽出全体を落とさない) */
+  会場情報: z.array(VenueInfoSchema).nullable().catch(null),
+  /** グッズの品名・価格・販売方法 (ページに書かれていれば。one-more-time #420) */
+  グッズ詳細リスト: z.array(SubpageGoodsItemSchema).nullable().catch(null),
   開催都道府県: z.array(z.string()).nullable(),
   コピーライト: z.string().nullable(),
   TwitterURL: z.string().nullable(),

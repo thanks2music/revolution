@@ -69,6 +69,8 @@ import {
   runVenueCompletenessGate,
   type VenueGateVerdict,
 } from '../utils/venue-completeness-gate';
+import { prefixSiteBrand, prefixSiteBrandToLabel, resolveSiteBrand } from '../utils/site-brand';
+import { deriveTitleLocation } from '../utils/title-location';
 import { deriveStoreContext, type StoreContext } from '../utils/store-derivation';
 import { resolveEventTypeHeadingLabel } from '../utils/event-type-heading-label';
 import { loadYamlConfig } from '../config/yaml-loader';
@@ -145,7 +147,15 @@ import {
 } from './text-placeholder-replacer.service';
 // Sprint C-β P11 (2026-07-19): rule-driven リード文生成
 import { getLeadGeneratorService } from './lead-generator.service';
-import { applySummaryRows, SUMMARY_ROWS_KEYS, type SummaryRowsConfig } from './summary-table';
+import {
+  applySummaryRows,
+  ensureCopyrightLine,
+  removeUnlistedSummaryRows,
+  SUMMARY_ROWS_KEYS,
+  SUMMARY_TABLE_KEYS,
+  type SummaryRowsConfig,
+  type SummaryTableConfig,
+} from './summary-table';
 import { getMediaFormResolverService } from './media-form-resolver.service';
 import { getMediaTypeMapperService } from './media-type-mapper.service';
 import {
@@ -1198,6 +1208,11 @@ export class ArticleGenerationMdxService {
       // ★ parse + 正規化の実体は `parseAndNormalizeEventData` に集約している。
       //   会場の網羅性ゲート (detail-extraction) と照合 CLI も同じ関数を通すため、
       //   ここで別実装を書くと「ゲートは通ったのに記事は別の occurrences」になる。
+      // 公式サイトを運営するブランド (Templates の brand_hosts)。会場名にブランド名を補うのに使う (one-more-time #445)
+      const brandConfig = loadYamlConfig('BRAND_SLUGS');
+      const siteBrand = resolveSiteBrand(selectionResult.primary_official_url, brandConfig.brand_hosts);
+      const brandNames = Object.keys(brandConfig.brand_slugs);
+
       const parsedEventDataResult = (() => {
         const result = parseAndNormalizeEventData({
           rawEventData: detailedExtraction?.event_data,
@@ -1252,7 +1267,16 @@ export class ArticleGenerationMdxService {
           slugOfTitle: findDictionaryWorkSlug,
         });
         if (titleMedia) console.log(`${ctx} 作品ごとの媒体: ${JSON.stringify(titleMedia)}`);
-        return titleMedia ? { ...aligned.eventData, title_media: titleMedia } : aligned.eventData;
+
+        // 会場名を「ブランド名 + 店舗名」に揃える (one-more-time #445)。ブランドが運営するサイトに載る会場で、
+        // LLM がブランド名を落とした時だけ補う。見出し・リード文・frontmatter の会場名が実行ごとに変わらないように
+        let eventData = aligned.eventData;
+        if (eventData.occurrences) {
+          const branded = prefixSiteBrand(eventData.occurrences, siteBrand, brandNames);
+          for (const change of branded.changes) console.log(`${ctx} 🏷️ 会場名にブランド名を補った: ${change}`);
+          eventData = { ...eventData, occurrences: branded.occurrences };
+        }
+        return titleMedia ? { ...eventData, title_media: titleMedia } : eventData;
       })();
 
       // 種別の見出し表記。**「カフェ」をハードコードしない** — pop-up-store や
@@ -1267,7 +1291,7 @@ export class ArticleGenerationMdxService {
       const storeContext = deriveStoreContext({
         occurrences: parsedEventDataResult?.occurrences,
         officialUrl: selectionResult.primary_official_url,
-        brandSlugs: loadYamlConfig('BRAND_SLUGS').brand_slugs,
+        brandSlugs: brandConfig.brand_slugs,
         // ★ 解決済みの `prefectures` を使う (claude[bot] 指摘 2026-08-09)。
         //   この値は `都市表記` (H2) と `都市表記タイトル用` (記事タイトル) の元になる。
         //   生値を使うと、frontmatter には載らない不正な都道府県名が
@@ -1356,6 +1380,9 @@ export class ArticleGenerationMdxService {
             extractedStoreName: storeContext.代表店舗名 || undefined,
             // ★ S1-d Phase 3: 開催都市を構造化データで渡す。H2 と同じ決定表が情報源。
             extractedCityLabel: storeContext.都市表記タイトル用 || undefined,
+            // タイトルの場所の部分 (会場 1 つ = `カフェ in {会場名}` / 1 ブランド = `× {ブランド}` / それ以外 = 都市)。
+            // 店舗名と都市のどちらを使うかを LLM に選ばせない (one-more-time #418)
+            extractedTitleLocation: deriveTitleLocation(storeContext, eventTypeHeadingLabel) ?? undefined,
             // ★ S1-d Phase 3 (2026-08-09): 作品名は**取得時点で**短縮を判定する。
             //
             //   従来は「タイトルが 40 字を超える場合のみ略称を使う」という条件付き指示を
@@ -1900,12 +1927,21 @@ export class ArticleGenerationMdxService {
           eventDataOccurrences: occurrences,
           extractionPeriod: detailedExtraction.開催期間,
         });
+        // 会場ごとの案内 (営業時間・支払い方法・住所・問い合わせ先。one-more-time #420)。会場名は occurrences と同じくブランド名を補う。
+        // 案内が無く、会場が 1 つで住所だけ読めた時は、その住所で地図の行を作る
+        const venueInfo = (
+          detailedExtraction.会場情報 ??
+          (detailedExtraction.店舗の住所 && storeContext.会場一覧.length === 1
+            ? [{ 会場名: storeContext.会場一覧[0], 住所: detailedExtraction.店舗の住所, 営業時間: null, 支払い方法: null, 問い合わせ先: null }]
+            : [])
+        ).map((info) => ({ ...info, 会場名: prefixSiteBrandToLabel(info.会場名, siteBrand, brandNames) ?? info.会場名 }));
         const summaryRows = applySummaryRows(finalContent, {
           period: { start: periodStart, end: periodEnd },
           occurrences,
           representative: storeContext.代表店舗名,
           venues: storeContext.会場一覧,
           pointsFormat,
+          venueInfo,
           config: summary,
         });
         for (const label of summaryRows.missing) {
@@ -1914,6 +1950,16 @@ export class ArticleGenerationMdxService {
           );
         }
         finalContent = summaryRows.content;
+
+        // 雛形に無い行 (LLM が足した「コピーライト」など) を表から除き、コピーライトは表の下の 1 行にする (2026-12-04 BOSS 決定)
+        const summaryTable = loadRendered<SummaryTableConfig>('05-summary.yaml', SUMMARY_TABLE_KEYS);
+        const cleaned = removeUnlistedSummaryRows(finalContent, summaryTable.table_row_labels);
+        if (cleaned.removed.length > 0) {
+          console.warn(
+            `${getStepContext('text-placeholder-replacement', 'まとめの表')} ⚠️ 雛形に無い行を除いた: ${cleaned.removed.join(' / ')}`,
+          );
+        }
+        finalContent = ensureCopyrightLine(cleaned.content, detailedExtraction.コピーライト, summaryTable.copyright_line);
 
         // 記事を作った時点で終わっていたイベントは、まとめの見出しを終わった形にする (「{見出し主語} {期間}までコラボカフェ開催」。2026-11-27 BOSS 決定)
         if (endedPeriod && storeContext.見出し主語) {

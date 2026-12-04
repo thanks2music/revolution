@@ -4,7 +4,11 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   applySummaryRows,
+  ensureCopyrightLine,
+  googleMapUrl,
   periodsDiffer,
+  removeUnlistedSummaryRows,
+  renderVenueValues,
   renderSummaryContact,
   renderSummaryPeriod,
   type SummaryRowsConfig,
@@ -19,6 +23,10 @@ const config: SummaryRowsConfig = {
   contact_row_label: 'お問い合わせ',
   contact_single: '{{代表店舗名}}にお問い合わせください',
   contact_multi: '各開催店舗にお問い合わせください',
+  hours_row_label: '営業時間',
+  payment_row_label: '支払い方法',
+  venue_value_item: '・{{venue}}：{{value}}',
+  map_item: '{{address}}（[Google Map]({{url}})）',
 };
 
 // 期間の書式は 01b-points.yaml の rendered と同じ形 (ほかのキーはこのテストでは使わない)
@@ -160,7 +168,7 @@ describe('applySummaryRows', () => {
     representative: '',
     venues: ['原宿', '名古屋', '札幌', '大阪'],
     pointsFormat,
-    config: { ...config, venue_row_label: '開催場所' },
+    config: { ...config, venue_row_label: '開催場所', venue_list_separator: '<br />' },
   };
   const table = (rows: string[]) => ['## まとめ', '', '| 項目 | 内容 |', '|------|------|', ...rows].join('\n');
 
@@ -196,5 +204,115 @@ describe('applySummaryRows', () => {
   it('前に来る行が 1 つも無ければ missing に返す', () => {
     const content = table(['| 公式サイト | x |']);
     expect(applySummaryRows(content, input)).toEqual({ content, missing: ['開催期間', 'お問い合わせ'] });
+  });
+});
+
+/** one-more-time #420: 会場ごとの営業時間・支払い方法・地図・問い合わせ先 (made-up venues) */
+describe('会場ごとの案内の行', () => {
+  const rowsConfig = { ...config, venue_row_label: '開催場所', venue_list_separator: '<br />' };
+  const table = (rows: string[]) => ['## まとめ', '', '| 項目 | 内容 |', '|------|------|', ...rows].join('\n');
+  const info = (会場名: string, over: Partial<Record<'住所' | '営業時間' | '支払い方法' | '問い合わせ先', string | null>> = {}) => ({
+    会場名,
+    住所: null,
+    営業時間: null,
+    支払い方法: null,
+    問い合わせ先: null,
+    ...over,
+  });
+  const base = {
+    period: { start: '2026-12-19', end: '2027-01-11' },
+    occurrences: [],
+    representative: 'カフェA',
+    venues: ['カフェA 日比谷店', 'カフェA 枚方店'],
+    pointsFormat,
+    config: rowsConfig,
+  };
+
+  it('googleMapUrl: 住所を検索の URL にし、リンクを閉じる ( ) も符号にする', () => {
+    expect(googleMapUrl(' 東京都千代田区1-2 (B1) ')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%8D%83%E4%BB%A3%E7%94%B0%E5%8C%BA1-2%20%28B1%29',
+    );
+  });
+
+  it('renderVenueValues: 同じ値は 1 つにまとめ、違えば会場ごとに並べ、値が無ければ null', () => {
+    const cfg = { venue_value_item: '・{{venue}}：{{value}}', venue_list_separator: '<br />' };
+    expect(renderVenueValues([{ venue: 'A', value: '11:00〜' }, { venue: 'B', value: '11:00〜' }], 2, cfg)).toBe('11:00〜');
+    expect(renderVenueValues([{ venue: 'A', value: '11:00〜' }, { venue: 'B', value: '10:00〜' }], 2, cfg)).toBe(
+      '・A：11:00〜<br />・B：10:00〜',
+    );
+    // 2 会場のうち 1 会場だけ分かる時は、どの会場の値かを書く
+    expect(renderVenueValues([{ venue: 'A', value: '11:00〜' }], 2, cfg)).toBe('・A：11:00〜');
+    expect(renderVenueValues([{ venue: 'A', value: '11:00〜' }], 1, cfg)).toBe('11:00〜');
+    expect(renderVenueValues([{ venue: 'A', value: null }], 1, cfg)).toBeNull();
+  });
+
+  it('営業時間・支払い方法・地図・問い合わせ先を、雛形の順で足す (会場ごとに違う値は会場ごとに)', () => {
+    const content = table(['| 開催場所 | ・カフェA 日比谷店<br />・カフェA 枚方店 |', '| 開催期間 | x |']);
+    const result = applySummaryRows(content, {
+      ...base,
+      venueInfo: [
+        info('カフェA 日比谷店', { 住所: '東京都千代田区1', 営業時間: '11:00〜20:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
+        info('カフェA 枚方店', { 住所: '大阪府枚方市2', 営業時間: '10:00〜21:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
+      ],
+    });
+    expect(result.content).toBe(
+      table([
+        '| 開催場所 | ・カフェA 日比谷店<br />・カフェA 枚方店 |',
+        '| 開催期間 | 2026年12月19日〜2027年1月11日 |',
+        '| 営業時間 | ・カフェA 日比谷店：11:00〜20:00<br />・カフェA 枚方店：10:00〜21:00 |',
+        '| 支払い方法 | 現金・クレジットカード |',
+        `| 地図 | ・カフェA 日比谷店：東京都千代田区1（[Google Map](${googleMapUrl('東京都千代田区1')})）<br />・カフェA 枚方店：大阪府枚方市2（[Google Map](${googleMapUrl('大阪府枚方市2')})） |`,
+        '| お問い合わせ | a@example.com |',
+      ]),
+    );
+  });
+
+  it('ページに書かれていない項目の行は足さず、問い合わせ先が無ければ定型文にする', () => {
+    const content = table(['| 開催場所 | A |', '| 開催期間 | x |']);
+    const result = applySummaryRows(content, { ...base, venues: ['カフェA 日比谷店'], venueInfo: [info('カフェA 日比谷店', { 営業時間: '11:00〜20:00' })] });
+    expect(result.content).toContain('| 営業時間 | 11:00〜20:00 |');
+    expect(result.content).not.toContain('支払い方法');
+    expect(result.content).not.toContain('| 地図 |');
+    expect(result.content).toContain('| お問い合わせ | カフェAにお問い合わせください |');
+  });
+
+  it('外部の値の { } < > | は MDX と表を壊さないようにする', () => {
+    const result = applySummaryRows(table(['| 開催期間 | x |']), {
+      ...base,
+      venues: ['カフェA'],
+      venueInfo: [info('カフェA', { 支払い方法: '現金|<QR>{不可}' })],
+    });
+    expect(result.content).toContain('| 支払い方法 | 現金｜&#60;QR&#62;&#123;不可&#125; |');
+  });
+});
+
+describe('removeUnlistedSummaryRows', () => {
+  const table = (rows: string[]) => ['## まとめ', '', '| 項目 | 内容 |', '|------|------|', ...rows, '', '本文'].join('\n');
+
+  it('雛形に無い行 (LLM が足したコピーライト) を除き、見出しと区切りの行は残す', () => {
+    const content = table(['| 開催場所 | A |', '| コピーライト | ©X |']);
+    expect(removeUnlistedSummaryRows(content, ['開催場所'])).toEqual({ content: table(['| 開催場所 | A |']), removed: ['コピーライト'] });
+  });
+
+  it('まとめの表が無ければ、そのまま', () => {
+    expect(removeUnlistedSummaryRows('本文', ['開催場所'])).toEqual({ content: '本文', removed: [] });
+  });
+});
+
+describe('ensureCopyrightLine', () => {
+  const tableOnly = ['## まとめ', '', '| 項目 | 内容 |', '|------|------|', '| 開催場所 | A |'].join('\n');
+
+  it('表の下にコピーライトの行を足す (値の先頭の © は雛形の &copy; と重ねない)', () => {
+    expect(ensureCopyrightLine(tableOnly, '©X・Y', '&copy; {{コピーライト}}')).toBe(`${tableOnly}\n\n&copy; X・Y`);
+  });
+
+  it('表の下に LLM が書いたコピーライトの行 ((C) や ©) があれば、雛形の 1 行に置き換え、重なった行を除く', () => {
+    expect(ensureCopyrightLine(`${tableOnly}\n\n(C)X`, 'X', '&copy; {{コピーライト}}')).toBe(`${tableOnly}\n\n&copy; X`);
+    expect(ensureCopyrightLine(`${tableOnly}\n\n&copy; X\n\n(C)X`, '©X', '&copy; {{コピーライト}}')).toBe(`${tableOnly}\n\n&copy; X`);
+  });
+
+  it('コピーライトが無ければ、表が無ければ、そのまま', () => {
+    expect(ensureCopyrightLine(tableOnly, null, '&copy; {{コピーライト}}')).toBe(tableOnly);
+    expect(ensureCopyrightLine('本文', 'X', '&copy; {{コピーライト}}')).toBe('本文');
   });
 });

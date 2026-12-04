@@ -50,9 +50,9 @@ describe('countOptionalParameters', () => {
 });
 
 describe('claudeSchemaLimitViolation', () => {
-  it('詳細抽出のスキーマは上限を超える (API の 400 で確かめた 53 個 + 2026-11-30 の works[].media_type で 54 個)', () => {
+  it('詳細抽出のスキーマは上限を超える (API の 400 で確かめた 53 個 + 2026-11-30 の works[].media_type で 54 個 + 2026-12-04 の会場情報・グッズ詳細リストで 62 個)', () => {
     const schema = zodToOpenAiSchema(ExtractionResponseSchema, 'E').schema;
-    expect(countUnionParameters(schema)).toBe(54);
+    expect(countUnionParameters(schema)).toBe(62);
     expect(claudeSchemaLimitViolation(schema)).toContain(`limit: ${CLAUDE_SCHEMA_UNION_LIMIT}`);
   });
 
