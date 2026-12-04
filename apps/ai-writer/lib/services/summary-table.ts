@@ -191,6 +191,12 @@ export function applySummaryRows(content: string, input: SummaryRowsInput): { co
   ];
   let result = content;
   const missing: string[] = [];
+  // 営業時間・支払い方法の行は会場情報から書くだけ。値が無いのに本文の LLM が書いた行は除く (定型文・推測で埋めない)
+  const codeOnly = new Set([config.hours_row_label, config.payment_row_label].filter(Boolean));
+  result = removeSummaryRows(
+    result,
+    rows.filter(([label, value]) => codeOnly.has(label) && !value).map(([label]) => label),
+  );
   for (const [label, value] of rows) {
     if (!label || !value) continue;
     // 行の名前が順の一覧に無い (設定の誤り) ときは足さない (置き換えだけ)
@@ -220,6 +226,16 @@ function summaryTableRange(lines: readonly string[]): { top: number; bottom: num
   let bottom = top;
   while (bottom < lines.length - 1 && lines[bottom + 1].startsWith('|')) bottom++;
   return { top, bottom };
+}
+
+/** まとめの表から、名前が `labels` のどれかの行を除く (表が無い・行が無ければそのまま) */
+function removeSummaryRows(content: string, labels: readonly string[]): string {
+  if (labels.length === 0) return content;
+  const lines = content.split('\n');
+  const range = summaryTableRange(lines);
+  if (!range) return content;
+  const kept = lines.slice(range.top, range.bottom + 1).filter((line, index) => index < 2 || !labels.includes(rowLabel(line)));
+  return [...lines.slice(0, range.top), ...kept, ...lines.slice(range.bottom + 1)].join('\n');
 }
 
 /** 表の 1 行の最初のセル (行の名前) */

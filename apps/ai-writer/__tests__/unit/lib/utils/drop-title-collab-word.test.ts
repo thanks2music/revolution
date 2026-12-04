@@ -32,4 +32,9 @@ describe('dropTitleCollabWord', () => {
     const title = 'TVアニメ『弱虫ペダル LIMIT BREAK』 カフェ in 東京 11月28日より開催';
     expect(dropTitleCollabWord(title, 40)).toBe(title);
   });
+
+  it('外すと「カフェ」も「コラボ」も無くなるなら外さない (event_type_visibility。作り直しに回す)', () => {
+    const title = 'とても長い作品名の特別な記念企画 × スイーツの店 12月19日よりコラボ開催';
+    expect(dropTitleCollabWord(title, 30)).toBe(title);
+  });
 });

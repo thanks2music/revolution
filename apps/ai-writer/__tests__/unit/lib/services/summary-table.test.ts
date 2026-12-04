@@ -285,6 +285,14 @@ describe('会場ごとの案内の行', () => {
     expect(result.content).toContain('| 支払い方法 | 現金｜&#60;QR&#62;&#123;不可&#125; |');
   });
 
+  it('会場情報に値が無いのに本文の LLM が書いた営業時間・支払い方法の行は除く', () => {
+    const content = table(['| 開催場所 | A |', '| 開催期間 | x |', '| 営業時間 | 10:00〜 |', '| 支払い方法 | 現金 |']);
+    const result = applySummaryRows(content, { ...base, venues: ['カフェA'], venueInfo: [] });
+    expect(result.content).not.toContain('営業時間');
+    expect(result.content).not.toContain('支払い方法');
+    expect(result.content).toContain('| お問い合わせ | カフェAにお問い合わせください |');
+  });
+
   it('外部の値の改行は空白にし、表の 1 行を割らない', () => {
     const result = applySummaryRows(table(['| 開催期間 | x |']), {
       ...base,
