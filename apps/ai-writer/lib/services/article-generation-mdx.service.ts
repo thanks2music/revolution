@@ -1272,7 +1272,7 @@ export class ArticleGenerationMdxService {
         // LLM がブランド名を落とした時だけ補う。見出し・リード文・frontmatter の会場名が実行ごとに変わらないように
         let eventData = aligned.eventData;
         if (eventData.occurrences) {
-          const branded = prefixSiteBrand(eventData.occurrences, siteBrand, brandNames);
+          const branded = prefixSiteBrand(eventData.occurrences, siteBrand, brandNames, prefectures);
           for (const change of branded.changes) console.log(`${ctx} 🏷️ 会場名にブランド名を補った: ${change}`);
           eventData = { ...eventData, occurrences: branded.occurrences };
         }
@@ -1934,7 +1934,7 @@ export class ArticleGenerationMdxService {
           (detailedExtraction.店舗の住所 && storeContext.会場一覧.length === 1
             ? [{ 会場名: storeContext.会場一覧[0], 住所: detailedExtraction.店舗の住所, 営業時間: null, 支払い方法: null, 問い合わせ先: null }]
             : [])
-        ).map((info) => ({ ...info, 会場名: prefixSiteBrandToLabel(info.会場名, siteBrand, brandNames) ?? info.会場名 }));
+        ).map((info) => ({ ...info, 会場名: prefixSiteBrandToLabel(info.会場名, siteBrand, brandNames, prefectures) ?? info.会場名 }));
         const summaryRows = applySummaryRows(finalContent, {
           period: { start: periodStart, end: periodEnd },
           occurrences,

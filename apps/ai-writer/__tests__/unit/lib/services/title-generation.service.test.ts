@@ -254,9 +254,9 @@ describe('TitleGenerationService の応答の検証と作り直し', () => {
  * タイトルの場所の確定値 (one-more-time #418、2026-12-04 BOSS 決定)。会場が 1 つでも LLM が都市に短縮していた (revolution#508)
  */
 describe('TitleGenerationService のタイトルの場所', () => {
-  const LOCATION = { primary: 'カフェ in プリンセスカフェ池袋館', fallback: 'カフェ in 東京' };
-  const WITH_VENUE = '弱虫ペダル カフェ in プリンセスカフェ池袋館 11月28日より開催';
-  const WITH_CITY = '弱虫ペダル カフェ in 東京 11月28日よりコラボ開催です';
+  const LOCATION = { primary: 'カフェ in カフェA渋谷店', fallback: 'カフェ in 東京' };
+  const WITH_VENUE = '作品ABCDEFG カフェ in カフェA渋谷店 11月28日より開催';
+  const WITH_CITY = '作品ABCDEFG カフェ in 東京 11月28日よりコラボ開催です';
 
   function setupSequence(titles: string[]) {
     const sendMessage = jest.fn(async (_prompt: string, _options?: unknown) => ({
@@ -275,11 +275,11 @@ describe('TitleGenerationService のタイトルの場所', () => {
     await service.generateTitle({
       ...REQUEST,
       extractedTitleLocation: LOCATION,
-      extractedStoreName: 'プリンセスカフェ 池袋館',
+      extractedStoreName: 'カフェA 渋谷店',
       extractedCityLabel: '東京',
     });
 
-    expect(sentPrompt()).toContain('- タイトルの場所（確定）: カフェ in プリンセスカフェ池袋館');
+    expect(sentPrompt()).toContain('- タイトルの場所（確定）: カフェ in カフェA渋谷店');
     expect(sentPrompt()).toContain('- タイトルの場所（40文字に収まらない時）: カフェ in 東京');
     expect(sentPrompt()).toContain('LOCATION_RULE');
     expect(sentPrompt()).not.toContain('店舗名（確定）');
@@ -288,10 +288,10 @@ describe('TitleGenerationService のタイトルの場所', () => {
 
   it('場所を渡さなければ、使い方の節を載せず、店舗名を載せる (従来どおり)', async () => {
     const { service, sentPrompt } = setupSequence([WITH_VENUE]);
-    await service.generateTitle({ ...REQUEST, extractedStoreName: 'プリンセスカフェ 池袋館' });
+    await service.generateTitle({ ...REQUEST, extractedStoreName: 'カフェA 渋谷店' });
 
     expect(sentPrompt()).not.toContain('LOCATION_RULE');
-    expect(sentPrompt()).toContain('店舗名（確定）: プリンセスカフェ 池袋館');
+    expect(sentPrompt()).toContain('店舗名（確定）: カフェA 渋谷店');
   });
 
   it('確定値か、収まらない時の値をそのまま含むタイトルを使う', async () => {
@@ -299,8 +299,16 @@ describe('TitleGenerationService のタイトルの場所', () => {
     expect((await setupSequence([WITH_CITY]).service.generateTitle({ ...REQUEST, extractedTitleLocation: LOCATION })).title).toBe(WITH_CITY);
   });
 
+  it('「・」を含む会場名を、都市の並びと見て都市に置き換えない', async () => {
+    const location = { primary: 'カフェ in カフェ・エー渋谷店', fallback: 'カフェ in 東京' };
+    const title = '作品ABCDEFG カフェ in カフェ・エー渋谷店 11月28日より開催';
+    const { service } = setupSequence([title]);
+    const result = await service.generateTitle({ ...REQUEST, extractedTitleLocation: location, extractedCityLabel: '東京' });
+    expect(result.title).toBe(title);
+  });
+
   it('場所を含まないタイトルは作り直し、2 回とも含まなければ TitleGenerationError を投げる', async () => {
-    const wrong = '弱虫ペダル カフェ in プリンセスカフェ池袋 11月28日よりコラボ開催';
+    const wrong = '作品ABCDEFG カフェ in カフェA渋谷 11月28日よりコラボ開催です';
     const retried = setupSequence([wrong, WITH_VENUE]);
     expect((await retried.service.generateTitle({ ...REQUEST, extractedTitleLocation: LOCATION })).title).toBe(WITH_VENUE);
     expect(retried.sendMessage).toHaveBeenCalledTimes(2);

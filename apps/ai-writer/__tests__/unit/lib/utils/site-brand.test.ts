@@ -27,9 +27,9 @@ describe('resolveSiteBrand', () => {
 
 describe('prefixSiteBrand', () => {
   it('adds the site brand to a venue label that starts with no brand', () => {
-    const result = prefixSiteBrand([occ('日比谷店'), occ('カフェA 枚方店')], 'カフェA', BRANDS);
-    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['カフェA 日比谷店', 'カフェA 枚方店']);
-    expect(result.changes).toEqual(['日比谷店 → カフェA 日比谷店']);
+    const result = prefixSiteBrand([occ('渋谷店'), occ('カフェA 梅田店')], 'カフェA', BRANDS);
+    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['カフェA 渋谷店', 'カフェA 梅田店']);
+    expect(result.changes).toEqual(['渋谷店 → カフェA 渋谷店']);
   });
 
   it('leaves a venue of another brand as it is (a venue of another company on the brand\'s site)', () => {
@@ -38,8 +38,13 @@ describe('prefixSiteBrand', () => {
     expect(result.changes).toEqual([]);
   });
 
+  it('does not add the brand to values that are not venues (prefectures, online stores)', () => {
+    const result = prefixSiteBrand([occ('東京'), occ('オンラインストア'), occ('渋谷店')], 'カフェA', BRANDS, ['東京都']);
+    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['東京', 'オンラインストア', 'カフェA 渋谷店']);
+  });
+
   it('does nothing without a site brand, and keeps empty labels', () => {
-    expect(prefixSiteBrand([occ('日比谷店')], null, BRANDS).occurrences[0].venue_label).toBe('日比谷店');
+    expect(prefixSiteBrand([occ('渋谷店')], null, BRANDS).occurrences[0].venue_label).toBe('渋谷店');
     expect(prefixSiteBrand([occ(null), occ('')], 'カフェA', BRANDS).occurrences.map((o) => o.venue_label)).toEqual([
       null,
       '',
@@ -47,15 +52,15 @@ describe('prefixSiteBrand', () => {
   });
 
   it('does not change the input', () => {
-    const input = [occ('日比谷店')];
+    const input = [occ('渋谷店')];
     prefixSiteBrand(input, 'カフェA', BRANDS);
-    expect(input[0].venue_label).toBe('日比谷店');
+    expect(input[0].venue_label).toBe('渋谷店');
   });
 
   it('inserts a space after the site brand when the label runs them together, and leaves other brands alone', () => {
-    const result = prefixSiteBrand([occ('カフェA枚方店'), occ('カフェB新宿店'), occ('カフェA')], 'カフェA', BRANDS);
-    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['カフェA 枚方店', 'カフェB新宿店', 'カフェA']);
-    expect(result.changes).toEqual(['カフェA枚方店 → カフェA 枚方店']);
+    const result = prefixSiteBrand([occ('カフェA梅田店'), occ('カフェB新宿店'), occ('カフェA')], 'カフェA', BRANDS);
+    expect(result.occurrences.map((o) => o.venue_label)).toEqual(['カフェA 梅田店', 'カフェB新宿店', 'カフェA']);
+    expect(result.changes).toEqual(['カフェA梅田店 → カフェA 梅田店']);
   });
 
   it('does not split a longer brand that starts with the site brand (the longest brand wins)', () => {
@@ -65,7 +70,7 @@ describe('prefixSiteBrand', () => {
   });
 
   it('treats the site brand as a brand even when the brand list lacks it', () => {
-    const result = prefixSiteBrand([occ('カフェA 日比谷店')], 'カフェA', ['カフェB']);
-    expect(result.occurrences[0].venue_label).toBe('カフェA 日比谷店');
+    const result = prefixSiteBrand([occ('カフェA 渋谷店')], 'カフェA', ['カフェB']);
+    expect(result.occurrences[0].venue_label).toBe('カフェA 渋谷店');
   });
 });

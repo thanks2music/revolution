@@ -4,7 +4,7 @@
  * @description
  * 会場名 (`occurrences[].venue_label`) は「ブランド名 + 半角スペース + 店舗名」に揃える
  * (one-more-time #445)。抽出の LLM はブランド名を付けたり付けなかったりする
- * (同じページで「プリンセスカフェ 日比谷OKUROJI」と「日比谷OKUROJI H05区画」が出た)。
+ * (同じページで、ブランド名の付いた会場名と、店舗名に区画番号だけを付けた会場名が、実行ごとに入れ替わった。revolution#519)。
  * ブランド名が無いと `store-derivation.ts` の決定表が別の段に落ち、見出し・リード文・
  * お問い合わせの書き方が実行ごとに変わる。
  *
@@ -20,6 +20,7 @@
 import type { EventDataOccurrence } from '@revolution/schemas/mdx-frontmatter';
 
 import { matchBrand } from './store-derivation';
+import { validateVenueLabel } from './venue-label-validator';
 
 /**
  * 公式サイトの URL から、そのサイトを運営するブランドを返す。辞書に無いホストなら null。
@@ -50,18 +51,22 @@ export interface PrefixSiteBrandResult {
 
 /**
  * 会場名を「サイトのブランド名 + 半角スペース + 店舗名」に揃えた名前を返す。揃える必要が無い時は null。`siteBrand` が null なら null。
- * - どのブランド名でも始まらなければ、サイトのブランド名を足す (「日比谷OKUROJI」→「プリンセスカフェ 日比谷OKUROJI」)
- * - サイトのブランド名のすぐ後ろに空白が無ければ、空白を入れる (「プリンセスカフェ枚方モール店」→「プリンセスカフェ 枚方モール店」)。
+ * - どのブランド名でも始まらなければ、サイトのブランド名を足す (「渋谷店」→「カフェA 渋谷店」)
+ * - サイトのブランド名のすぐ後ろに空白が無ければ、空白を入れる (「カフェA渋谷店」→「カフェA 渋谷店」)。
  *   LLM は同じページでも空白を付けたり付けなかったりするため。サイトのブランドに限る (辞書の短いブランド名が別の語の一部になっている
  *   会場名 (「イオン」と「イオンモール…」) を割らないため)
+ * - 会場として扱えない値 (都道府県名・「オンラインストア」など。`validateVenueLabel`) には足さない。足すと会場の検証を通ってしまい、
+ *   決定表が会場として数えるため
  */
 export function prefixSiteBrandToLabel(
   label: string | null | undefined,
   siteBrand: string | null,
   brandNames: readonly string[],
+  prefectures?: string[] | null,
 ): string | null {
   const trimmed = label?.trim();
   if (!siteBrand || !trimmed) return null;
+  if (validateVenueLabel(trimmed, prefectures) !== null) return null;
   const names = brandNames.includes(siteBrand) ? brandNames : [...brandNames, siteBrand];
   const brand = matchBrand(trimmed, names);
   if (brand === null) return `${siteBrand} ${trimmed}`;
@@ -78,10 +83,11 @@ export function prefixSiteBrand(
   occurrences: readonly EventDataOccurrence[],
   siteBrand: string | null,
   brandNames: readonly string[],
+  prefectures?: string[] | null,
 ): PrefixSiteBrandResult {
   const changes: string[] = [];
   const result = occurrences.map((occ) => {
-    const prefixed = prefixSiteBrandToLabel(occ.venue_label, siteBrand, brandNames);
+    const prefixed = prefixSiteBrandToLabel(occ.venue_label, siteBrand, brandNames, prefectures);
     if (prefixed === null) return occ;
     changes.push(`${occ.venue_label?.trim()} → ${prefixed}`);
     return { ...occ, venue_label: prefixed };

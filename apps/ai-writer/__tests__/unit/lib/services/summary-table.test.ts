@@ -223,7 +223,7 @@ describe('会場ごとの案内の行', () => {
     period: { start: '2026-12-19', end: '2027-01-11' },
     occurrences: [],
     representative: 'カフェA',
-    venues: ['カフェA 日比谷店', 'カフェA 枚方店'],
+    venues: ['カフェA 渋谷店', 'カフェA 梅田店'],
     pointsFormat,
     config: rowsConfig,
   };
@@ -247,21 +247,21 @@ describe('会場ごとの案内の行', () => {
   });
 
   it('営業時間・支払い方法・地図・問い合わせ先を、雛形の順で足す (会場ごとに違う値は会場ごとに)', () => {
-    const content = table(['| 開催場所 | ・カフェA 日比谷店<br />・カフェA 枚方店 |', '| 開催期間 | x |']);
+    const content = table(['| 開催場所 | ・カフェA 渋谷店<br />・カフェA 梅田店 |', '| 開催期間 | x |']);
     const result = applySummaryRows(content, {
       ...base,
       venueInfo: [
-        info('カフェA 日比谷店', { 住所: '東京都千代田区1', 営業時間: '11:00〜20:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
-        info('カフェA 枚方店', { 住所: '大阪府枚方市2', 営業時間: '10:00〜21:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
+        info('カフェA 渋谷店', { 住所: '東京都千代田区1', 営業時間: '11:00〜20:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
+        info('カフェA 梅田店', { 住所: '大阪府大阪市2', 営業時間: '10:00〜21:00', 支払い方法: '現金・クレジットカード', 問い合わせ先: 'a@example.com' }),
       ],
     });
     expect(result.content).toBe(
       table([
-        '| 開催場所 | ・カフェA 日比谷店<br />・カフェA 枚方店 |',
+        '| 開催場所 | ・カフェA 渋谷店<br />・カフェA 梅田店 |',
         '| 開催期間 | 2026年12月19日〜2027年1月11日 |',
-        '| 営業時間 | ・カフェA 日比谷店：11:00〜20:00<br />・カフェA 枚方店：10:00〜21:00 |',
+        '| 営業時間 | ・カフェA 渋谷店：11:00〜20:00<br />・カフェA 梅田店：10:00〜21:00 |',
         '| 支払い方法 | 現金・クレジットカード |',
-        `| 地図 | ・カフェA 日比谷店：東京都千代田区1（[Google Map](${googleMapUrl('東京都千代田区1')})）<br />・カフェA 枚方店：大阪府枚方市2（[Google Map](${googleMapUrl('大阪府枚方市2')})） |`,
+        `| 地図 | ・カフェA 渋谷店：東京都千代田区1（[Google Map](${googleMapUrl('東京都千代田区1')})）<br />・カフェA 梅田店：大阪府大阪市2（[Google Map](${googleMapUrl('大阪府大阪市2')})） |`,
         '| お問い合わせ | a@example.com |',
       ]),
     );
@@ -269,7 +269,7 @@ describe('会場ごとの案内の行', () => {
 
   it('ページに書かれていない項目の行は足さず、問い合わせ先が無ければ定型文にする', () => {
     const content = table(['| 開催場所 | A |', '| 開催期間 | x |']);
-    const result = applySummaryRows(content, { ...base, venues: ['カフェA 日比谷店'], venueInfo: [info('カフェA 日比谷店', { 営業時間: '11:00〜20:00' })] });
+    const result = applySummaryRows(content, { ...base, venues: ['カフェA 渋谷店'], venueInfo: [info('カフェA 渋谷店', { 営業時間: '11:00〜20:00' })] });
     expect(result.content).toContain('| 営業時間 | 11:00〜20:00 |');
     expect(result.content).not.toContain('支払い方法');
     expect(result.content).not.toContain('| 地図 |');
@@ -283,6 +283,16 @@ describe('会場ごとの案内の行', () => {
       venueInfo: [info('カフェA', { 支払い方法: '現金|<QR>{不可}' })],
     });
     expect(result.content).toContain('| 支払い方法 | 現金｜&#60;QR&#62;&#123;不可&#125; |');
+  });
+
+  it('外部の値の改行は空白にし、表の 1 行を割らない', () => {
+    const result = applySummaryRows(table(['| 開催期間 | x |']), {
+      ...base,
+      venues: ['カフェA'],
+      venueInfo: [info('カフェA', { 営業時間: '11:00〜20:00\n\n## 見出し\r\n| 偽の行 |\u2028end' })],
+    });
+    expect(result.content).toContain('| 営業時間 | 11:00〜20:00 ## 見出し ｜ 偽の行 ｜ end |');
+    expect(result.content.split('\n').filter((line) => line.startsWith('## '))).toEqual(['## まとめ']);
   });
 });
 
@@ -302,8 +312,9 @@ describe('removeUnlistedSummaryRows', () => {
 describe('ensureCopyrightLine', () => {
   const tableOnly = ['## まとめ', '', '| 項目 | 内容 |', '|------|------|', '| 開催場所 | A |'].join('\n');
 
-  it('表の下にコピーライトの行を足す (値の先頭の © は雛形の &copy; と重ねない)', () => {
+  it('表の下にコピーライトの行を足す (値の先頭の © は雛形の &copy; と重ねず、改行は空白にする)', () => {
     expect(ensureCopyrightLine(tableOnly, '©X・Y', '&copy; {{コピーライト}}')).toBe(`${tableOnly}\n\n&copy; X・Y`);
+    expect(ensureCopyrightLine(tableOnly, '©X\n## Y', '&copy; {{コピーライト}}')).toBe(`${tableOnly}\n\n&copy; X ## Y`);
   });
 
   it('表の下に LLM が書いたコピーライトの行 ((C) や ©) があれば、雛形の 1 行に置き換え、重なった行を除く', () => {

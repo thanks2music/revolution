@@ -146,8 +146,11 @@ export class TitleGenerationService {
         }
         const { title: rawTitle, _reasoning } = parsed;
 
-        // 開催地は確定値を強制する (プロンプトは確率的にしか守られないための安全網)
-        const withCity = enforceTitleCityLabel(rawTitle, request.extractedCityLabel, maxLength);
+        // 開催地は確定値を強制する (プロンプトは確率的にしか守られないための安全網)。ただし、タイトルの場所の確定値を
+        // そのまま含むタイトルには当てない (「・」を含む会場名を都市の並びと見て、都市に置き換えてしまうため)
+        const location = request.extractedTitleLocation;
+        const keepsLocation = location !== undefined && rawTitle.includes(location.primary);
+        const withCity = keepsLocation ? rawTitle : enforceTitleCityLabel(rawTitle, request.extractedCityLabel, maxLength);
         if (withCity !== rawTitle) {
           console.warn(`[TitleGeneration] 開催地を確定値へ置き換えました: ${rawTitle} → ${withCity}`);
         }
@@ -158,7 +161,6 @@ export class TitleGenerationService {
         }
 
         // 場所の部分は確定値をそのまま使わせる (one-more-time #418)。LLM が店舗名を都市に短縮したり、別の会場名を書いたりしたら作り直す
-        const location = request.extractedTitleLocation;
         if (location && !titleHasLocation(title, location)) {
           lastFailure = `タイトルが場所の確定値（${location.primary}${location.fallback ? ` か ${location.fallback}` : ''}）を含んでいません「${title}」`;
           console.warn(`[TitleGeneration] ${lastFailure} (${attempt}/${MAX_ATTEMPTS} 回目)`);

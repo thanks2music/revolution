@@ -97,9 +97,14 @@ export function googleMapUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
-/** 外部のページから読んだ値を、表のセルの中の文として安全にする (MDX の式として評価させず、| を全角に) */
+/** 改行 (CR・LF・行区切り・段落区切り) を空白 1 つにする。表の 1 行・コピーライトの 1 行を、外部の値の改行で割らないため */
+function singleLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
+}
+
+/** 外部のページから読んだ値を、表のセルの中の文として安全にする (1 行にし、MDX の式として評価させず、| を全角に) */
 function safeText(value: string): string {
-  return tableCell(escapeMdxText(value.trim()));
+  return tableCell(escapeMdxText(singleLine(value)));
 }
 
 /**
@@ -255,7 +260,7 @@ const COPYRIGHT_LINE = /^(?:&copy;|©|\(c\))/i;
  */
 export function ensureCopyrightLine(content: string, copyright: string | null | undefined, template: string): string {
   // 値の先頭の © は雛形の &copy; と重なるので外す
-  const value = (copyright ?? '').trim().replace(/^(?:&copy;|©|\(c\))\s*/i, '');
+  const value = singleLine(copyright ?? '').replace(/^(?:&copy;|©|\(c\))\s*/i, '');
   if (!value) return content;
   const lines = content.split('\n');
   const range = summaryTableRange(lines);
