@@ -254,7 +254,7 @@ describe('TitleGenerationService の応答の検証と作り直し', () => {
  * タイトルの場所の確定値 (one-more-time #418、2026-12-04 BOSS 決定)。会場が 1 つでも LLM が都市に短縮していた (revolution#508)
  */
 describe('TitleGenerationService のタイトルの場所', () => {
-  const LOCATION = { primary: 'カフェ in カフェA渋谷店', fallback: 'カフェ in 東京' };
+  const LOCATION = { primary: 'カフェ in カフェA渋谷店', fallback: 'カフェ in 東京', accepted: [] };
   const WITH_VENUE = '作品ABCDEFG カフェ in カフェA渋谷店 11月28日より開催';
   const WITH_CITY = '作品ABCDEFG カフェ in 東京 11月28日よりコラボ開催です';
 
@@ -300,7 +300,7 @@ describe('TitleGenerationService のタイトルの場所', () => {
   });
 
   it('「・」を含む会場名を、都市の並びと見て都市に置き換えない', async () => {
-    const location = { primary: 'カフェ in カフェ・エー渋谷店', fallback: 'カフェ in 東京' };
+    const location = { primary: 'カフェ in カフェ・エー渋谷店', fallback: 'カフェ in 東京', accepted: [] };
     const title = '作品ABCDEFG カフェ in カフェ・エー渋谷店 11月28日より開催';
     const { service } = setupSequence([title]);
     const result = await service.generateTitle({ ...REQUEST, extractedTitleLocation: location, extractedCityLabel: '東京' });

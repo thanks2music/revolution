@@ -19,6 +19,7 @@
 
 import type { EventDataOccurrence } from '@revolution/schemas/mdx-frontmatter';
 
+import { normalizeHost } from './url';
 import { matchBrand } from './store-derivation';
 import { validateVenueLabel } from './venue-label-validator';
 
@@ -33,12 +34,12 @@ export function resolveSiteBrand(
   if (!officialUrl || !brandHosts) return null;
   let host: string;
   try {
-    host = new URL(officialUrl).hostname.toLowerCase();
+    host = normalizeHost(new URL(officialUrl).hostname);
   } catch {
     return null;
   }
   for (const [key, brand] of Object.entries(brandHosts)) {
-    if (key.toLowerCase() === host) return brand;
+    if (normalizeHost(key) === host) return brand;
   }
   return null;
 }
@@ -48,11 +49,6 @@ function normalizeForMatch(value: string): string {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 }
 
-export interface PrefixSiteBrandResult {
-  occurrences: EventDataOccurrence[];
-  /** 補った会場名 (ログ用。`前 → 後`) */
-  changes: string[];
-}
 
 /**
  * 会場名を「サイトのブランド名 + 半角スペース + 店舗名」に揃えた名前を返す。揃える必要が無い時は null。`siteBrand` が null なら null。
@@ -74,12 +70,13 @@ export function prefixSiteBrandToLabel(
   if (validateVenueLabel(trimmed, prefectures) !== null) return null;
   const names = brandNames.includes(siteBrand) ? brandNames : [...brandNames, siteBrand];
   const brand = matchBrand(trimmed, names);
-  // ブランド名を先頭以外に含む (「池袋 カフェA」)、または幅・大文字小文字だけ違う (「ＣＡＦＥ Ａ 池袋」) 会場名には足さない (重ねないため)
-  if (brand === null && normalizeForMatch(trimmed).includes(normalizeForMatch(siteBrand))) return null;
-  if (brand === null) return `${siteBrand} ${trimmed}`;
+  if (brand === null) {
+    // ブランド名を先頭以外に含む (「池袋 カフェA」)、または幅・大文字小文字だけ違う (「ＣＡＦＥ Ａ 池袋」) 会場名には足さない (重ねないため)
+    return normalizeForMatch(trimmed).includes(normalizeForMatch(siteBrand)) ? null : `${siteBrand} ${trimmed}`;
+  }
+  if (brand !== siteBrand) return null;
   const rest = trimmed.slice(siteBrand.length);
-  if (brand === siteBrand && rest.length > 0 && !/^\s/.test(rest)) return `${siteBrand} ${rest}`;
-  return null;
+  return rest.length > 0 && !/^\s/.test(rest) ? `${siteBrand} ${rest}` : null;
 }
 
 /**
@@ -91,7 +88,7 @@ export function prefixSiteBrand(
   siteBrand: string | null,
   brandNames: readonly string[],
   prefectures?: string[] | null,
-): PrefixSiteBrandResult {
+): { occurrences: EventDataOccurrence[]; /** 補った会場名 (ログ用。`前 → 後`) */ changes: string[] } {
   const changes: string[] = [];
   const result = occurrences.map((occ) => {
     const prefixed = prefixSiteBrandToLabel(occ.venue_label, siteBrand, brandNames, prefectures);
@@ -100,10 +97,10 @@ export function prefixSiteBrand(
     return { ...occ, venue_label: prefixed };
   });
   // 補った結果、同じ会場・同じ期間の要素が 2 つになったら 1 つにする (「渋谷店」と「カフェA渋谷店」が両方あった時)。
-  // 正規化 (occurrence-normalizer) の重複除きは、補う前に走っているため
+  // 正規化 (occurrence-normalizer) の重複除きは補う前に走っているため、同じ鍵 (会場名・開始日・終了日) でもう一度除く
   const seen = new Set<string>();
   const deduped = result.filter((occ) => {
-    const key = JSON.stringify([occ.venue_label, occ.starts_on, occ.ends_on, occ.official_url, occ.venue_slug]);
+    const key = [occ.venue_label ?? '', occ.starts_on ?? '', occ.ends_on ?? ''].join('\u001F');
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

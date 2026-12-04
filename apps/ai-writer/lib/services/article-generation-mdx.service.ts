@@ -151,6 +151,7 @@ import {
   applySummaryRows,
   ensureCopyrightLine,
   removeUnlistedSummaryRows,
+  resolveVenueInfo,
   SUMMARY_ROWS_KEYS,
   SUMMARY_TABLE_KEYS,
   type SummaryRowsConfig,
@@ -1907,10 +1908,9 @@ export class ArticleGenerationMdxService {
         );
 
         // まとめの表の「開催場所」は、LLM が書いた文ではなく会場の一覧にする (会場のデータがあるときだけ。2026-10-15 BOSS 決定)
-        const summary = loadRendered<{ venue_row_label: string; ended_heading: string } & VenueListConfig & SummaryRowsConfig>(
-          '05-summary.yaml',
-          [...SUMMARY_VENUE_KEYS, ...SUMMARY_ROWS_KEYS, 'ended_heading'],
-        );
+        const summary = loadRendered<
+          { venue_row_label: string; ended_heading: string } & VenueListConfig & SummaryRowsConfig & SummaryTableConfig
+        >('05-summary.yaml', [...SUMMARY_VENUE_KEYS, ...SUMMARY_ROWS_KEYS, ...SUMMARY_TABLE_KEYS, 'ended_heading']);
         const venueList = renderVenueList(storeContext.会場一覧, summary);
         const withVenues = replaceSummaryRowValue(finalContent, summary.venue_row_label, venueList);
         if (venueList && withVenues === finalContent) {
@@ -1929,12 +1929,12 @@ export class ArticleGenerationMdxService {
         });
         // 会場ごとの案内 (営業時間・支払い方法・住所・問い合わせ先。one-more-time #420)。会場名は occurrences と同じくブランド名を補う。
         // 案内が無く、会場が 1 つで住所だけ読めた時は、その住所で地図の行を作る
-        const venueInfo = (
-          detailedExtraction.会場情報 ??
-          (detailedExtraction.店舗の住所 && storeContext.会場一覧.length === 1
-            ? [{ 会場名: storeContext.会場一覧[0], 住所: detailedExtraction.店舗の住所, 営業時間: null, 支払い方法: null, 問い合わせ先: null }]
-            : [])
-        ).map((info) => ({ ...info, 会場名: prefixSiteBrandToLabel(info.会場名, siteBrand, brandNames, prefectures) ?? info.会場名 }));
+        const venueInfo = resolveVenueInfo(
+          detailedExtraction.会場情報,
+          detailedExtraction.店舗の住所,
+          storeContext.会場一覧,
+          (label) => prefixSiteBrandToLabel(label, siteBrand, brandNames, prefectures) ?? label,
+        );
         const summaryRows = applySummaryRows(finalContent, {
           period: { start: periodStart, end: periodEnd },
           occurrences,
@@ -1952,14 +1952,13 @@ export class ArticleGenerationMdxService {
         finalContent = summaryRows.content;
 
         // 雛形に無い行 (LLM が足した「コピーライト」など) を表から除き、コピーライトは表の下の 1 行にする (2026-12-04 BOSS 決定)
-        const summaryTable = loadRendered<SummaryTableConfig>('05-summary.yaml', SUMMARY_TABLE_KEYS);
-        const cleaned = removeUnlistedSummaryRows(finalContent, summaryTable.table_row_labels);
+        const cleaned = removeUnlistedSummaryRows(finalContent, summary.table_row_labels);
         if (cleaned.removed.length > 0) {
           console.warn(
             `${getStepContext('text-placeholder-replacement', 'まとめの表')} ⚠️ 雛形に無い行を除いた: ${cleaned.removed.join(' / ')}`,
           );
         }
-        finalContent = ensureCopyrightLine(cleaned.content, detailedExtraction.コピーライト, summaryTable.copyright_line);
+        finalContent = ensureCopyrightLine(cleaned.content, detailedExtraction.コピーライト, summary.copyright_line);
 
         // 記事を作った時点で終わっていたイベントは、まとめの見出しを終わった形にする (「{見出し主語} {期間}までコラボカフェ開催」。2026-11-27 BOSS 決定)
         if (endedPeriod && storeContext.見出し主語) {

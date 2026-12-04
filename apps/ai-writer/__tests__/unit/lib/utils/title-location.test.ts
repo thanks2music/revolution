@@ -73,7 +73,7 @@ describe('deriveTitleLocation', () => {
 });
 
 describe('titleHasLocation', () => {
-  const location = { primary: '× カフェ甲', fallback: 'カフェ in 東京/大阪' };
+  const location = { primary: '× カフェ甲', fallback: 'カフェ in 東京/大阪', accepted: [] };
 
   it('確定値か予備のどちらかを含めば true', () => {
     expect(titleHasLocation('作品 × カフェ甲 12月19日よりコラボ開催', location)).toBe(true);
@@ -86,6 +86,6 @@ describe('titleHasLocation', () => {
 
   it('どちらも含まなければ false', () => {
     expect(titleHasLocation('作品 カフェ in 東京 12月19日より開催', location)).toBe(false);
-    expect(titleHasLocation('作品 カフェ in 東京 12月19日より開催', { primary: '× カフェ甲', fallback: null })).toBe(false);
+    expect(titleHasLocation('作品 カフェ in 東京 12月19日より開催', { primary: '× カフェ甲', fallback: null, accepted: [] })).toBe(false);
   });
 });

@@ -155,19 +155,18 @@ export function toVenueInfo(value: unknown): VenueInfo[] | null {
   return items.length > 0 ? items : null;
 }
 
-/** グッズの品名・価格・販売方法 (品名の無い要素は除く。決まった値以外の販売方法は null) */
-export function toGoodsDetails(value: unknown): SubpageGoodsItem[] | null {
+/**
+ * グッズの品目をそろえる (トップページと下層ページの抽出で共通)。name の無い品目は捨て、販売方法は決まった値だけを受け付ける (それ以外は null)
+ */
+export function toGoodsItems(value: unknown): SubpageGoodsItem[] | null {
   if (!Array.isArray(value)) return null;
   const items: SubpageGoodsItem[] = [];
   for (const raw of value) {
     if (!isRecord(raw)) continue;
     const name = toOptionalString(raw.name);
     if (!name) continue;
-    items.push({
-      name,
-      price: toOptionalString(raw.price) ?? null,
-      sales: GoodsSalesSchema.safeParse(raw.sales).data ?? null,
-    });
+    const sales = GoodsSalesSchema.safeParse(toOptionalString(raw.sales));
+    items.push({ name, price: toOptionalString(raw.price) ?? null, sales: sales.success ? sales.data : null });
   }
   return items.length > 0 ? items : null;
 }
@@ -914,7 +913,7 @@ ${schemaStr}
         メニュー種類数: jsonData.メニュー種類数 || null,
         グッズ名: toStringList(jsonData.グッズ名),
         // トップページに書かれた価格・販売方法 (one-more-time #420)。下層ページの抽出があれば、そちらを優先して合わせる
-        グッズ詳細リスト: toGoodsDetails(jsonData.グッズ詳細リスト),
+        グッズ詳細リスト: toGoodsItems(jsonData.グッズ詳細リスト),
         // 以前は返り値に入れておらず、本文の生成まで届いていなかった (SoT §3.3 の「捨てられている項目」)
         メニュー詳細リスト: toExtractionMenuItems(jsonData.メニュー詳細リスト),
         メニューテーマ説明: toOptionalString(jsonData.メニューテーマ説明) ?? null,

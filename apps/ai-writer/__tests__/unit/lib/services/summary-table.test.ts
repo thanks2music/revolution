@@ -9,6 +9,7 @@ import {
   periodsDiffer,
   removeUnlistedSummaryRows,
   renderVenueValues,
+  resolveVenueInfo,
   renderSummaryContact,
   renderSummaryPeriod,
   type SummaryRowsConfig,
@@ -293,6 +294,16 @@ describe('会場ごとの案内の行', () => {
     expect(result.content).toContain('| お問い合わせ | カフェAにお問い合わせください |');
   });
 
+  it('LLM が強調を付けた行は、雛形の名前に戻してから置き換える (行を重ねない)', () => {
+    const content = table(['| 開催期間 | x |', '| **営業時間** | 推測の値 |']);
+    const result = applySummaryRows(content, {
+      ...base,
+      venues: ['カフェA'],
+      venueInfo: [{ 会場名: 'カフェA', 住所: null, 営業時間: '11:00〜20:00', 支払い方法: null, 問い合わせ先: null }],
+    });
+    expect(result.content.split('\n').filter((line) => line.includes('営業時間'))).toEqual(['| 営業時間 | 11:00〜20:00 |']);
+  });
+
   it('外部の値の改行は空白にし、表の 1 行を割らない', () => {
     const result = applySummaryRows(table(['| 開催期間 | x |']), {
       ...base,
@@ -301,6 +312,26 @@ describe('会場ごとの案内の行', () => {
     });
     expect(result.content).toContain('| 営業時間 | 11:00〜20:00 ## 見出し ｜ 偽の行 ｜ end |');
     expect(result.content.split('\n').filter((line) => line.startsWith('## '))).toEqual(['## まとめ']);
+  });
+});
+
+describe('resolveVenueInfo', () => {
+  const brand = (label: string) => (label.startsWith('カフェA') ? label : `カフェA ${label}`);
+
+  it('会場情報があれば、会場名にブランド名を補う', () => {
+    const info = [{ 会場名: '渋谷店', 住所: '東京都', 営業時間: null, 支払い方法: null, 問い合わせ先: null }];
+    expect(resolveVenueInfo(info, '大阪府', ['カフェA 渋谷店'], brand)[0].会場名).toBe('カフェA 渋谷店');
+  });
+
+  it('会場情報が無く、会場が 1 つで住所だけ読めた時は、住所だけの案内にする', () => {
+    expect(resolveVenueInfo(null, '東京都渋谷区1', ['カフェA 渋谷店'], brand)).toEqual([
+      { 会場名: 'カフェA 渋谷店', 住所: '東京都渋谷区1', 営業時間: null, 支払い方法: null, 問い合わせ先: null },
+    ]);
+  });
+
+  it('会場情報も住所も無い、または会場が 2 つ以上なら空', () => {
+    expect(resolveVenueInfo(null, null, ['カフェA 渋谷店'], brand)).toEqual([]);
+    expect(resolveVenueInfo(null, '東京都', ['A', 'B'], brand)).toEqual([]);
   });
 });
 

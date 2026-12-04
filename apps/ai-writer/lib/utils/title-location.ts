@@ -17,7 +17,8 @@
  * @module lib/utils/title-location
  */
 
-import { CITY_JOIN_TITLE, formatRoundedCityLabel, parseRoundedCityLabel, type StoreContext } from './store-derivation';
+import { countCities } from './enforce-title-city-label';
+import { formatRoundedCityLabel, matchBrand, parseRoundedCityLabel, type StoreContext } from './store-derivation';
 
 export interface TitleLocation {
   /** 作品名の後ろに置く場所の部分 */
@@ -28,7 +29,7 @@ export interface TitleLocation {
    * プロンプトには載せないが、タイトルに含まれていてよい形。都市を数で丸めた形 (`カフェ in 3都市`)。
    * 開催地をそろえる処理 (`enforceTitleCityLabel`) が、上限に収まらない時にこの形に置き換えるため
    */
-  accepted?: string[];
+  accepted: string[];
 }
 
 type TitleLocationInput = Pick<StoreContext, '会場数' | 'ブランド一覧' | '見出し形式' | '代表店舗名' | '都市表記タイトル用'>;
@@ -40,7 +41,7 @@ const ENDS_WITH_LATIN = /[A-Za-z0-9&.!'’]$/;
  * 会場名のブランド名と店舗名の間の空白を詰める。ブランド名で始まらない、またはブランド名が英字で終わるなら、そのまま
  */
 function joinBrandAndStore(venue: string, brands: readonly string[]): string {
-  const brand = brands.find((name) => venue.startsWith(name));
+  const brand = matchBrand(venue, brands);
   if (!brand || ENDS_WITH_LATIN.test(brand)) return venue;
   return `${brand}${venue.slice(brand.length).trimStart()}`;
 }
@@ -53,22 +54,22 @@ export function deriveTitleLocation(store: TitleLocationInput, eventTypeLabel: s
   if (kind.length === 0) return null;
   const cities = store.都市表記タイトル用.trim();
   const cityForm = cities.length > 0 ? `${kind} in ${cities}` : null;
-  // 都市を数で丸めた形 (3 都市を並べると上限を超える時に、開催地をそろえる処理が使う)
-  const cityCount = parseRoundedCityLabel(cities) ?? cities.split(CITY_JOIN_TITLE).length;
-  const rounded = cityForm && cityCount >= 2 && parseRoundedCityLabel(cities) === null ? [`${kind} in ${formatRoundedCityLabel(cityCount)}`] : [];
+  // 都市を数で丸めた形 (2 都市以上を並べた時。上限を超えると、開催地をそろえる処理がこの形に置き換える)
+  const listed = cityForm !== null && parseRoundedCityLabel(cities) === null ? countCities(cities) : 0;
+  const accepted = listed >= 2 ? [`${kind} in ${formatRoundedCityLabel(listed)}`] : [];
   const venue = store.代表店舗名.trim();
 
   if (store.見出し形式 === 'venue' && venue.length > 0) {
     // 会場が 1 つで都市が無い時は決めない (長い会場名で上限に収まらない時の逃げ道が無く、作り直しても通らないため。LLM に任せる)
     if (store.会場数 === 1) {
-      return cityForm ? { primary: `${kind} in ${joinBrandAndStore(venue, store.ブランド一覧)}`, fallback: cityForm, accepted: rounded } : null;
+      return cityForm ? { primary: `${kind} in ${joinBrandAndStore(venue, store.ブランド一覧)}`, fallback: cityForm, accepted } : null;
     }
-    if (store.ブランド一覧.length === 1) return { primary: `× ${venue}`, fallback: cityForm, accepted: rounded };
+    if (store.ブランド一覧.length === 1) return { primary: `× ${venue}`, fallback: cityForm, accepted };
   }
-  return cityForm ? { primary: cityForm, fallback: null, accepted: rounded } : null;
+  return cityForm ? { primary: cityForm, fallback: null, accepted } : null;
 }
 
 /** タイトルが、決めた場所 (primary か fallback) をそのまま含むか */
 export function titleHasLocation(title: string, location: TitleLocation): boolean {
-  return [location.primary, location.fallback, ...(location.accepted ?? [])].some((form) => form !== null && title.includes(form));
+  return [location.primary, location.fallback, ...location.accepted].some((form) => form !== null && title.includes(form));
 }

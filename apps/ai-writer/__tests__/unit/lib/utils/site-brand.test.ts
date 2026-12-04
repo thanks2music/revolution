@@ -16,8 +16,13 @@ describe('resolveSiteBrand', () => {
     expect(resolveSiteBrand('https://WWW.Cafe-A.example/event/1.html', HOSTS)).toBe('カフェA');
   });
 
+  it('ignores a leading www. on either side (the same as the Vision skip list)', () => {
+    expect(resolveSiteBrand('https://cafe-a.example/', HOSTS)).toBe('カフェA');
+    expect(resolveSiteBrand('https://www.cafe-a.example/', { 'cafe-a.example': 'カフェA' })).toBe('カフェA');
+  });
+
   it('returns null for an unlisted host, a host that only contains a listed one, a bad URL or no dictionary', () => {
-    expect(resolveSiteBrand('https://cafe-a.example/', HOSTS)).toBeNull();
+    expect(resolveSiteBrand('https://shop.cafe-a.example/', HOSTS)).toBeNull();
     expect(resolveSiteBrand('https://www.cafe-a.example.evil.test/', HOSTS)).toBeNull();
     expect(resolveSiteBrand('not a url', HOSTS)).toBeNull();
     expect(resolveSiteBrand('https://www.cafe-a.example/', undefined)).toBeNull();
@@ -55,10 +60,9 @@ describe('prefixSiteBrand', () => {
 
   it('does nothing without a site brand, and keeps empty labels', () => {
     expect(prefixSiteBrand([occ('渋谷店')], null, BRANDS).occurrences[0].venue_label).toBe('渋谷店');
-    expect(prefixSiteBrand([occ(null), occ('')], 'カフェA', BRANDS).occurrences.map((o) => o.venue_label)).toEqual([
-      null,
-      '',
-    ]);
+    // 名前の無い要素は補わない (同じ期間なら、正規化と同じ鍵で 1 つにまとまる)
+    expect(prefixSiteBrand([occ(null)], 'カフェA', BRANDS).occurrences.map((o) => o.venue_label)).toEqual([null]);
+    expect(prefixSiteBrand([occ('')], 'カフェA', BRANDS).occurrences.map((o) => o.venue_label)).toEqual(['']);
   });
 
   it('does not change the input', () => {

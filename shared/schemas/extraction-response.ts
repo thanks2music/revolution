@@ -4,7 +4,7 @@ import { EventTypeSlugSchema } from './category';
 import { EVENT_SLUG_REGEX } from './event';
 import { EventDataOccurrenceSchema } from './mdx-frontmatter';
 import { MediaTypeEnum } from './media-type';
-import { GoodsSalesSchema } from './subpage-extraction-response';
+import { SubpageGoodsItemSchema } from './subpage-extraction-response';
 import { TITLE_SLUG_REGEX } from './title';
 
 /**
@@ -173,14 +173,13 @@ export const VenueInfoSchema = z.object({
   /** 問い合わせ先 (メールアドレス・電話番号など、ページに書かれた物) */
   問い合わせ先: z.string().nullable().catch(null),
 });
-
-/** トップページのグッズの品目 (`SubpageGoodsItemSchema` と同じ形。値の欠けで一覧ごと落とさないよう .catch(null)) */
-const ExtractionGoodsItemSchema = z.object({
-  name: z.string(),
-  price: z.string().nullable().catch(null),
-  sales: GoodsSalesSchema.nullable().catch(null),
-});
 export type VenueInfo = z.infer<typeof VenueInfoSchema>;
+
+/** トップページのグッズの品目 (`SubpageGoodsItemSchema` の値を .catch(null) にした物。値の欠けで一覧ごと落とさない) */
+const ExtractionGoodsItemSchema = SubpageGoodsItemSchema.extend({
+  price: SubpageGoodsItemSchema.shape.price.catch(null),
+  sales: SubpageGoodsItemSchema.shape.sales.catch(null),
+});
 
 export const ExtractionResponseSchema = z.object({
   works: z.array(WorkEntrySchema).min(1).max(4),

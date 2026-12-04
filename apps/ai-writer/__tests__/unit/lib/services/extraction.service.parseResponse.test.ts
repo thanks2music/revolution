@@ -11,7 +11,7 @@ import {
   ExtractionService,
   pickExtractionJson,
   toExtractionMenuItems,
-  toGoodsDetails,
+  toGoodsItems,
   toNoveltyNames,
   toVenueInfo,
   toStringList,
@@ -405,9 +405,9 @@ describe('会場情報とグッズ詳細リスト (one-more-time #420)', () => {
     expect(toVenueInfo(undefined)).toBeNull();
   });
 
-  it('toGoodsDetails: 品名の無い要素を捨て、決まった値以外の販売方法は null にする', () => {
+  it('toGoodsItems (トップページ): 品名の無い要素を捨て、決まった値以外の販売方法は null にする', () => {
     expect(
-      toGoodsDetails([
+      toGoodsItems([
         { name: 'アクリルスタンド', price: '1,980円(税込)', sales: 'store' },
         { name: '缶バッジ', price: '', sales: 'somewhere' },
         { price: '100円' },
@@ -416,6 +416,6 @@ describe('会場情報とグッズ詳細リスト (one-more-time #420)', () => {
       { name: 'アクリルスタンド', price: '1,980円(税込)', sales: 'store' },
       { name: '缶バッジ', price: null, sales: null },
     ]);
-    expect(toGoodsDetails(null)).toBeNull();
+    expect(toGoodsItems(null)).toBeNull();
   });
 });

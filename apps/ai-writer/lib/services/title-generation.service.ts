@@ -149,6 +149,7 @@ export class TitleGenerationService {
         // 開催地は確定値を強制する (プロンプトは確率的にしか守られないための安全網)。ただし、タイトルの場所の確定値を
         // そのまま含むタイトルには当てない (「・」を含む会場名を都市の並びと見て、都市に置き換えてしまうため)
         const location = request.extractedTitleLocation;
+        // primary だけを見る: 予備の都市の形は都市の確定値そのものなので、そろえる処理を通してよい
         const keepsLocation = location !== undefined && rawTitle.includes(location.primary);
         const withCity = keepsLocation ? rawTitle : enforceTitleCityLabel(rawTitle, request.extractedCityLabel, maxLength);
         if (withCity !== rawTitle) {
@@ -393,7 +394,7 @@ ${extractedDataSection}
    * @param hasConfirmedCityLabel 開催都市の確定値を渡すか
    * @returns ルール定義のテキスト
    */
-  private buildRulesSection(template: MergedModularTemplate, hasConfirmedCityLabel: boolean, hasTitleLocation = false): string {
+  private buildRulesSection(template: MergedModularTemplate, hasConfirmedCityLabel: boolean, hasTitleLocation: boolean): string {
     const sections: string[] = [];
 
     // タイトルの場所の確定値の使い方 (one-more-time #418)。確定値を渡す時だけ送る

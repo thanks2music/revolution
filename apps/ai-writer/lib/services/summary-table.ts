@@ -12,7 +12,7 @@
 import type { VenueInfo } from '@revolution/schemas/extraction-response';
 import type { EventDataOccurrence } from '@revolution/schemas/mdx-frontmatter';
 import { escapeMdxText } from '@/lib/utils/mdx-safety';
-import { fillTemplate, tableCell, upsertSummaryRow } from './section-renderers';
+import { fillTemplate, safeTableCell, singleLine, tableCell, upsertSummaryRow } from './section-renderers';
 import { formatPeriod, type PointsFormat } from './article-points';
 
 /** `sections/05-summary.yaml` の `rendered` のうち、開催期間とお問い合わせの行の文言 */
@@ -83,7 +83,7 @@ export function renderSummaryContact(
   config: SummaryRowsConfig,
 ): string | null {
   const store = representative.trim() || (venues.length === 1 ? venues[0].trim() : '');
-  if (store) return fillTemplate(config.contact_single, { 代表店舗名: tableCell(escapeMdxText(store)) });
+  if (store) return fillTemplate(config.contact_single, { 代表店舗名: safeTableCell(store) });
   return venues.length >= 2 ? config.contact_multi : null;
 }
 
@@ -97,15 +97,6 @@ export function googleMapUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
-/** 改行 (CR・LF・行区切り・段落区切り) を空白 1 つにする。表の 1 行・コピーライトの 1 行を、外部の値の改行で割らないため */
-function singleLine(value: string): string {
-  return value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
-}
-
-/** 外部のページから読んだ値を、表のセルの中の文として安全にする (1 行にし、MDX の式として評価させず、| を全角に) */
-function safeText(value: string): string {
-  return tableCell(escapeMdxText(singleLine(value)));
-}
 
 /**
  * 会場ごとの値を 1 つのセルにする。値のある会場が無ければ null。会場が 1 つか、すべての会場が同じ値なら値だけ。
@@ -122,16 +113,36 @@ export function renderVenueValues(
   const allSame = new Set(known.map((v) => v.value)).size === 1;
   if (venueCount <= 1 || (allSame && known.length >= venueCount)) return known[0].value;
   return known
-    .map((v) => fillTemplate(config.venue_value_item, { venue: safeText(v.venue), value: v.value }))
+    .map((v) => fillTemplate(config.venue_value_item, { venue: safeTableCell(v.venue), value: v.value }))
     .join(config.venue_list_separator);
 }
 
 /** 会場ごとの案内のうち 1 項目を、安全にした値の並びにする */
-function infoValues(venueInfo: readonly VenueInfo[], pick: (info: VenueInfo) => string | null) {
-  return venueInfo.map((info) => {
+function infoValues(venueInfo: readonly VenueInfo[], render: (info: VenueInfo) => string | null) {
+  return venueInfo.map((info) => ({ venue: info.会場名, value: render(info) }));
+}
+
+/** 会場情報の 1 項目を、表のセルとして安全にした値にする */
+function safeField(pick: (info: VenueInfo) => string | null) {
+  return (info: VenueInfo) => {
     const value = pick(info);
-    return { venue: info.会場名, value: value ? safeText(value) : null };
-  });
+    return value ? safeTableCell(value) : null;
+  };
+}
+
+/**
+ * まとめの表に使う会場ごとの案内。抽出の `会場情報` の会場名を `brandLabel` (ブランド名を補う) で揃える。
+ * `会場情報` が無く、会場が 1 つで `店舗の住所` だけ読めた時は、その住所だけの案内にする (地図の行を作るため)
+ */
+export function resolveVenueInfo(
+  venueInfo: readonly VenueInfo[] | null | undefined,
+  storeAddress: string | null | undefined,
+  venues: readonly string[],
+  brandLabel: (label: string) => string,
+): VenueInfo[] {
+  if (venueInfo) return venueInfo.map((info) => ({ ...info, 会場名: brandLabel(info.会場名) }));
+  if (!storeAddress || venues.length !== 1) return [];
+  return [{ 会場名: venues[0], 住所: storeAddress, 営業時間: null, 支払い方法: null, 問い合わせ先: null }];
 }
 
 /** 表のセルとして安全にする (文言は YAML の固定文と日付だが、YAML に | が入っても表を壊さない) */
@@ -170,33 +181,31 @@ export function applySummaryRows(content: string, input: SummaryRowsInput): { co
   ];
   const venueInfo = input.venueInfo ?? [];
   const venueCount = Math.max(input.venues.length, venueInfo.length);
-  const byVenue = (pick: (info: VenueInfo) => string | null) => renderVenueValues(infoValues(venueInfo, pick), venueCount, config);
+  const byVenue = (render: (info: VenueInfo) => string | null) => renderVenueValues(infoValues(venueInfo, render), venueCount, config);
   // 地図: 住所と、住所から作った Google マップのリンク (one-more-time #420)
-  const mapValues = venueInfo.map((info) => ({
-    venue: info.会場名,
-    value: info.住所 ? fillTemplate(config.map_item, { address: safeText(info.住所), url: googleMapUrl(info.住所) }) : null,
-  }));
+  const mapCell = (info: VenueInfo) =>
+    info.住所 ? fillTemplate(config.map_item, { address: safeTableCell(info.住所), url: googleMapUrl(info.住所) }) : null;
   const rows: Array<[label: string, value: string | null]> = [
     // event_data が無ければ抽出した開催期間 (この記事のポイントと同じ値)。開始日が分からなければ LLM の行のまま
     [config.period_row_label, cellOrNull(renderSummaryPeriod(input.period, input.occurrences, input.pointsFormat, config))],
     // 営業時間・支払い方法: ページに書かれている時だけ行を足す (定型文で埋めない。one-more-time #420)
-    [config.hours_row_label, byVenue((info) => info.営業時間)],
-    [config.payment_row_label, byVenue((info) => info.支払い方法)],
-    [config.map_row_label, renderVenueValues(mapValues, venueCount, config)],
+    [config.hours_row_label, byVenue(safeField((info) => info.営業時間))],
+    [config.payment_row_label, byVenue(safeField((info) => info.支払い方法))],
+    [config.map_row_label, byVenue(mapCell)],
     // 問い合わせ先がページに書かれていればそれを、無ければ定型文。会場のデータも代表店舗名も無ければ LLM の行のまま
     [
       config.contact_row_label,
-      byVenue((info) => info.問い合わせ先) ?? cellOrNull(renderSummaryContact(input.representative, input.venues, config)),
+      byVenue(safeField((info) => info.問い合わせ先)) ?? cellOrNull(renderSummaryContact(input.representative, input.venues, config)),
     ],
   ];
-  let result = content;
+  // LLM が強調やコロンを付けた行の名前を雛形の形に戻す (行の照合 `upsertSummaryRow` は名前の完全一致のため)
+  let result = canonicalizeSummaryRowLabels(content);
   const missing: string[] = [];
   // 営業時間・支払い方法の行は会場情報から書くだけ。値が無いのに本文の LLM が書いた行は除く (定型文・推測で埋めない)
-  const codeOnly = new Set([config.hours_row_label, config.payment_row_label].filter(Boolean));
-  result = removeSummaryRows(
-    result,
-    rows.filter(([label, value]) => codeOnly.has(label) && !value).map(([label]) => label),
-  );
+  const emptyCodeRows = rows
+    .filter(([label, value]) => (label === config.hours_row_label || label === config.payment_row_label) && !value)
+    .map(([label]) => label);
+  result = filterSummaryRows(result, (label) => !emptyCodeRows.includes(label)).content;
   for (const [label, value] of rows) {
     if (!label || !value) continue;
     // 行の名前が順の一覧に無い (設定の誤り) ときは足さない (置き換えだけ)
@@ -228,14 +237,45 @@ function summaryTableRange(lines: readonly string[]): { top: number; bottom: num
   return { top, bottom };
 }
 
-/** まとめの表から、名前が `labels` のどれかの行を除く (表が無い・行が無ければそのまま) */
-function removeSummaryRows(content: string, labels: readonly string[]): string {
-  if (labels.length === 0) return content;
+/**
+ * まとめの表の行 (見出しの行と区切りの行を除く) を、`edit` が返す行に置き換える。表が無ければ null
+ */
+function editSummaryRows(content: string, edit: (rows: string[]) => string[]): string | null {
   const lines = content.split('\n');
   const range = summaryTableRange(lines);
-  if (!range) return content;
-  const kept = lines.slice(range.top, range.bottom + 1).filter((line, index) => index < 2 || !labels.includes(rowLabel(line)));
-  return [...lines.slice(0, range.top), ...kept, ...lines.slice(range.bottom + 1)].join('\n');
+  if (!range) return null;
+  const head = lines.slice(range.top, range.top + 2);
+  const rows = edit(lines.slice(range.top + 2, range.bottom + 1));
+  return [...lines.slice(0, range.top), ...head, ...rows, ...lines.slice(range.bottom + 1)].join('\n');
+}
+
+/** まとめの表から、`keep` が false を返す名前の行を除く。除いた行の名前を返す */
+function filterSummaryRows(content: string, keep: (label: string) => boolean): { content: string; removed: string[] } {
+  const removed: string[] = [];
+  const edited = editSummaryRows(content, (rows) =>
+    rows.filter((line) => {
+      const label = rowLabel(line);
+      if (keep(label)) return true;
+      removed.push(label);
+      return false;
+    }),
+  );
+  return { content: edited === null || removed.length === 0 ? content : edited, removed };
+}
+
+/** まとめの表の行の名前のセルを、強調やコロンを外した形にする (値のセルには触れない) */
+function canonicalizeSummaryRowLabels(content: string): string {
+  return (
+    editSummaryRows(content, (rows) =>
+      rows.map((line) => {
+        const label = rowLabel(line);
+        const cells = line.split('|');
+        if (cells.length < 3 || cells[1].trim() === label) return line;
+        cells[1] = ` ${label} `;
+        return cells.join('|');
+      }),
+    ) ?? content
+  );
 }
 
 /** 表の 1 行の最初のセル (行の名前)。LLM が付けた強調 (`**…**`)・末尾のコロン・全角の空白は外して比べる */
@@ -255,23 +295,11 @@ export function removeUnlistedSummaryRows(
   content: string,
   allowed: readonly string[],
 ): { content: string; removed: string[] } {
-  const lines = content.split('\n');
-  const range = summaryTableRange(lines);
-  if (!range) return { content, removed: [] };
-  const removed: string[] = [];
-  const kept = lines.slice(range.top, range.bottom + 1).filter((line, index) => {
-    if (index < 2) return true; // 見出しの行と区切りの行
-    const label = rowLabel(line);
-    if (allowed.includes(label)) return true;
-    removed.push(label);
-    return false;
-  });
-  if (removed.length === 0) return { content, removed };
-  return { content: [...lines.slice(0, range.top), ...kept, ...lines.slice(range.bottom + 1)].join('\n'), removed };
+  return filterSummaryRows(content, (label) => allowed.includes(label));
 }
 
-/** コピーライトの行 (`&copy;` / `©` / `(C)` で始まる行) */
-const COPYRIGHT_LINE = /^(?:&copy;|©|\(c\))/i;
+/** コピーライトの記号 (`&copy;` / `©` / `(C)`)。この記号で始まる行がコピーライトの行 */
+const COPYRIGHT_MARK = /^(?:&copy;|©|\(c\))/i;
 
 /**
  * まとめの表の下のコピーライトを、雛形の 1 行 (`&copy; {{コピーライト}}`) にする。表の後ろにコピーライトの行が
@@ -280,7 +308,7 @@ const COPYRIGHT_LINE = /^(?:&copy;|©|\(c\))/i;
  */
 export function ensureCopyrightLine(content: string, copyright: string | null | undefined, template: string): string {
   // 値の先頭の © は雛形の &copy; と重なるので外す
-  const value = singleLine(copyright ?? '').replace(/^(?:&copy;|©|\(c\))\s*/i, '');
+  const value = singleLine(copyright ?? '').replace(COPYRIGHT_MARK, '').trim();
   if (!value) return content;
   const lines = content.split('\n');
   const range = summaryTableRange(lines);
@@ -288,9 +316,9 @@ export function ensureCopyrightLine(content: string, copyright: string | null | 
   const line = fillTemplate(template, { コピーライト: escapeMdxText(value) });
   const before = lines.slice(0, range.bottom + 1);
   const after = lines.slice(range.bottom + 1);
-  const first = after.findIndex((l) => COPYRIGHT_LINE.test(l.trim()));
+  const first = after.findIndex((l) => COPYRIGHT_MARK.test(l.trim()));
   if (first === -1) return [...before, '', line, ...after].join('\n');
-  const rest = after.filter((l, index) => index <= first || !COPYRIGHT_LINE.test(l.trim()));
+  const rest = after.filter((l, index) => index <= first || !COPYRIGHT_MARK.test(l.trim()));
   rest[first] = line;
   // 除いた行の前後の空行が重ならないように、表の後ろだけ続く空行をまとめる (末尾の改行の有無は元のまま)
   const tail = rest.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n+$/, content.endsWith('\n') ? '\n' : '');
