@@ -44,7 +44,10 @@ const SlugMap = z.record(z.string(), SlugSchema);
 export const DICTIONARY_SCHEMAS: Record<string, { schema: z.ZodType; required: boolean }> = {
   'title-romaji-mapping.yaml': { schema: TitleMappingSchema, required: true },
   'title-romaji-mapping.generated.yaml': { schema: TitleMappingSchema, required: false },
-  'brand-slugs.yaml': { schema: z.object({ brand_slugs: SlugMap }), required: true },
+  'brand-slugs.yaml': {
+    schema: z.object({ brand_slugs: SlugMap, brand_hosts: z.record(NonEmpty, NonEmpty).optional() }),
+    required: true,
+  },
   'event-type-slugs.yaml': {
     schema: z.object({
       event_types: z.record(z.string(), CategorySlugSchema),

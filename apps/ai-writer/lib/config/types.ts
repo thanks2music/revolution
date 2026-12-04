@@ -88,6 +88,14 @@ export interface BrandSlugsConfig {
   brand_slugs: {
     [brandName: string]: string; // brand slug
   };
+  /**
+   * 公式サイトのホスト名 → そのサイトを運営するブランド名 (brand_slugs のキー)。
+   * このホストの企画ページに載る会場は、別のブランド名で始まらない限りこのブランドの店舗として扱い、
+   * 会場名にブランド名を補う (lib/utils/site-brand.ts)。無ければ補わない
+   */
+  brand_hosts?: {
+    [host: string]: string;
+  };
 }
 
 /**
