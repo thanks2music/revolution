@@ -8,6 +8,9 @@
  * - 作るのは、記事の `title_slugs` の slug が DB に無く (slug も正規化した別名も当たらない)、辞書の slug と
  *   一致する作品。名前は辞書の作品名 (キー)。別名は seed と同じく作品名と aliases を正規化して入れる
  *   (DB にもう別の作品の別名としてある物は入れない)
+ * - 記事の slug が辞書の slug に無くても、辞書の作品の slug の形の別名に当たれば、その作品を作る (2026-12-06)。
+ *   一覧に無い作品の下書きでは、記事の slug と辞書の slug が違うことがあり、記事の slug を別名に残して結ぶため。
+ *   作る作品の別名にその slug も入るので、記事はその別名で作品に当たる。辞書の作品が DB にもうあれば、作らずに別名だけ足す
  * - 辞書で slug を変えた作品 (辞書の別名に旧い slug があり、DB にその旧い slug の作品がある) は、作らずに改名する
  *   (seed の改名と同じ。旧い slug は別名に残す)。作品が 2 つに分かれないように。改名するのは旧い slug の行 1 つだけで、
  *   子の作品の行を親にまとめる統合は seed だけが行う (その親は seed の対象にする。build-master-seed.ts の planTitleRenames)
@@ -18,7 +21,7 @@ import type { TitleMedia } from '@revolution/schemas/media-type';
 import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 
 import type { TitleRomajiYaml } from './build-master-seed';
-import { normalizeAlias } from './normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 import type { ArticleEventData, MasterSnapshot } from './plan-ingest';
 
 export interface DictionaryTitle {
@@ -52,6 +55,22 @@ function resolveTitleId(snapshot: MasterSnapshot, slug: string): number | undefi
   return snapshot.titleIdBySlug.get(slug) ?? snapshot.titleIdByAlias.get(normalizeAlias(slug));
 }
 
+/** 辞書の作品の slug の形の別名 → 作品。辞書の slug でもある別名と、2 つの作品にある別名は使わない */
+function indexSlugAliases(dictionary: ReadonlyMap<string, DictionaryTitle>): Map<string, DictionaryTitle> {
+  const index = new Map<string, DictionaryTitle>();
+  const ambiguous = new Set<string>();
+  for (const entry of dictionary.values()) {
+    for (const alias of entry.aliases) {
+      if (alias === entry.slug || !TITLE_SLUG_REGEX.test(alias) || dictionary.has(alias)) continue;
+      const found = index.get(alias);
+      if (found !== undefined && found !== entry) ambiguous.add(alias);
+      else index.set(alias, entry);
+    }
+  }
+  for (const alias of ambiguous) index.delete(alias);
+  return index;
+}
+
 export function planTitleAdditions(
   articles: readonly ArticleEventData[],
   snapshot: MasterSnapshot,
@@ -60,25 +79,38 @@ export function planTitleAdditions(
   const plan: TitleAdditionPlan = { titles: [], renames: [], titleAliases: [] };
   const added = new Set<string>();
   const usedAliases = new Set<string>();
+  const slugAliases = indexSlugAliases(dictionary);
+  const slugByTitleId = new Map([...snapshot.titleIdBySlug].map(([slug, id]) => [id, slug]));
+  const seen = new Set<string>();
 
   for (const article of articles) {
     for (const slug of article.eventData.title_slugs) {
-      if (added.has(slug) || resolveTitleId(snapshot, slug) !== undefined) continue;
-      const entry = dictionary.get(slug);
-      if (!entry) continue;
+      if (seen.has(slug)) continue;
+      seen.add(slug);
+      if (resolveTitleId(snapshot, slug) !== undefined) continue;
+      const entry = dictionary.get(slug) ?? slugAliases.get(slug);
+      if (!entry || added.has(entry.slug)) continue;
 
-      added.add(slug);
-      const oldSlug = entry.aliases.find(
-        // 旧い slug が今の辞書でほかの作品の slug でもある時は改名しない (その作品の行を奪わない)
-        (alias) =>
-          alias !== slug && TITLE_SLUG_REGEX.test(alias) && !dictionary.has(alias) && snapshot.titleIdBySlug.has(alias),
-      );
-      if (oldSlug !== undefined) plan.renames.push({ from: oldSlug, to: entry.slug });
-      else plan.titles.push({ slug: entry.slug, name: entry.name });
+      added.add(entry.slug);
+      // 辞書の作品が DB にもうある時は、別名を DB の実際の slug の作品に結ぶ (DB では別名で当たり、slug が違うことがある)
+      const existingId = resolveTitleId(snapshot, entry.slug);
+      const titleSlug = (existingId !== undefined ? slugByTitleId.get(existingId) : undefined) ?? entry.slug;
+      if (existingId === undefined) {
+        const oldSlug = entry.aliases.find(
+          // 旧い slug が今の辞書でほかの作品の slug でもある時は改名しない (その作品の行を奪わない)
+          (alias) =>
+            alias !== entry.slug &&
+            TITLE_SLUG_REGEX.test(alias) &&
+            !dictionary.has(alias) &&
+            snapshot.titleIdBySlug.has(alias),
+        );
+        if (oldSlug !== undefined) plan.renames.push({ from: oldSlug, to: entry.slug });
+        else plan.titles.push({ slug: entry.slug, name: entry.name });
+      }
       for (const alias of [entry.name, ...entry.aliases].map(normalizeAlias)) {
         if (alias === '' || usedAliases.has(alias) || snapshot.titleIdByAlias.has(alias)) continue;
         usedAliases.add(alias);
-        plan.titleAliases.push({ alias, titleSlug: entry.slug });
+        plan.titleAliases.push({ alias, titleSlug });
       }
     }
   }

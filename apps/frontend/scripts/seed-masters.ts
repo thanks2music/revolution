@@ -51,7 +51,7 @@ import {
   type VenueMasterYaml,
 } from '../lib/ingest/build-master-seed';
 import { mergeTitleInto } from '../lib/ingest/execute-ingest';
-import { normalizeAlias } from '../lib/ingest/normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 import { unionMedia } from '../lib/ingest/title-media-sql';
 
 const DRY_RUN = process.argv.includes('--dry-run');

@@ -207,7 +207,9 @@ export async function executeTitleAdditions(
   db: Db,
   plan: TitleAdditionPlan
 ): Promise<{ created: number; renamed: number }> {
-  if (plan.titles.length === 0 && plan.renames.length === 0) return { created: 0, renamed: 0 };
+  if (plan.titles.length === 0 && plan.renames.length === 0 && plan.titleAliases.length === 0) {
+    return { created: 0, renamed: 0 };
+  }
   return db.transaction(async (tx) => {
     let renamed = 0;
     for (const { from, to } of plan.renames) {
@@ -231,7 +233,10 @@ export async function executeTitleAdditions(
             .onConflictDoNothing({ target: titles.slug })
             .returning({ id: titles.id })
         : [];
-    const slugs = [...plan.titles.map((t) => t.slug), ...plan.renames.map((r) => r.to)];
+    // 別名だけを足す作品 (辞書の作品が DB にもうある) も引く
+    const slugs = [
+      ...new Set([...plan.titles.map((t) => t.slug), ...plan.renames.map((r) => r.to), ...plan.titleAliases.map((a) => a.titleSlug)]),
+    ];
     const rows = await tx
       .select({ id: titles.id, slug: titles.slug })
       .from(titles)

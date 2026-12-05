@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { normalizeAlias } from '@/lib/ingest/normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 
 /**
  * naming doc §4-4 の 5 段正規化。fixture は実データ由来:

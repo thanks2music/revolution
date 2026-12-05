@@ -17,7 +17,7 @@ import { TITLE_MEDIA_VALUES, TitleMediaEnum, type TitleMedia } from '@revolution
 import { TITLE_KIND_VALUES, TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { VENUE_SLUG_REGEX } from '@revolution/schemas/venue';
 
-import { normalizeAlias } from './normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 import { buildTitleDictionary } from './plan-title-additions';
 
 // kind / slug の許容値は shared/schemas/{title,venue}.ts の真実源を import する
