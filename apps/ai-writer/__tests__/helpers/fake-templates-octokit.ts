@@ -13,6 +13,8 @@ export interface FakePull {
   number: number;
   html_url: string;
   head: { ref: string; sha: string };
+  /** 閉じた PR のうち、マージ済みの物だけに日時を入れる (既定は null = 人が閉じた) */
+  merged_at?: string | null;
 }
 
 export interface FakeTemplatesOptions {
@@ -32,12 +34,14 @@ export interface FakeTemplatesOptions {
   /** pulls.create が投げる例外 (投げた後も PR が作られたことにするなら createPullCreates: true) */
   createPullError?: Error;
   createPullCreates?: boolean;
+  /** pulls.update (本文の追記) が投げる例外 */
+  updatePullError?: Error;
 }
 
 export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
   const branches = new Set(options.branches ?? []);
   const open = [...(options.openPulls ?? [])];
-  const closed = options.closedPulls ?? [];
+  const closed = (options.closedPulls ?? []).map((pull) => ({ merged_at: null, ...pull }));
   const calls = {
     getContent: jest.fn(async ({ path, ref }: { path: string; ref: string }) => {
       if (options.tooLargePaths?.includes(path)) return { data: { type: 'file', content: '', encoding: 'none' } };
@@ -64,7 +68,10 @@ export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
       return { data: created };
     }),
     updateRef: jest.fn(async (_params: { ref: string; sha: string; force: boolean }) => ({ data: {} })),
-    updatePull: jest.fn(async (_params: { pull_number: number; body: string }) => ({ data: {} })),
+    updatePull: jest.fn(async (_params: { pull_number: number; body: string }) => {
+      if (options.updatePullError) throw options.updatePullError;
+      return { data: {} };
+    }),
   };
   const byHead = (pulls: FakePull[], head?: string) => (head ? pulls.filter((pull) => head.endsWith(`:${pull.head.ref}`)) : pulls);
   const octokit = {

@@ -1,7 +1,7 @@
 /**
  * readTemplatesAppConfig (Layer 1): 下書きの PR を作る GitHub App の設定を env から読む
  */
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import { readTemplatesAppConfig } from '@/lib/github/templates-app-config';
 
@@ -27,5 +27,17 @@ describe('readTemplatesAppConfig', () => {
     ['鍵が空', { ...ENV, TEMPLATES_APP_PRIVATE_KEY: '  ' }],
   ])('%s なら null (下書きの PR を作らない)', (_label, env) => {
     expect(readTemplatesAppConfig(env as NodeJS.ProcessEnv)).toBeNull();
+  });
+});
+
+describe('readTemplatesAppConfig (一部だけある時)', () => {
+  it('一部だけあれば警告を残し、1 つも無ければ何も言わない', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(readTemplatesAppConfig({ TEMPLATES_APP_ID: '1' } as NodeJS.ProcessEnv)).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('TEMPLATES_APP_ID'));
+    warn.mockClear();
+    expect(readTemplatesAppConfig({} as NodeJS.ProcessEnv)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

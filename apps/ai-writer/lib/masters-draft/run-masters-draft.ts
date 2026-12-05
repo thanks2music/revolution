@@ -15,11 +15,11 @@ import {
   appendToDraftPr,
   createDraftPr,
   DRAFT_BRANCH_PREFIX,
-  findOpenDraftPr,
   getBaseSha,
   listOpenDraftFiles,
   readDraftFiles,
   readDraftTargets,
+  resolveDraftBranch,
 } from '../github/templates-draft-pr';
 import type { TemplatesAppConfig } from '../github/templates-app-config';
 import {
@@ -112,12 +112,13 @@ export async function runMastersDraft(params: RunMastersDraftParams): Promise<Ma
     }
 
     const octokit = await params.createClient(config);
-    const branch = `${DRAFT_BRANCH_PREFIX}${context.eventType}-${context.postId}`;
+    const target = await resolveDraftBranch(octokit, `${DRAFT_BRANCH_PREFIX}${context.eventType}-${context.postId}`);
+    if (target.kind === 'closed-before') return { kind: 'closed-before', ...base };
+    const { branch } = target;
     const commitMessage = `🌱 feat(masters): draft unknown works and venues (${context.eventType}/${context.postId})`;
 
     // この記事の PR が開いていれば (前の実行で作った)、その中身も「もうある物」に数え、新しく見つけた物だけを足す
-    const ownPr = await findOpenDraftPr(octokit, branch);
-    const own = ownPr ? { pr: ownPr, files: await readDraftTargets(octokit, ownPr.headSha) } : null;
+    const own = target.kind === 'open' ? { pr: target.pr, files: await readDraftTargets(octokit, target.pr.headSha) } : null;
     const baseSha = await getBaseSha(octokit);
     const current = await readDraftFiles(octokit, baseSha);
     const others = await listOpenDraftFiles(octokit, branch);
@@ -139,7 +140,6 @@ export async function runMastersDraft(params: RunMastersDraftParams): Promise<Ma
 
     const { title, body } = buildDraftPrText(filtered, context);
     const result = await createDraftPr(octokit, { branch, title, body, commitMessage, files: filesFor(filtered, current), baseSha });
-    if (result.kind === 'closed-before') return { kind: 'closed-before', ...base };
     log(`🌱 下書きの PR: ${result.url}`);
     return { kind: 'opened', url: result.url, existing: false, ...base };
   } catch (error) {

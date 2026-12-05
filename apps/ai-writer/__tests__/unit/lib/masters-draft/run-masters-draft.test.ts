@@ -133,6 +133,14 @@ describe('runMastersDraft', () => {
     expect(calls.createPull).not.toHaveBeenCalled();
   });
 
+  it('この記事の下書きがマージされた後に新しい物が見つかれば、番号を付けたブランチで作る', async () => {
+    const { run, calls } = params({
+      closedPulls: [{ number: 9, html_url: 'u', head: { ref: OWN_BRANCH, sha: 'old' }, merged_at: '2026-12-06T00:00:00Z' }],
+    });
+    expect((await runMastersDraft(run)).kind).toBe('opened');
+    expect(calls.createRef).toHaveBeenCalledWith(expect.objectContaining({ ref: `refs/heads/${OWN_BRANCH}-2` }));
+  });
+
   it('slug を作れなかった物は unresolved に入れ、1 つも作れなければ失敗にする', async () => {
     const some = await runMastersDraft(
       params({}, { generateSlug: async (text) => (text === '港店' ? 'minato' : Promise.reject(new Error('UNKNOWN'))) }).run,

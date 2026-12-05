@@ -22,7 +22,14 @@ export function readTemplatesAppConfig(env: NodeJS.ProcessEnv = process.env): Te
   const appId = value(env, 'TEMPLATES_APP_ID');
   const installationId = Number(value(env, 'TEMPLATES_APP_INSTALLATION_ID'));
   const privateKey = value(env, 'TEMPLATES_APP_PRIVATE_KEY');
-  if (appId === null || privateKey === null || !Number.isInteger(installationId) || installationId <= 0) return null;
+  if (appId === null || privateKey === null || !Number.isInteger(installationId) || installationId <= 0) {
+    // 一部だけある時は設定の漏れ (deploy の secret の割り当てなど) なので、黙って「設定なし」にせず警告を残す
+    const present = ['TEMPLATES_APP_ID', 'TEMPLATES_APP_INSTALLATION_ID', 'TEMPLATES_APP_PRIVATE_KEY'].filter((name) => value(env, name) !== null);
+    if (present.length > 0) {
+      console.warn(`[masters-draft] GitHub App の設定が足りないため、下書きの PR を作らない (あるのは ${present.join(', ')} だけ)`);
+    }
+    return null;
+  }
   return { appId, installationId, privateKey: privateKey.replace(/\\n/g, '\n') };
 }
 

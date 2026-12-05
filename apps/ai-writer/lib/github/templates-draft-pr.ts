@@ -6,10 +6,12 @@
  *
  * - main の今のファイルと、開いている別の下書きの PR (ブランチが `DRAFT_BRANCH_PREFIX` で始まる) のファイルを読む。
  *   自動生成の辞書は下書きでは変えないので、main からだけ読む (650KB ほどあり、PR ごとに読むと重い)
- * - 1 つのコミットで書き、ブランチを作り、PR を作る。この記事の PR が開いていれば、そのブランチにコミットを足す
- *   (記事 PR ごとに 1 本)。この記事の PR が前に閉じられていれば、ブランチが消されていても作らない (BOSS が閉じた
- *   下書きを作り直さないため)。ブランチだけが残っていて PR が 1 本も無い (前の実行が PR を作る前に失敗した) 時は、
- *   そのブランチから PR だけを作る
+ * - この記事の下書きのブランチを決める (`resolveDraftBranch`)。PR が開いていれば、そのブランチにコミットを足す
+ *   (記事 PR ごとに 1 本)。人が閉じた (マージしていない) PR があれば、ブランチが消されていても作らない (BOSS が閉じた
+ *   下書きを作り直さないため)。マージ済みの PR のブランチは使い終わった物として、番号を付けた次のブランチ (`-2` …) を見る
+ *   (下書きをマージした後に、記事の作り直しで新しい物が見つかった時)
+ * - 新しく作る時は 1 つのコミットで書き、ブランチを作り、PR を作る。ブランチだけが残っていて PR が 1 本も無い
+ *   (前の実行が PR を作る前に失敗した) 時は、そのブランチから PR だけを作る
  *
  * Slack には送らない (入口が 1 実行 1 通で送る)。
  */
@@ -76,11 +78,11 @@ export interface CreateDraftPrParams {
   baseSha: string;
 }
 
-export type DraftPrResult =
-  /** 作った PR */
-  | { kind: 'opened'; number: number; url: string }
-  /** この記事のブランチの PR が前に閉じられている */
-  | { kind: 'closed-before'; branch: string };
+/** 作った PR */
+export interface DraftPrResult {
+  number: number;
+  url: string;
+}
 
 /** この記事の、開いている下書きの PR */
 export interface OpenDraftPr {
@@ -110,6 +112,30 @@ export async function findOpenDraftPr(octokit: Octokit, branch: string): Promise
   return pull ? { number: pull.number, url: pull.html_url, headSha: pull.head.sha, body: pull.body ?? '' } : null;
 }
 
+export type DraftBranch =
+  /** この記事の PR が開いている */
+  | { kind: 'open'; branch: string; pr: OpenDraftPr }
+  /** この記事の PR を人が閉じた (マージしていない) */
+  | { kind: 'closed-before'; branch: string }
+  /** このブランチで新しく作れる */
+  | { kind: 'free'; branch: string };
+
+/** マージ済みの下書きが続いても止まるように、番号の上限を置く */
+const MAX_DRAFT_BRANCHES = 20;
+
+/** この記事の下書きのブランチを決める。`baseBranch` から順に、マージ済みの PR しか無いブランチは飛ばす */
+export async function resolveDraftBranch(octokit: Octokit, baseBranch: string): Promise<DraftBranch> {
+  for (let n = 1; n <= MAX_DRAFT_BRANCHES; n += 1) {
+    const branch = n === 1 ? baseBranch : `${baseBranch}-${n}`;
+    const pr = await findOpenDraftPr(octokit, branch);
+    if (pr) return { kind: 'open', branch, pr };
+    const closed = await listPrs(octokit, branch, 'closed');
+    if (closed.some((pull) => pull.merged_at === null)) return { kind: 'closed-before', branch };
+    if (closed.length === 0) return { kind: 'free', branch };
+  }
+  throw new Error(`この記事の下書きのブランチが ${MAX_DRAFT_BRANCHES} 本ともマージ済みです (${baseBranch})`);
+}
+
 async function branchExists(octokit: Octokit, branch: string): Promise<boolean> {
   try {
     await octokit.rest.git.getRef({ ...REPO, ref: `heads/${branch}` });
@@ -129,12 +155,12 @@ async function openPr(octokit: Octokit, params: CreateDraftPrParams): Promise<Dr
       title: params.title,
       body: params.body,
     });
-    return { kind: 'opened', number: pull.number, url: pull.html_url };
+    return { number: pull.number, url: pull.html_url };
   } catch (error) {
     // 5xx の後の送り直しで、最初の送信が PR を作っていた時は 422 になる。その PR を返す
     const created = isStatus(error, 422) ? await findOpenDraftPr(octokit, params.branch) : null;
     if (created === null) throw error;
-    return { kind: 'opened', number: created.number, url: created.url };
+    return { number: created.number, url: created.url };
   }
 }
 
@@ -161,13 +187,16 @@ export async function appendToDraftPr(
 ): Promise<void> {
   const sha = await commitFiles(octokit, pr.headSha, params.files, params.commitMessage);
   await octokit.rest.git.updateRef({ ...REPO, ref: `heads/${params.branch}`, sha, force: false });
-  await octokit.rest.pulls.update({ ...REPO, pull_number: pr.number, body: `${pr.body}\n\n${params.bodyAppendix}` });
+  // 本文の追記は、できなくても下書きは足せている (次の実行では足した物を除くので、本文を直す機会は無い。警告だけ残す)
+  try {
+    await octokit.rest.pulls.update({ ...REPO, pull_number: pr.number, body: `${pr.body}\n\n${params.bodyAppendix}` });
+  } catch (error) {
+    console.warn(`[masters-draft] 下書きの PR #${pr.number} の本文に追記できなかった:`, error instanceof Error ? error.message : error);
+  }
 }
 
-/** この記事の PR が開いていない時に呼ぶ (開いていれば appendToDraftPr) */
+/** `resolveDraftBranch` が free を返したブランチで、下書きの PR を作る */
 export async function createDraftPr(octokit: Octokit, params: CreateDraftPrParams): Promise<DraftPrResult> {
-  // BOSS が閉じた下書き (ブランチを消していても) は作り直さない。マージされた下書きの物は main にあり、ここまで来ない
-  if ((await listPrs(octokit, params.branch, 'closed')).length > 0) return { kind: 'closed-before', branch: params.branch };
   // 前の実行がブランチを作った後、PR を作る前に失敗した
   if (await branchExists(octokit, params.branch)) return openPr(octokit, params);
 
