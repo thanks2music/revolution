@@ -109,6 +109,12 @@ describe('buildDraftEntries / buildDraftFiles', () => {
     const brands = yaml.load(files.brands!) as { brand_slugs: Record<string, string> };
     expect(brands.brand_slugs['NEW BRAND']).toBe('new-brand');
     expect(files.titles).toContain('# 下書き (AI ライター 2026-12-06、記事 collabo-cafe/01testpost)');
+    // 数字だけの slug も文字列で読める (引用符で囲む)
+    const numeric = buildDraftFiles(
+      buildDraftEntries({ works: [{ ...DRAFT.works[0]!, slug: '86', articleSlug: null }], venues: [], unpairedSlugs: [], renamedSlugs: [] }, CONTEXT),
+      FILES,
+    );
+    expect((yaml.load(numeric.titles!) as { titles: Record<string, { slug: unknown }> }).titles['新しい作品']?.slug).toBe('86');
   });
 
   it('記事の slug が下書きの slug と同じなら別名を書かず、足す物が無いファイルは返さない', () => {

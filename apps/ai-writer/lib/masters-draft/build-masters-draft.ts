@@ -221,7 +221,8 @@ export function buildDraftEntries(draft: FilteredDraft, context: DraftContext): 
   if (draft.works.length > 0) {
     const lines = [comment];
     for (const work of draft.works) {
-      lines.push(`  ${quote(work.name)}:`, `    slug: ${work.slug}`);
+      // slug も引用符で囲む (`86` のような数字だけの slug が YAML で数に読まれないように)
+      lines.push(`  ${quote(work.name)}:`, `    slug: ${quote(work.slug)}`);
       if (work.articleSlug !== null && work.articleSlug !== work.slug) {
         lines.push(`    aliases: [${quote(work.articleSlug)}]`);
       }
@@ -232,7 +233,7 @@ export function buildDraftEntries(draft: FilteredDraft, context: DraftContext): 
   if (draft.venues.length > 0) {
     const lines = [comment];
     for (const venue of draft.venues) {
-      lines.push(`  ${quote(venue.name)}:`, `    slug: ${venue.slug}`);
+      lines.push(`  ${quote(venue.name)}:`, `    slug: ${quote(venue.slug)}`);
       if (venue.prefecture !== null) lines.push(`    prefecture: ${quote(venue.prefecture)}`);
     }
     result.venues = lines;
@@ -242,7 +243,7 @@ export function buildDraftEntries(draft: FilteredDraft, context: DraftContext): 
   for (const venue of draft.venues) {
     if (venue.brand.kind === 'new' && !newBrands.has(venue.brand.name)) newBrands.set(venue.brand.name, venue.brand.slug);
   }
-  if (newBrands.size > 0) result.brands = [comment, ...[...newBrands].map(([name, slug]) => `  ${quote(name)}: ${slug}`)];
+  if (newBrands.size > 0) result.brands = [comment, ...[...newBrands].map(([name, slug]) => `  ${quote(name)}: ${quote(slug)}`)];
   return result;
 }
 
@@ -298,7 +299,13 @@ export function buildDraftPrText(draft: FilteredDraft, context: DraftContext): {
         '- ⚠️ 都道府県が未記入の会場があります (記事の会場が複数の都道府県にまたがり、どれがどこか決められないため)。足すまで CI (`validate-templates`) が通りません',
       );
     }
-    lines.push('- 市区町村は未記入です。公式の店舗情報で足してください', '');
+    lines.push('- 市区町村は未記入です。公式の店舗情報で足してください');
+    if (draft.venues.some((venue) => venue.brand.kind === 'new')) {
+      lines.push(
+        '- brand-slugs に足したブランドが自社で運営する公式サイトがあれば、`brand_hosts` にもホスト名を足してください (会場名にブランド名を補うのに使う)',
+      );
+    }
+    lines.push('');
   }
   if (draft.unpairedSlugs.length > 0) {
     lines.push(
