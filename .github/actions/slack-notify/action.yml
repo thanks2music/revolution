@@ -27,7 +27,9 @@ inputs:
     description: 1 行の要約。通知のプレビューにも表示される。エスケープはこの action が行う
     required: true
   mention:
-    description: メンションするユーザー ID。失敗・要対応の時だけ渡す (成功では渡さない)
+    description: >-
+      メンションするユーザー ID。人の対応が要る時 (失敗・要対応・確認の依頼) だけ渡す。
+      ただの成功の知らせでは渡さない
     required: false
     default: ''
   body:

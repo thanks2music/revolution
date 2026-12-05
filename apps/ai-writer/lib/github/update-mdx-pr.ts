@@ -11,6 +11,7 @@
  */
 import { createGitHubClient, REPO_CONFIG, SERVICE_ACCOUNT_COMMITTER, wrapNetworkError } from './client';
 import { GitHubAuthError, BranchConflictError } from '../errors/github';
+import { addPreviewLabel } from './preview-label';
 import { MDX_DEFAULTS } from '../mdx/types';
 import type { CreateMdxPrResult } from './create-mdx-pr';
 
@@ -174,6 +175,9 @@ export async function createUpdateMdxPr(params: CreateUpdateMdxPrParams): Promis
 
     const { data: pr } = await octokit.pulls.create({ owner, repo, title, body, head: branchName, base: baseBranch });
     console.log(`  ✅ PR created: ${pr.html_url}`);
+
+    // Vercel の Preview を作らせる (失敗しても PR の作成は続ける)
+    await addPreviewLabel(octokit, pr.number);
 
     return { prNumber: pr.number, prUrl: pr.html_url, branchName, commitSha };
   } catch (error) {
