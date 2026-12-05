@@ -37,6 +37,11 @@ describe('findUnknownMasters (作品)', () => {
     expect(result.unpairedSlugs).toEqual([]);
   });
 
+  it('同じ作品名が 2 回出ても、1 つの作品として slug を結ぶ', () => {
+    const result = findUnknownMasters(input({ unknownWorks: ['新しい作品', '新しい作品'], titleSlugs: ['llm-slug'] }));
+    expect(result.works).toEqual([{ name: '新しい作品', articleSlug: 'llm-slug' }]);
+  });
+
   it('辞書に無い作品が 2 つある時は slug を結ばず、結べなかった slug として返す', () => {
     const result = findUnknownMasters(
       input({ unknownWorks: ['作品イ', '作品ロ'], titleSlugs: ['llm-a', 'llm-b', 'known-alias'] }),

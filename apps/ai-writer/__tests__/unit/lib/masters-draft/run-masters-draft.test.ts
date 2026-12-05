@@ -83,7 +83,7 @@ describe('runMastersDraft', () => {
     expect(calls.createPull.mock.calls[0]![0].title).toContain('collabo-cafe/01testpost');
   });
 
-  it('この記事の PR が開いていれば (中身に今回の物が入っていても)、作らずにそれを返す', async () => {
+  it('この記事の PR が開いていて、中身に今回の物が全部あれば、何も足さずにそれを返す', async () => {
     const { run, calls } = params({
       openPulls: [{ number: 7, html_url: 'https://github.com/owner/templates/pull/7', head: { ref: OWN_BRANCH, sha: 'own-sha' } }],
       filesByRef: { 'own-sha': DRAFTED },
@@ -97,6 +97,23 @@ describe('runMastersDraft', () => {
       unresolved: [],
     });
     expect(calls.createRef).not.toHaveBeenCalled();
+    expect(calls.updateRef).not.toHaveBeenCalled();
+  });
+
+  it('この記事の PR が開いていて、今回新しく見つけた物があれば、その PR に足す', async () => {
+    const partly: DraftFiles = { ...FILES, titles: DRAFTED.titles };
+    const { run, calls } = params({
+      openPulls: [{ number: 7, html_url: 'https://github.com/owner/templates/pull/7', head: { ref: OWN_BRANCH, sha: 'own-sha' } }],
+      filesByRef: { 'own-sha': partly },
+      branches: [OWN_BRANCH],
+    });
+    expect(await runMastersDraft(run)).toMatchObject({ kind: 'opened', existing: true });
+    const tree = calls.createTree.mock.calls[0]![0].tree;
+    expect(tree.map((item) => item.path)).toEqual([DRAFT_FILE_PATHS.venues]);
+    expect(tree[0]!.content).toContain('"テストカフェ 港店"');
+    expect(calls.updateRef).toHaveBeenCalledWith(expect.objectContaining({ ref: `heads/${OWN_BRANCH}`, force: false }));
+    expect(calls.updatePull.mock.calls[0]![0].body).toContain('## 追記 (2026-12-06)');
+    expect(calls.createPull).not.toHaveBeenCalled();
   });
 
   it('開いている別の記事の下書きの PR に全部あれば作らない', async () => {
@@ -110,7 +127,6 @@ describe('runMastersDraft', () => {
 
   it('この記事の PR が前に閉じられていれば作り直さない', async () => {
     const { run, calls } = params({
-      branches: [OWN_BRANCH],
       closedPulls: [{ number: 9, html_url: 'u', head: { ref: OWN_BRANCH, sha: 'old' } }],
     });
     expect((await runMastersDraft(run)).kind).toBe('closed-before');
@@ -153,8 +169,9 @@ describe('describeMastersDraftForArticlePr', () => {
     expect(text).not.toContain('GitHub App');
   });
 
-  it('何も無ければ空、失敗は知らせる', () => {
+  it('何も無ければ空、名前のある失敗は知らせ、名前の無い失敗は節を出さない', () => {
     expect(describeMastersDraftForArticlePr({ kind: 'none' })).toBe('');
+    expect(describeMastersDraftForArticlePr({ kind: 'failed', error: new Error('x'), names: [] })).toBe('');
     expect(describeMastersDraftForArticlePr({ kind: 'failed', error: new Error('x'), names: ['a'] })).toContain('作れませんでした');
   });
 });

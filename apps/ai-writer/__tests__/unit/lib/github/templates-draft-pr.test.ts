@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from '@jest/globals';
 
-import { createDraftPr, listOpenDraftFiles, readDraftFiles, type CreateDraftPrParams } from '@/lib/github/templates-draft-pr';
+import {
+  appendToDraftPr,
+  createDraftPr,
+  listOpenDraftFiles,
+  readDraftFiles,
+  type CreateDraftPrParams,
+} from '@/lib/github/templates-draft-pr';
 import { DRAFT_FILE_PATHS, type DraftFiles } from '@/lib/masters-draft/build-masters-draft';
 
 import { fakeTemplatesOctokit } from '../../../helpers/fake-templates-octokit';
@@ -55,25 +61,14 @@ describe('readDraftFiles / listOpenDraftFiles', () => {
 describe('createDraftPr', () => {
   it('ブランチが無ければ、コミットとブランチと PR を作る', async () => {
     const { octokit, calls } = fakeTemplatesOctokit({ files: FILES });
-    expect(await createDraftPr(octokit, PARAMS)).toEqual({ kind: 'opened', number: 42, url: 'https://github.com/owner/templates/pull/42', existing: false });
+    expect(await createDraftPr(octokit, PARAMS)).toEqual({ kind: 'opened', number: 42, url: 'https://github.com/owner/templates/pull/42' });
     expect(calls.createRef).toHaveBeenCalledTimes(1);
     expect(calls.createPull).toHaveBeenCalledWith(expect.objectContaining({ head: BRANCH, base: 'main' }));
   });
 
-  it('この記事のブランチの PR が開いていれば、それを返す', async () => {
+  it('この記事のブランチの PR が閉じられていれば、ブランチが消されていても作り直さない', async () => {
     const { octokit, calls } = fakeTemplatesOctokit({
       files: FILES,
-      branches: [BRANCH],
-      openPulls: [{ number: 7, html_url: 'https://github.com/owner/templates/pull/7', head: { ref: BRANCH, sha: 's' } }],
-    });
-    expect(await createDraftPr(octokit, PARAMS)).toEqual({ kind: 'opened', number: 7, url: 'https://github.com/owner/templates/pull/7', existing: true });
-    expect(calls.createPull).not.toHaveBeenCalled();
-  });
-
-  it('この記事のブランチの PR が閉じられていれば、作り直さない', async () => {
-    const { octokit, calls } = fakeTemplatesOctokit({
-      files: FILES,
-      branches: [BRANCH],
       closedPulls: [{ number: 9, html_url: 'u', head: { ref: BRANCH, sha: 's' } }],
     });
     expect(await createDraftPr(octokit, PARAMS)).toEqual({ kind: 'closed-before', branch: BRANCH });
@@ -82,7 +77,7 @@ describe('createDraftPr', () => {
 
   it('ブランチだけが残っていて PR が 1 本も無ければ (前の実行が PR の前に失敗)、そのブランチから PR だけを作る', async () => {
     const { octokit, calls } = fakeTemplatesOctokit({ files: FILES, branches: [BRANCH] });
-    expect(await createDraftPr(octokit, PARAMS)).toMatchObject({ kind: 'opened', existing: false });
+    expect(await createDraftPr(octokit, PARAMS)).toMatchObject({ kind: 'opened', number: 42 });
     expect(calls.createRef).not.toHaveBeenCalled();
     expect(calls.createPull).toHaveBeenCalledTimes(1);
   });
@@ -97,9 +92,32 @@ describe('createDraftPr', () => {
     expect(calls.createPull).toHaveBeenCalledTimes(1);
   });
 
+  it('送り直しで pulls.create が 422 になっても、PR ができていればそれを返す', async () => {
+    const { octokit } = fakeTemplatesOctokit({
+      files: FILES,
+      createPullError: Object.assign(new Error('A pull request already exists'), { status: 422 }),
+      createPullCreates: true,
+    });
+    expect(await createDraftPr(octokit, PARAMS)).toEqual({ kind: 'opened', number: 42, url: 'https://github.com/owner/templates/pull/42' });
+  });
+
   it('ほかの失敗はそのまま投げる', async () => {
     const error = Object.assign(new Error('boom'), { status: 500 });
     const { octokit } = fakeTemplatesOctokit({ files: FILES, createRefError: error });
     await expect(createDraftPr(octokit, PARAMS)).rejects.toBe(error);
+  });
+});
+
+describe('appendToDraftPr', () => {
+  it('開いている PR の head の上にコミットを足し、ブランチを早送りし、本文に追記する', async () => {
+    const { octokit, calls } = fakeTemplatesOctokit({ files: FILES, branches: [BRANCH] });
+    await appendToDraftPr(octokit, { number: 7, url: 'u', headSha: 'head-sha' }, {
+      branch: BRANCH,
+      files: PARAMS.files,
+      commitMessage: 'm',
+      bodyAppendix: '## 追記',
+    });
+    expect(calls.updateRef).toHaveBeenCalledWith(expect.objectContaining({ ref: `heads/${BRANCH}`, sha: 'commit-sha', force: false }));
+    expect(calls.updatePull).toHaveBeenCalledWith(expect.objectContaining({ pull_number: 7, body: '最初の本文\n\n## 追記' }));
   });
 });

@@ -100,8 +100,9 @@ function draftBrandOf(name: string, brandSlugs: Readonly<Record<string, string>>
 
 export function findUnknownMasters(input: FindUnknownMastersInput): UnknownMasters {
   const unresolvedSlugs = [...new Set(input.titleSlugs.filter((slug) => !input.isKnownTitleSlug(slug)))];
-  const pairable = input.unknownWorks.length === 1 && unresolvedSlugs.length === 1;
-  const works = [...new Set(input.unknownWorks)].map((name) => ({
+  const unknownWorks = [...new Set(input.unknownWorks)];
+  const pairable = unknownWorks.length === 1 && unresolvedSlugs.length === 1;
+  const works = unknownWorks.map((name) => ({
     name,
     articleSlug: pairable ? unresolvedSlugs[0]! : null,
   }));

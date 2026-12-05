@@ -83,7 +83,7 @@ import { deriveTitleLocation } from '../utils/title-location';
 import { deriveStoreContext, type StoreContext } from '../utils/store-derivation';
 import { resolveEventTypeHeadingLabel } from '../utils/event-type-heading-label';
 import { loadYamlConfig } from '../config/yaml-loader';
-import { generateSlugWithFallback } from '../config/slug-generator';
+import { generateSlugWithAI, generateSlugWithFallback } from '../config/slug-generator';
 import { pageUrlKey, stripUtmFromUrl } from '../utils/url';
 import { removeLinksToClosedSite, withoutOfficialUrls } from '../utils/without-official-urls';
 import { escapeMdxText, selfCloseVoidElements } from '../utils/mdx-safety';
@@ -2854,7 +2854,12 @@ export class ArticleGenerationMdxService {
         },
         dryRun: params.dryRun,
         config: readTemplatesAppConfig(),
-        generateSlug: (text, context) => generateSlugWithFallback(text, context, params.costTracker),
+        // 作品の英語名のプロンプトは ASCII の代わりを使わない (日本語と英数字が混ざる名前で `0` のような slug が
+        // 返り、ローマ字のプロンプトで作り直す所に届かないため)。それ以外は ASCII の代わりまで使う
+        generateSlug: (text, context) =>
+          context === 'anime title'
+            ? generateSlugWithAI(text, context, params.costTracker)
+            : generateSlugWithFallback(text, context, params.costTracker),
         dictionaryNames: dictionaryNamesOf(local),
         readLocalFiles: () => local,
         // auth-app は ESM だけなので使う時に読み込む (templates-app-client.ts の説明)

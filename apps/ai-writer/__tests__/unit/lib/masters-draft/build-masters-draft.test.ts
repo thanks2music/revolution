@@ -91,6 +91,20 @@ describe('filterDraft', () => {
     expect(filtered.venues.find((venue) => venue.name === 'NEW BRAND 海浜店')?.brand.kind).toBe('known');
   });
 
+  it('既存の作品の slug の形の別名 (旧い slug) とも重ならないようにする', () => {
+    const files = { ...FILES, titles: FILES.titles.replace('aliases: ["既存の別名"]', 'aliases: ["既存の別名", "old-existing"]') };
+    const filtered = filterDraft({ ...DRAFT, works: [{ ...DRAFT.works[0]!, slug: 'old-existing' }] }, files, []);
+    expect(filtered.works[0]?.slug).toBe('old-existing-2');
+  });
+
+  it('新しいブランドが既に登録されていれば、登録済みの slug で会場の slug を作り直す', () => {
+    const brands = FILES.brands.replace('brand_hosts:', '  "NEW BRAND": registered-brand\nbrand_hosts:');
+    const filtered = filterDraft(DRAFT, { ...FILES, brands }, []);
+    const venue = filtered.venues.find((v) => v.name === 'NEW BRAND 海浜店')!;
+    expect(venue.brand).toEqual({ kind: 'known', name: 'NEW BRAND', slug: 'registered-brand' });
+    expect(venue.slug).toBe('registered-brand-kaihin');
+  });
+
   it('slug が既存と重なれば番号を付け、それを返す', () => {
     const filtered = filterDraft({ ...DRAFT, works: [{ ...DRAFT.works[0]!, slug: 'existing-work' }] }, FILES, []);
     expect(filtered.works[0]?.slug).toBe('existing-work-2');

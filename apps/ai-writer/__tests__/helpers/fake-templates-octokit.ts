@@ -29,11 +29,14 @@ export interface FakeTemplatesOptions {
   createRefCreates?: boolean;
   /** getContent が encoding: none (1MB 超) を返すパス */
   tooLargePaths?: string[];
+  /** pulls.create が投げる例外 (投げた後も PR が作られたことにするなら createPullCreates: true) */
+  createPullError?: Error;
+  createPullCreates?: boolean;
 }
 
 export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
   const branches = new Set(options.branches ?? []);
-  const open = options.openPulls ?? [];
+  const open = [...(options.openPulls ?? [])];
   const closed = options.closedPulls ?? [];
   const calls = {
     getContent: jest.fn(async ({ path, ref }: { path: string; ref: string }) => {
@@ -52,9 +55,16 @@ export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
       branches.add(branch);
       return { data: {} };
     }),
-    createPull: jest.fn(async (_params: { head: string; title: string; body: string }) => ({
-      data: { number: 42, html_url: 'https://github.com/owner/templates/pull/42' },
-    })),
+    createPull: jest.fn(async ({ head }: { head: string; title: string; body: string }) => {
+      const created = { number: 42, html_url: 'https://github.com/owner/templates/pull/42', head: { ref: head, sha: 'commit-sha' } };
+      if (options.createPullError) {
+        if (options.createPullCreates) open.push(created);
+        throw options.createPullError;
+      }
+      return { data: created };
+    }),
+    updateRef: jest.fn(async (_params: { ref: string; sha: string; force: boolean }) => ({ data: {} })),
+    updatePull: jest.fn(async (_params: { pull_number: number; body: string }) => ({ data: {} })),
   };
   const byHead = (pulls: FakePull[], head?: string) => (head ? pulls.filter((pull) => head.endsWith(`:${pull.head.ref}`)) : pulls);
   const octokit = {
@@ -66,6 +76,8 @@ export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
           data: byHead(state === 'closed' ? closed : open, head),
         }),
         create: calls.createPull,
+        get: async ({ pull_number }: { pull_number: number }) => ({ data: { number: pull_number, body: '最初の本文' } }),
+        update: calls.updatePull,
       },
       git: {
         getRef: async ({ ref }: { ref: string }) => {
@@ -77,6 +89,7 @@ export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
         createTree: calls.createTree,
         createCommit: async () => ({ data: { sha: 'commit-sha' } }),
         createRef: calls.createRef,
+        updateRef: calls.updateRef,
       },
     },
   };

@@ -125,6 +125,16 @@ describe('planTitleAdditions (記事の slug が辞書の slug の形の別名�
     expect(plan.titleAliases).toEqual([{ alias: 'new-work-llm', titleSlug: 'atarashii-sakuhin' }]);
   });
 
+  it('辞書の作品が DB に別名で当たる (DB の slug が違う) 時は、DB の slug の作品に別名を結ぶ', () => {
+    const plan = planTitleAdditions(
+      [article(['new-work-llm'])],
+      snapshot({ titleIdBySlug: new Map([['old-db-slug', 7]]), titleIdByAlias: new Map([['atarashii-sakuhin', 7]]) }),
+      draftDictionary,
+    );
+    expect(plan.titles).toEqual([]);
+    expect(plan.titleAliases).toContainEqual({ alias: 'new-work-llm', titleSlug: 'old-db-slug' });
+  });
+
   it('2 つの作品にある別名では作らない', () => {
     const plan = planTitleAdditions([article(['shared-alias'])], snapshot(), draftDictionary);
     expect(plan).toEqual({ titles: [], renames: [], titleAliases: [] });

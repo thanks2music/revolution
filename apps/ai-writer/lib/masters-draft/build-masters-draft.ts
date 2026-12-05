@@ -11,6 +11,7 @@
 import yaml from 'js-yaml';
 
 import { normalizeAlias } from '@revolution/schemas/normalize-alias';
+import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 
 export interface DraftWork {
   name: string;
@@ -95,7 +96,8 @@ interface Existing {
   titleSlugs: Set<string>;
   venueNames: Set<string>;
   venueSlugs: Set<string>;
-  brandNames: Set<string>;
+  /** ブランド名の正規化形 → 登録済みの slug */
+  brandSlugs: Map<string, string>;
 }
 
 function collectExisting(files: readonly DraftFiles[]): Existing {
@@ -104,12 +106,16 @@ function collectExisting(files: readonly DraftFiles[]): Existing {
     titleSlugs: new Set(),
     venueNames: new Set(),
     venueSlugs: new Set(),
-    brandNames: new Set(),
+    brandSlugs: new Map(),
   };
   for (const file of files) {
     for (const text of [file.titles, file.generatedTitles]) {
       for (const [name, entry] of Object.entries(mapOf(text, 'titles'))) {
-        for (const alias of [name, ...aliasesOfEntry(entry)]) existing.titleNames.add(normalizeAlias(alias));
+        for (const alias of [name, ...aliasesOfEntry(entry)]) {
+          existing.titleNames.add(normalizeAlias(alias));
+          // slug の形の別名 (旧い slug など) も使えない slug に数える。重なると、その slug の記事が既存の作品に結ばれる
+          if (TITLE_SLUG_REGEX.test(alias)) existing.titleSlugs.add(alias);
+        }
         const slug = slugOfEntry(entry);
         if (slug !== null) existing.titleSlugs.add(slug);
       }
@@ -119,7 +125,10 @@ function collectExisting(files: readonly DraftFiles[]): Existing {
       const slug = slugOfEntry(entry);
       if (slug !== null) existing.venueSlugs.add(slug);
     }
-    for (const name of Object.keys(mapOf(file.brands, 'brand_slugs'))) existing.brandNames.add(normalizeAlias(name));
+    for (const [name, slug] of Object.entries(mapOf(file.brands, 'brand_slugs'))) {
+      const key = normalizeAlias(name);
+      if (typeof slug === 'string' && !existing.brandSlugs.has(key)) existing.brandSlugs.set(key, slug);
+    }
   }
   return existing;
 }
@@ -169,12 +178,12 @@ export function filterDraft(draft: MastersDraft, current: DraftFiles, openDrafts
   const venues = draft.venues
     .filter((venue) => !existing.venueNames.has(normalizeAlias(venue.name)))
     .map((venue) => {
-      // ブランドが別の下書きの PR か main で足された後なら、ブランドは足さない (slug はこの下書きの物を使う)
-      const brand: ResolvedDraftBrand =
-        venue.brand.kind === 'new' && existing.brandNames.has(normalizeAlias(venue.brand.name))
-          ? { kind: 'known', name: venue.brand.name, slug: venue.brand.slug }
-          : venue.brand;
-      return { ...venue, brand, slug: take(venue.slug, existing.venueSlugs) };
+      // ブランドが別の下書きの PR か main で足された後なら、ブランドは足さず、登録済みの slug で会場の slug を作り直す
+      const registered = venue.brand.kind === 'new' ? existing.brandSlugs.get(normalizeAlias(venue.brand.name)) : undefined;
+      if (venue.brand.kind !== 'new' || registered === undefined) return { ...venue, slug: take(venue.slug, existing.venueSlugs) };
+      const slug = `${registered}${venue.slug.slice(venue.brand.slug.length)}`;
+      const brand: ResolvedDraftBrand = { kind: 'known', name: venue.brand.name, slug: registered };
+      return { ...venue, brand, slug: take(slug, existing.venueSlugs) };
     });
   return { works, venues, unpairedSlugs: draft.unpairedSlugs, renamedSlugs };
 }

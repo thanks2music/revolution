@@ -12,12 +12,14 @@
 import type { Octokit } from '@octokit/rest';
 
 import {
+  appendToDraftPr,
   createDraftPr,
   DRAFT_BRANCH_PREFIX,
   findOpenDraftPr,
   getBaseSha,
   listOpenDraftFiles,
   readDraftFiles,
+  readDraftTargets,
 } from '../github/templates-draft-pr';
 import type { TemplatesAppConfig } from '../github/templates-app-config';
 import {
@@ -102,33 +104,47 @@ export async function runMastersDraft(params: RunMastersDraftParams): Promise<Ma
 
     const octokit = await params.createClient(config);
     const branch = `${DRAFT_BRANCH_PREFIX}${context.eventType}-${context.postId}`;
-    // 前の実行がこの記事の PR を作っていれば、それを返す (その PR の中身は、下の「別の下書き」に数えない)
+    const commitMessage = `🌱 feat(masters): draft unknown works and venues (${context.eventType}/${context.postId})`;
+    const toPaths = (files: Partial<Record<keyof DraftFiles, string>>) =>
+      Object.fromEntries(Object.entries(files).map(([key, text]) => [DRAFT_FILE_PATHS[key as keyof DraftFiles], text]));
+
+    // この記事の PR が開いていれば (前の実行で作った)、その中身も「もうある物」に数え、新しく見つけた物だけを足す
     const own = await findOpenDraftPr(octokit, branch);
-    if (own?.kind === 'opened') {
-      log(`🌱 下書きの PR (前の実行で作った物): ${own.url}`);
-      return { kind: 'opened', url: own.url, existing: true, names, unresolved };
-    }
+    const ownFiles = own ? await readDraftTargets(octokit, own.headSha) : null;
     const baseSha = await getBaseSha(octokit);
     const current = await readDraftFiles(octokit, baseSha);
-    const openDrafts = await listOpenDraftFiles(octokit, branch);
-    const filtered = filterDraft(draft, current, openDrafts);
+    const others = await listOpenDraftFiles(octokit, branch);
+    const filtered = filterDraft(draft, current, ownFiles ? [...others, ownFiles] : others);
+
+    if (own && ownFiles) {
+      if (!isEmptyDraft(filtered)) {
+        const entries = buildDraftEntries(filtered, context);
+        await appendToDraftPr(octokit, own, {
+          branch,
+          files: toPaths(buildDraftFiles(entries, ownFiles)),
+          commitMessage,
+          bodyAppendix: `## 追記 (${context.date})\n\n${buildDraftPrText(filtered, context).body}`,
+        });
+        log(`🌱 下書きの PR (前の実行で作った物) に追記した: ${own.url}`);
+      } else {
+        log(`🌱 下書きの PR (前の実行で作った物): ${own.url}`);
+      }
+      return { kind: 'opened', url: own.url, existing: true, names, unresolved };
+    }
     if (isEmptyDraft(filtered)) return { kind: 'already', names, unresolved };
 
-    const files = buildDraftFiles(buildDraftEntries(filtered, context), current);
     const { title, body } = buildDraftPrText(filtered, context);
     const result = await createDraftPr(octokit, {
       branch,
       title,
       body,
-      commitMessage: `🌱 feat(masters): draft unknown works and venues (${context.eventType}/${context.postId})`,
-      files: Object.fromEntries(
-        Object.entries(files).map(([key, text]) => [DRAFT_FILE_PATHS[key as keyof typeof DRAFT_FILE_PATHS], text]),
-      ),
+      commitMessage,
+      files: toPaths(buildDraftFiles(buildDraftEntries(filtered, context), current)),
       baseSha,
     });
     if (result.kind === 'closed-before') return { kind: 'closed-before', names, unresolved };
-    log(`🌱 下書きの PR${result.existing ? ' (前の実行で作った物)' : ''}: ${result.url}`);
-    return { kind: 'opened', url: result.url, existing: result.existing, names, unresolved };
+    log(`🌱 下書きの PR: ${result.url}`);
+    return { kind: 'opened', url: result.url, existing: false, names, unresolved };
   } catch (error) {
     return { kind: 'failed', error, names };
   }
@@ -136,7 +152,8 @@ export async function runMastersDraft(params: RunMastersDraftParams): Promise<Ma
 
 /** 記事 PR の本文に足す節 (public。名前とリンクだけを書く)。書く物が無ければ空文字 */
 export function describeMastersDraftForArticlePr(outcome: MastersDraftOutcome): string {
-  if (outcome.kind === 'none') return '';
+  // 名前が無い失敗 (一覧に無い物を見つける前の失敗) は節を出さない (呼び出し元が Sentry に送る)
+  if (outcome.kind === 'none' || outcome.names.length === 0) return '';
   const list = outcome.names.map((name) => `- ${name}`).join('\n');
   const head = '## 🌱 作品と会場の一覧に無い物\n\n';
   const unresolved =
