@@ -60,7 +60,7 @@ pnpm --filter @revolution/ai-writer debug:vision
 記事 PR (新しい記事の PR と、記事を更新する PR。branch が `ai-writer/` で始まる) は、Preview で記事を確かめてからマージする。そのため次を自動で行う。
 
 - AI ライターが PR を作った直後に、PR を作ったのと同じトークンで `preview` のラベルを付ける ([`apps/ai-writer/lib/github/preview-label.ts`](../apps/ai-writer/lib/github/preview-label.ts))。workflow の `GITHUB_TOKEN` でラベルを付けると、その `labeled` の event では別の workflow が起動しないため。付けられなかった時は PR の作成を失敗にせず、ログと Sentry (warning) に残す。手で付ければ Preview は作られる
-- `vercel-preview.yml` は、記事 PR で frontend の Preview を作った時に、READY になるまで最大 15 分待つ。その後、記事の Preview の URL (branch の URL + `/articles/<post_id>`) を PR のコメントに書き、Slack の本番系のチャンネルにメンション付きで送る。同じ PR では 2 回目から「更新されました」と送る。build が失敗した時と、15 分で終わらなかった時も、コメントと Slack で知らせる
+- `vercel-preview.yml` は、記事 PR で frontend の Preview を作った時に、READY になるまで最大 15 分待つ。その後、記事の Preview の URL (branch の URL + `/articles/<post_id>`) を PR のコメントに書き、Slack の本番系のチャンネルにメンション付きで送る。同じ PR では 2 回目から「更新されました」と送る。作れなかった時 (Vercel が作成を断った・build が失敗した・状態を読めなかった・15 分で終わらなかった) も、コメントと Slack で知らせる
 - PR のコメントは 1 件だけで、新しい Preview ができるたびに書き換える。Preview は Vercel の認証で守られているので、URL を開くには Vercel へのログインが要る
 - 文面は [`.github/scripts/notify/article-preview-message.sh`](../.github/scripts/notify/article-preview-message.sh) が組み立てる (Slack Notify Smoke で確かめる)
 

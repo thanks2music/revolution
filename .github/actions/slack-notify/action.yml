@@ -27,7 +27,9 @@ inputs:
     description: 1 行の要約。通知のプレビューにも表示される。エスケープはこの action が行う
     required: true
   mention:
-    description: メンションするユーザー ID。失敗・要対応の時だけ渡す (成功では渡さない)
+    description: >-
+      メンションするユーザー ID。失敗・要対応の時だけ渡す (成功では渡さない)。
+      例外: 記事 PR の Preview (vercel-preview.yml) は、記事を確かめてほしい依頼なので成功でも渡す
     required: false
     default: ''
   body:
