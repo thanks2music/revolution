@@ -14,6 +14,7 @@
  */
 
 import { createGitHubClient, REPO_CONFIG, SERVICE_ACCOUNT_COMMITTER, wrapNetworkError } from './client';
+import { addPreviewLabel } from './preview-label';
 import { checkEventDuplication, updateEventStatus } from '../firestore';
 import {
   GitHubAuthError,
@@ -359,6 +360,9 @@ Canonical Key: ${context.canonicalKey}`,
     });
 
     console.log(`  ✅ PR created: ${pr.html_url}`);
+
+    // Vercel の Preview を作らせる (失敗しても PR の作成は続ける)
+    await addPreviewLabel(octokit, pr.number);
 
     // ========================================
     // Step 9: Firestore status更新

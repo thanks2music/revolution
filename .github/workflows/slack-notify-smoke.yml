@@ -317,6 +317,54 @@ jobs:
             STAGING_BODY=b PRODUCTION_RESULT=skipped)"
           if grep -q '本番には書き込んでいない' <<<"${res}"; then echo "production note without plan" >&2; exit 1; fi
 
+          # --- 記事 PR の Preview (vercel-preview.yml): PR のコメントと Slack の補足をファイルに書く ---
+          article() {  # 追加の env を渡す。text= と、コメントを comment=、補足を body= として並べる
+            local comment body
+            comment="$(mktemp)"
+            body="$(mktemp)"
+            run_script .github/scripts/notify/article-preview-message.sh COMMENT_FILE="${comment}" BODY_FILE="${body}" \
+              'PR_TITLE=✨ Generate MDX (AI Writer): collabo-cafe/01m8nvv90y8gcxbq' PR_URL=https://github.com/o/r/pull/515 \
+              HEAD_SHA="${sha}" INSPECT_URL=https://vercel.com/t/p/abc "$@" || return 1
+            sed 's/^/comment=/' "${comment}"
+            printf 'body=%s\n' "$(cat "${body}")"
+          }
+          # READY: 記事の URL は branch の URL + /articles/<post_id>。初めては「デプロイされました」、目印を 2 つ付ける
+          res="$(article STATE=READY PREVIEW_URL=https://p-git-b-t.vercel.app)"
+          grep -qx 'text=📝 AI ライターの記事が Preview 環境にデプロイされました。ご確認よろしくお願いいたします。' <<<"${res}"
+          grep -qx 'comment=<!-- article-preview -->' <<<"$(head -n 2 <<<"${res}" | tail -n 1)"
+          grep -qx 'comment=<!-- article-preview:deployed -->' <<<"${res}"
+          grep -qx 'comment=- 記事: https://p-git-b-t.vercel.app/articles/01m8nvv90y8gcxbq' <<<"${res}"
+          grep -q '^body=\*記事\*: <https://p-git-b-t.vercel.app/articles/01m8nvv90y8gcxbq|Preview を開く> · \*PR\*: <https://github.com/o/r/pull/515|#515> ' <<<"${res}"
+          # 前にも知らせた PR では「更新されました」
+          grep -qx 'text=🔄 AI ライターの記事の Preview 環境が更新されました。ご確認よろしくお願いいたします。' \
+            <<<"$(article STATE=READY UPDATED=true PREVIEW_URL=https://p-git-b-t.vercel.app)"
+          # 記事の更新の PR も、タイトルの末尾の post_id から URL を作る
+          grep -qx 'comment=- 記事: https://p-git-b-t.vercel.app/articles/01m8nvv90y8gcxbq' \
+            <<<"$(article STATE=READY PREVIEW_URL=https://p-git-b-t.vercel.app 'PR_TITLE=♻️ Update article (AI Writer): collabo-cafe/01m8nvv90y8gcxbq')"
+          # 失敗: 記事の URL は無く、Vercel の画面へのリンクを付ける。前に READY を知らせた目印は残す
+          res="$(article STATE=ERROR UPDATED=true)"
+          grep -qx 'text=❌ AI ライターの記事の Preview を作れませんでした (Vercel)' <<<"${res}"
+          grep -qx 'comment=<!-- article-preview:deployed -->' <<<"${res}"
+          grep -q '\*Vercel\*: <https://vercel.com/t/p/abc|デプロイの画面>' <<<"${res}"
+          if grep -q 'Preview を開く' <<<"${res}"; then echo "article link on failure" >&2; exit 1; fi
+          # Vercel が断った時と、状態を読めなかった時は、時間切れと分けて書く
+          grep -qx 'text=❌ AI ライターの記事の Preview を作れませんでした (Vercel)' <<<"$(article STATE=CREATE_FAILED)"
+          grep -qx 'text=⚠️ AI ライターの記事の Preview の状態を、Vercel から読めませんでした' <<<"$(article STATE=UNREADABLE)"
+          # タイトルから post_id を読めない時は、Preview のトップを出し、記事とは書かない
+          res="$(article STATE=READY PREVIEW_URL=https://p-git-b-t.vercel.app PR_TITLE=x)"
+          grep -qx 'comment=- Preview のトップ (タイトルから記事を特定できなかった): https://p-git-b-t.vercel.app' <<<"${res}"
+          if grep -q '/articles/' <<<"${res}"; then echo "article URL without post_id" >&2; exit 1; fi
+          # 時間切れ: 初めての PR なら、READY の目印は付けない。PR のタイトルはエスケープする
+          res="$(article STATE=TIMEOUT 'PR_TITLE=x <!channel> & y')"
+          grep -qx 'text=⏳ AI ライターの記事の Preview が、15 分待っても準備できませんでした (Vercel)' <<<"${res}"
+          if grep -q 'article-preview:deployed' <<<"${res}"; then echo "deployed marker without READY" >&2; exit 1; fi
+          grep -q '&lt;!channel&gt; &amp; y' <<<"${res}"
+          if grep -q '<!channel>' <<<"${res}"; then echo "unescaped mention" >&2; exit 1; fi
+          # READY なのに URL が無い、または形が違う時は、知らせずに止める
+          for bad in '' 'https://evil.example/<x>' 'http://p.vercel.app'; do
+            if article STATE=READY PREVIEW_URL="${bad}" >/dev/null 2>&1; then echo "accepted a bad URL: ${bad}" >&2; exit 1; fi
+          done
+
           echo "message scripts OK"
 
       - name: Verify the Sentry digest scripts (no network)
