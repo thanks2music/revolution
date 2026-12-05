@@ -235,7 +235,7 @@ function normalizeToken(value: string): string {
  *   (`>` の厳密比較のため後続では上書きされない)。決定的ではあるが、暗黙に YAML の
  *   記述順へ依存している。同名同長のブランドを辞書へ足す際は順序に注意すること。
  */
-function matchBrand(venueLabel: string, brandNames: string[]): string | null {
+export function matchBrand(venueLabel: string, brandNames: readonly string[]): string | null {
   let best: string | null = null;
   for (const name of brandNames) {
     if (!venueLabel.startsWith(name)) continue;

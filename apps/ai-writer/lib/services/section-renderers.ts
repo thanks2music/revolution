@@ -220,6 +220,16 @@ export function tableCell(value: string): string {
   return value.replace(/\|/g, '｜');
 }
 
+/** 改行 (CR・LF・行区切り・段落区切り) を空白 1 つにする。外部の値の改行で、表の 1 行やコピーライトの 1 行を割らないため */
+export function singleLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
+}
+
+/** 外部のページから読んだ値を、表のセルの中の文として安全にする (1 行にし、MDX の式として評価させず、| を全角に) */
+export function safeTableCell(value: string): string {
+  return tableCell(escapeMdxText(singleLine(value)));
+}
+
 /**
  * メニューの節の、LLM が書いた品目の範囲 (最初の `### ` の行から、最初の画像の欄 (画像・プレースホルダー) の手前まで)。
  * LLM が品目を書いていなければ、最初の画像の欄の手前 (無ければ節の末尾) の空の範囲
@@ -313,7 +323,7 @@ export interface VenueListConfig {
  * 表の区切りの | も全角にする (区切りの <br /> はそのまま)
  */
 export function renderVenueList(venues: readonly string[], config: VenueListConfig): string {
-  const safe = venues.map((venue) => tableCell(escapeMdxText(venue)));
+  const safe = venues.map(safeTableCell);
   if (safe.length <= 1) return safe[0] ?? '';
   return safe.map((venue) => fillTemplate(config.venue_list_item, { venue })).join(config.venue_list_separator);
 }

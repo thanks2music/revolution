@@ -57,3 +57,8 @@ export function stripUtmFromUrl(url: string | null | undefined): string {
 export function pageUrlKey(url: string): string {
   return url.replace(/#.*$/, '').replace(/\/+$/, '');
 }
+
+/** 大文字・小文字と先頭の `www.` を揃えたホスト (設定に書いたホストと URL のホストを比べる時に使う) */
+export function normalizeHost(host: string): string {
+  return host.trim().toLowerCase().replace(/^www\./, '');
+}

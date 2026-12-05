@@ -34,7 +34,7 @@ function isCityLabelShape(location: string): boolean {
 }
 
 /** 確定値が表す都市の数。 */
-function countCities(cityLabel: string): number {
+export function countCities(cityLabel: string): number {
   return parseRoundedCityLabel(cityLabel) ?? cityLabel.split(CITY_JOIN_TITLE).length;
 }
 
