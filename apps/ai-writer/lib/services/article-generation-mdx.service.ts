@@ -1,4 +1,13 @@
 import { Sentry } from '@/lib/observability/sentry';
+import { readTemplatesAppConfig } from '../github/templates-app-config';
+import { dictionaryNamesOf, knownVenueAliasesOf } from '../masters-draft/build-masters-draft';
+import { findUnknownMasters, singlePrefectureName } from '../masters-draft/find-unknown-masters';
+import { readLocalDraftFiles } from '../masters-draft/local-draft-files';
+import {
+  describeMastersDraftForArticlePr,
+  runMastersDraft,
+  type MastersDraftOutcome,
+} from '../masters-draft/run-masters-draft';
 import { generateMdxArticle } from '../mdx/template-generator';
 import { type MdxArticle } from '../mdx/types';
 import { createMdxPr, type CreateMdxPrResult } from '../github/create-mdx-pr';
@@ -72,6 +81,7 @@ import {
 import { deriveStoreContext, type StoreContext } from '../utils/store-derivation';
 import { resolveEventTypeHeadingLabel } from '../utils/event-type-heading-label';
 import { loadYamlConfig } from '../config/yaml-loader';
+import { generateSlugWithFallback } from '../config/slug-generator';
 import { pageUrlKey, stripUtmFromUrl } from '../utils/url';
 import { removeLinksToClosedSite, withoutOfficialUrls } from '../utils/without-official-urls';
 import { escapeMdxText, selfCloseVoidElements } from '../utils/mdx-safety';
@@ -1198,6 +1208,8 @@ export class ArticleGenerationMdxService {
       // ★ parse + 正規化の実体は `parseAndNormalizeEventData` に集約している。
       //   会場の網羅性ゲート (detail-extraction) と照合 CLI も同じ関数を通すため、
       //   ここで別実装を書くと「ゲートは通ったのに記事は別の occurrences」になる。
+      // 辞書に無い作品の名前 (一覧への下書きの PR に使う。2026-12-06)
+      let unknownWorks: string[] = [];
       const parsedEventDataResult = (() => {
         const result = parseAndNormalizeEventData({
           rawEventData: detailedExtraction?.event_data,
@@ -1242,6 +1254,7 @@ export class ArticleGenerationMdxService {
         for (const title of aligned.unknownWorks) {
           console.warn(`${ctx} ⚠️ 辞書に無い作品: ${title} (title_slugs は抽出の値のまま)`);
         }
+        unknownWorks = aligned.unknownWorks;
         // 作品ごとの媒体 (取り込みが titles.media に貯める)。そろえた後の title_slugs をキーにする
         const titleMedia = buildTitleMedia({
           works: detailedExtraction?.works ?? [],
@@ -2194,6 +2207,20 @@ export class ArticleGenerationMdxService {
         for (const line of describeItemNameDiffs(itemNames)) console.log(`${ctx} ${line}`);
       }
 
+      // 一覧に無い作品・会場の下書きの PR (記事 PR より先に作り、記事 PR の本文にリンクを書く。2026-12-06)。
+      // 記事 PR を作る時だけ作る (ドライラン/ローカル保存では中身をログに出すだけ)
+      const draftUnknownMasters = (postId: string) =>
+        this.draftUnknownMasters({
+          unknownWorks,
+          eventData: parsedEventData,
+          eventType,
+          postId,
+          articleTitle: titleResult.title,
+          prefectureSlugs,
+          dryRun: skipExternalOps,
+          costTracker,
+        });
+
       // github-pr-creation step: Create GitHub PR
       let prResult: CreateMdxPrResult | undefined;
 
@@ -2203,6 +2230,7 @@ export class ArticleGenerationMdxService {
         const modeEmoji = localOnly ? '💾' : '🧪';
         console.log(`\n${getStepDisplay('github-pr-creation')} GitHub PR作成（${modeLabel}のためスキップ）...`);
         console.log(`${modeEmoji} ${modeLabel}: PR作成をスキップしました`);
+        await draftUnknownMasters(eventRecord.postId);
 
         // MDX記事の内容をプレビュー表示（全文）
         console.log('\n📄 生成されたMDX記事のプレビュー:');
@@ -2225,12 +2253,13 @@ export class ArticleGenerationMdxService {
           };
         }
 
+        const mastersDraftSection = describeMastersDraftForArticlePr(await draftUnknownMasters(update.fields.postId));
         prResult = await createUpdateMdxPr({
           mdxContent: mdxArticle.content,
           filePath: update.article.path,
           sha: update.article.sha,
           title: updatePrTitle(eventType, update.fields.postId),
-          body: this.generateUpdatePrBody({
+          body: mastersDraftSection + this.generateUpdatePrBody({
             path: update.article.path,
             fields: update.fields,
             updated: mdxArticle.frontmatter.updated ?? '',
@@ -2253,7 +2282,8 @@ export class ArticleGenerationMdxService {
 
         const branchName = `ai-writer/mdx-${eventType}-${eventRecord.postId}`;
         const prTitle = `✨ Generate MDX (AI Writer): ${eventType}/${eventRecord.postId}`;
-        const prBody = this.generatePrBody({
+        const mastersDraftSection = describeMastersDraftForArticlePr(await draftUnknownMasters(eventRecord.postId));
+        const prBody = mastersDraftSection + this.generatePrBody({
           rssItem,
           extraction,
           metadata: { categories, excerpt }, // 決定論的に構築した categories を使用
@@ -2742,6 +2772,62 @@ export class ArticleGenerationMdxService {
    *
    * @private
    */
+  /** 一覧に無い作品・会場を見つけ、templates に下書きの PR を作る。失敗しても例外を投げない (記事 PR は作る) */
+  private async draftUnknownMasters(params: {
+    unknownWorks: string[];
+    eventData: EventData | undefined;
+    eventType: string;
+    postId: string;
+    articleTitle: string;
+    /** 記事の開催都道府県の slug (metadata-generation で解決した物) */
+    prefectureSlugs: string[];
+    dryRun: boolean;
+    costTracker: CostTrackerService;
+  }): Promise<MastersDraftOutcome> {
+    const ctx = getStepContext('github-pr-creation', '一覧に無い作品・会場');
+    if (!params.eventData) return { kind: 'none' };
+    let outcome: MastersDraftOutcome;
+    try {
+      const local = readLocalDraftFiles();
+      const unknown = findUnknownMasters({
+        unknownWorks: params.unknownWorks,
+        titleSlugs: params.eventData.title_slugs,
+        isKnownTitleSlug: (slug) => resolveCanonicalTitleSlug(slug) !== null,
+        occurrences: params.eventData.occurrences ?? [],
+        eventName: params.eventData.event_name,
+        knownVenueAliases: knownVenueAliasesOf(local),
+        brandSlugs: loadYamlConfig('BRAND_SLUGS').brand_slugs,
+        prefecture: singlePrefectureName(params.prefectureSlugs, loadYamlConfig('JP_PREFECTURE').prefectures),
+      });
+      outcome = await runMastersDraft({
+        unknown,
+        context: {
+          eventType: params.eventType,
+          postId: params.postId,
+          articleTitle: params.articleTitle,
+          date: new Date().toISOString().slice(0, 10),
+        },
+        dryRun: params.dryRun,
+        config: readTemplatesAppConfig(),
+        generateSlug: (text, context) => generateSlugWithFallback(text, context, params.costTracker),
+        dictionaryNames: dictionaryNamesOf(local),
+        readLocalFiles: () => local,
+        // auth-app は ESM だけなので使う時に読み込む (templates-app-client.ts の説明)
+        createClient: async (config) => (await import('../github/templates-app-client')).createTemplatesAppClient(config),
+        log: (line) => console.log(`${ctx} ${line}`),
+      });
+    } catch (error) {
+      outcome = { kind: 'failed', error, names: [] };
+    }
+    if (outcome.kind === 'failed') {
+      console.error(`${ctx} ❌ 下書きの PR を作れなかった:`, outcome.error instanceof Error ? outcome.error.message : outcome.error);
+      Sentry.captureException(outcome.error, { tags: { pipeline: 'mdx', step: 'masters-draft' } });
+    } else if (outcome.kind === 'already' || outcome.kind === 'closed-before') {
+      console.log(`${ctx} 下書きの PR は作らない (${outcome.kind === 'already' ? 'もう一覧か開いている下書きにある' : '前に閉じられた'}): ${outcome.names.join(', ')}`);
+    }
+    return outcome;
+  }
+
   private generatePrBody(params: {
     rssItem: { title: string; link: string; pubDate?: string };
     extraction: { workTitle: string; storeName: string; eventTypeName: string };

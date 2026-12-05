@@ -322,6 +322,9 @@ export const CONFIG_PATHS = {
  */
 export const TITLE_ROMAJI_GENERATED_PATH = resolve(CONFIG_DIR, 'title-romaji-mapping.generated.yaml');
 
+/** Venue master (required by the draft of unknown venues, `lib/masters-draft/`). Same file the ingest seeds `venues` from */
+export const VENUE_MASTER_PATH = resolve(CONFIG_DIR, 'venue-master.yaml');
+
 /** Writing scope of scheduled runs (required). Read by `loadWritingScope` (`lib/scheduled/writing-scope.ts`) */
 export const WRITING_SCOPE_PATH = resolve(CONFIG_DIR, 'writing-scope.yaml');
 

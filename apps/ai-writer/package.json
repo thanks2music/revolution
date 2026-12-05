@@ -45,6 +45,7 @@
     "@extractus/article-extractor": "^8.0.20",
     "@google-cloud/secret-manager": "^6.1.2",
     "@google/genai": "^2.17.1",
+    "@octokit/auth-app": "^8.3.1",
     "@octokit/plugin-retry": "^8.0.3",
     "@octokit/plugin-throttling": "^11.0.3",
     "@octokit/rest": "^22.0.1",
