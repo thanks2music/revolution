@@ -6,8 +6,17 @@ name: Vercel Preview
 # 「入力を変えた」は、この branch で最後に成功した Preview の commit (無ければ base との分岐点) と比べる
 # (scripts/vercel-ignore-build.sh --changed)。判定できない時は作らない。fork と Dependabot の PR では動かない
 #
-# secrets: VERCEL_FRONTEND_TOKEN / VERCEL_DOCS_TOKEN (それぞれのプロジェクトだけを範囲にしたトークン)
-# variables: VERCEL_TEAM_ID / VERCEL_FRONTEND_PROJECT_ID / VERCEL_DOCS_PROJECT_ID
+#
+# AI ライターの記事 PR (branch が ai-writer/ で始まる) では、frontend の Preview が READY になるまで待ち、
+# 記事の Preview の URL を PR のコメント (1 件を上書き) と Slack (本番系・メンション付き) で知らせる。
+# 失敗した時と、15 分で終わらなかった時も知らせる。記事 PR の `preview` のラベルは AI ライターが PR を作る時に付ける
+#
+# secrets: VERCEL_FRONTEND_TOKEN / VERCEL_DOCS_TOKEN (それぞれのプロジェクトだけを範囲にしたトークン)、
+#          SLACK_BOT_TOKEN (記事 PR の通知の step だけに渡す)
+# variables: VERCEL_TEAM_ID / VERCEL_FRONTEND_PROJECT_ID / VERCEL_DOCS_PROJECT_ID、
+#            SLACK_CHANNEL_PROD / SLACK_CHANNEL_DEV / SLACK_MENTION_USER_ID
+# ⚠️ pull_request で動くので、同じリポジトリの branch からの PR には secret が渡る。repo に書き込める人は
+#    PR の中でこの workflow を書き換えて secret を読める (fork と Dependabot の PR には渡らない)
 
 on:
   pull_request:
@@ -18,6 +27,10 @@ permissions:
 
 jobs:
   preview:
+    # 記事 PR の Preview の URL を、PR にコメントするため
+    permissions:
+      contents: read
+      pull-requests: write
     # fork からの PR と Dependabot の PR では動かない (どちらも Actions の secret が渡らない)
     if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     strategy:
@@ -38,7 +51,8 @@ jobs:
       group: vercel-preview-${{ matrix.app }}-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 記事 PR は Preview が READY になるまで最大 15 分待つ (それ以外は数十秒で終わる)
+    timeout-minutes: 20
     # トークンは Vercel を呼ぶ 2 つの step だけに渡す (PR のスクリプトを動かす step には渡さない)。
     # アプリごとの secret / variable だけを読む (無い時に別のアプリの値へ落ちないように)
     env:
@@ -134,6 +148,7 @@ jobs:
           esac
 
       - name: Create the Preview deployment
+        id: create
         if: steps.decide.outputs.deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets[matrix.token_secret] }}
@@ -159,3 +174,114 @@ jobs:
           url=$(jq -r '.url // empty' "$response")
           echo "Preview: https://${url}"
           echo "- ${PROJECT_NAME}: https://${url}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "id=$(jq -r '.id // empty' "$response")"
+            echo "inspector=$(jq -r '.inspectorUrl // empty' "$response")"
+          } >> "$GITHUB_OUTPUT"
+
+      # ---- ここから、AI ライターの記事 PR だけ ----
+
+      # Vercel だけを呼ぶ (PR のコードは動かさない)
+      - name: Wait until the article Preview is ready
+        id: wait
+        if: >-
+          steps.create.outcome == 'success' && matrix.app == 'frontend'
+          && startsWith(github.event.pull_request.head.ref, 'ai-writer/')
+        env:
+          VERCEL_TOKEN: ${{ secrets[matrix.token_secret] }}
+          DEPLOYMENT_ID: ${{ steps.create.outputs.id }}
+        run: |
+          set -euo pipefail
+          # 15 分まで、10 秒ごとに状態を読む。READY の後は branch の URL (…-git-…) が付くまで 1 分待つ
+          # (付かなければ、この commit の URL を使う)
+          deadline=$(( $(date +%s) + 15 * 60 ))
+          state=''
+          url=''
+          ready_url=''
+          ready_at=''
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            # 読めない時は、次の回にもう一度読む (一時的な失敗で知らせを止めない)
+            if dep=$(curl -sS --fail -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+              "https://api.vercel.com/v13/deployments/${DEPLOYMENT_ID}?teamId=${TEAM_ID}"); then
+              state=$(jq -r '.readyState // empty' <<< "$dep")
+              case "$state" in
+                READY)
+                  ready_url="https://$(jq -r '.url' <<< "$dep")"
+                  ready_at="${ready_at:-$(date +%s)}"
+                  url=$(jq -r '[.alias[]? | select(test("-git-"))][0] // empty' <<< "$dep")
+                  if [ -n "$url" ] || [ "$(date +%s)" -ge $(( ready_at + 60 )) ]; then break; fi
+                  ;;
+                ERROR|CANCELED) break ;;
+              esac
+            fi
+            sleep 10
+          done
+          if [ "$state" = "READY" ]; then
+            url="${url:+https://${url}}"
+            url="${url:-$ready_url}"
+          elif [ "$state" != "ERROR" ] && [ "$state" != "CANCELED" ]; then
+            state=TIMEOUT
+          fi
+          echo "$APP: ${state} ${url}"
+          { echo "state=${state}"; echo "url=${url}"; } >> "$GITHUB_OUTPUT"
+
+      - name: Find this PR's article Preview comment
+        id: comment
+        if: steps.wait.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # github-actions[bot] のコメントのうち、1 行目が目印の物 (article-preview-message.sh)
+          found=$(gh api --paginate "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- article-preview -->")))
+                  | [.id, (.body | contains("<!-- article-preview:deployed -->"))] | @tsv')
+          found="${found%%$'\n'*}"
+          { echo "id=$(cut -f1 <<< "$found")"; echo "updated=$(cut -f2 <<< "$found")"; } >> "$GITHUB_OUTPUT"
+
+      # PR のスクリプトを動かすので、トークンは渡さない
+      - name: Build the article Preview messages
+        id: msg
+        if: steps.comment.outcome == 'success'
+        env:
+          STATE: ${{ steps.wait.outputs.state }}
+          PREVIEW_URL: ${{ steps.wait.outputs.url }}
+          INSPECT_URL: ${{ steps.create.outputs.inspector }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATED: ${{ steps.comment.outputs.updated }}
+          COMMENT_FILE: ${{ runner.temp }}/article-preview-comment.md
+          BODY_FILE: ${{ runner.temp }}/article-preview-slack.txt
+        run: bash .github/scripts/notify/article-preview-message.sh
+
+      - name: Comment the article Preview on the PR
+        if: steps.msg.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT_ID: ${{ steps.comment.outputs.id }}
+          COMMENT_FILE: ${{ runner.temp }}/article-preview-comment.md
+        run: |
+          set -euo pipefail
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "repos/${REPOSITORY}/issues/comments/${COMMENT_ID}" -F "body=@${COMMENT_FILE}" --silent
+          else
+            gh api "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" -F "body=@${COMMENT_FILE}" --silent
+          fi
+
+      # 成功も知らせる (BOSS が記事を確かめる合図のため、メンション付き)。送れなくても job は失敗させない
+      - name: Notify Slack of the article Preview
+        # コメントを書けなかった時も送る
+        if: ${{ !cancelled() && steps.msg.outcome == 'success' }}
+        uses: ./.github/actions/slack-notify
+        with:
+          token: ${{ secrets.SLACK_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_CHANNEL_PROD }}
+          test-channel: ${{ vars.SLACK_CHANNEL_DEV }}
+          mention: ${{ vars.SLACK_MENTION_USER_ID }}
+          text: ${{ steps.msg.outputs.text }}
+          body-file: ${{ runner.temp }}/article-preview-slack.txt
