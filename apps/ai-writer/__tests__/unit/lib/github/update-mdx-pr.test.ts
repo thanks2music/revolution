@@ -46,6 +46,9 @@ function fakeOctokit() {
         .fn<() => Promise<unknown>>()
         .mockResolvedValue({ data: { commit: { sha: 'commit-sha' } } }),
     },
+    issues: {
+      addLabels: jest.fn<() => Promise<unknown>>().mockResolvedValue({ data: [] }),
+    },
     pulls: {
       list: jest.fn<() => Promise<unknown>>().mockResolvedValue({ data: [] }),
       create: jest.fn<() => Promise<unknown>>().mockResolvedValue({ data: { number: 400, html_url: 'https://github.com/owner/repo/pull/400' } }),
@@ -142,12 +145,19 @@ describe('createUpdateMdxPr', () => {
     expect(octokit.pulls.create).toHaveBeenCalledWith(
       expect.objectContaining({ title: params.title, head: params.branchName, base: 'main' }),
     );
+    expect(octokit.issues.addLabels).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', issue_number: 400, labels: ['preview'] });
     expect(result).toEqual({
       prNumber: 400,
       prUrl: 'https://github.com/owner/repo/pull/400',
       branchName: params.branchName,
       commitSha: 'commit-sha',
     });
+  });
+
+  it('preview のラベルを付けられなくても、PR の作成は成功として返す', async () => {
+    octokit.issues.addLabels.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+
+    await expect(createUpdateMdxPr(params)).resolves.toMatchObject({ prNumber: 400 });
   });
 
   it('同じ記事の更新の PR が開いていれば、ブランチを作らずに止める', async () => {
