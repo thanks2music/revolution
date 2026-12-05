@@ -16,7 +16,8 @@ import type { TemplatesAppConfig } from './templates-app-config';
 
 const AppOctokit = Octokit.plugin(retry, throttling);
 
-const REQUEST_TIMEOUT_MS = 10_000;
+// 自動生成の辞書 (650KB、base64 の JSON で 900KB ほど) も読むので、余裕を見て 30 秒
+const REQUEST_TIMEOUT_MS = 30_000;
 
 function fetchWithTimeout(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -30,7 +31,7 @@ export function createTemplatesAppClient(config: TemplatesAppConfig): Octokit {
     auth: { appId: config.appId, installationId: config.installationId, privateKey: config.privateKey },
     userAgent: 'revolution-ai-writer-masters-draft',
     // Octokit 22 (@octokit/request 10) は request.timeout を読まない (fetch に渡すのは signal だけ)。
-    // リクエストごとに 10 秒で打ち切る fetch を渡す (GitHub が応答しないと、記事 PR の手前で Job が止まるため)
+    // リクエストごとに打ち切る fetch を渡す (GitHub が応答しないと、記事 PR の手前で Job が止まるため)
     request: { fetch: fetchWithTimeout },
     // plugin-retry の既定 (400, 401, 403, 404, 410, 422, 451) に 409 を足す。送り直すのは 429・5xx・通信の失敗
     retry: { doNotRetry: [400, 401, 403, 404, 409, 410, 422, 451] },

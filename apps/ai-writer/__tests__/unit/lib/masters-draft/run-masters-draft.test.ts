@@ -151,6 +151,14 @@ describe('runMastersDraft', () => {
     expect(none).toMatchObject({ kind: 'failed', names: NAMES });
   });
 
+  it('開いている別の下書きのファイルを読めなくても (1MB 超)、例外にせず failed で返す', async () => {
+    const { run } = params({
+      openPulls: [{ number: 8, html_url: 'u', head: { ref: 'masters-draft/collabo-cafe-other', sha: 'other-sha' } }],
+      tooLargePaths: [DRAFT_FILE_PATHS.titles],
+    });
+    expect(await runMastersDraft(run)).toMatchObject({ kind: 'failed', names: NAMES });
+  });
+
   it('GitHub の失敗は例外にせず failed で返す', async () => {
     const error = Object.assign(new Error('boom'), { status: 500 });
     expect(await runMastersDraft(params({ createRefError: error }).run)).toEqual({ kind: 'failed', error, names: NAMES });

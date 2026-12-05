@@ -67,10 +67,12 @@ describe('createDraftPr', () => {
     expect(calls.createPull).toHaveBeenCalledWith(expect.objectContaining({ head: BRANCH, base: 'main' }));
   });
 
-  it('ブランチだけが残っていて PR が 1 本も無ければ (前の実行が PR の前に失敗)、そのブランチから PR だけを作る', async () => {
+  it('ブランチだけが残っていて PR が無ければ (前の実行が PR の前に失敗)、今回の中身をその先頭にコミットしてから PR を作る', async () => {
     const { octokit, calls } = fakeTemplatesOctokit({ files: FILES, branches: [BRANCH] });
     expect(await createDraftPr(octokit, PARAMS)).toMatchObject({ number: 42 });
     expect(calls.createRef).not.toHaveBeenCalled();
+    expect(calls.createTree.mock.calls[0]![0].tree.map((item) => item.path)).toEqual([DRAFT_FILE_PATHS.venues]);
+    expect(calls.updateRef).toHaveBeenCalledWith(expect.objectContaining({ ref: `heads/${BRANCH}`, sha: 'commit-sha', force: false }));
     expect(calls.createPull).toHaveBeenCalledTimes(1);
   });
 

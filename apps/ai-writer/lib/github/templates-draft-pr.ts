@@ -11,7 +11,10 @@
  *   下書きを作り直さないため)。マージ済みの PR のブランチは使い終わった物として、番号を付けた次のブランチ (`-2` …) を見る
  *   (下書きをマージした後に、記事の作り直しで新しい物が見つかった時)
  * - 新しく作る時は 1 つのコミットで書き、ブランチを作り、PR を作る。ブランチだけが残っていて PR が 1 本も無い
- *   (前の実行が PR を作る前に失敗した) 時は、そのブランチから PR だけを作る
+ *   (前の実行が PR を作る前に失敗した) 時は、そのブランチの先頭に今回の中身をコミットしてから PR を作る
+ *   (前の実行の中身のままだと、今回見つけた物が差分に入らず、PR の本文と食い違うため)
+ * - 重なりの除外は、読んだ時点の main と開いている下書きに対して行う。同時に動いた 2 つの実行が同じ物を別の下書きに
+ *   足すことはありうる (2 本目をマージする時に、templates の検証が重なりを止める)
  *
  * Slack には送らない (入口が 1 実行 1 通で送る)。
  */
@@ -136,12 +139,13 @@ export async function resolveDraftBranch(octokit: Octokit, baseBranch: string): 
   throw new Error(`この記事の下書きのブランチが ${MAX_DRAFT_BRANCHES} 本ともマージ済みです (${baseBranch})`);
 }
 
-async function branchExists(octokit: Octokit, branch: string): Promise<boolean> {
+/** ブランチの先頭の commit (ブランチが無ければ null) */
+async function branchHead(octokit: Octokit, branch: string): Promise<string | null> {
   try {
-    await octokit.rest.git.getRef({ ...REPO, ref: `heads/${branch}` });
-    return true;
+    const { data } = await octokit.rest.git.getRef({ ...REPO, ref: `heads/${branch}` });
+    return data.object.sha;
   } catch (error) {
-    if (isStatus(error, 404)) return false;
+    if (isStatus(error, 404)) return null;
     throw error;
   }
 }
@@ -178,7 +182,8 @@ async function commitFiles(octokit: Octokit, parentSha: string, files: Record<st
 
 /**
  * この記事の開いている下書きの PR に、新しく見つけた物をコミットで足し、PR の本文に追記する。
- * ブランチは早送りだけで動かす (force しない。BOSS が PR に足したコミットがあれば、head が変わっていて失敗する)
+ * ブランチは早送りだけで動かす (force しない。読んだ後に人が PR にコミットを足していれば、head が変わっていて失敗する。
+ * その実行は失敗として記事 PR の本文と Sentry に出るが、次の実行が新しい head の上に足し直す)
  */
 export async function appendToDraftPr(
   octokit: Octokit,
@@ -197,15 +202,20 @@ export async function appendToDraftPr(
 
 /** `resolveDraftBranch` が free を返したブランチで、下書きの PR を作る */
 export async function createDraftPr(octokit: Octokit, params: CreateDraftPrParams): Promise<DraftPrResult> {
-  // 前の実行がブランチを作った後、PR を作る前に失敗した
-  if (await branchExists(octokit, params.branch)) return openPr(octokit, params);
+  // 前の実行がブランチを作った後、PR を作る前に失敗した。今回の中身をその先頭にコミットしてから PR を作る
+  const leftover = await branchHead(octokit, params.branch);
+  if (leftover !== null) {
+    const sha = await commitFiles(octokit, leftover, params.files, params.commitMessage);
+    await octokit.rest.git.updateRef({ ...REPO, ref: `heads/${params.branch}`, sha, force: false });
+    return openPr(octokit, params);
+  }
 
   const commitSha = await commitFiles(octokit, params.baseSha, params.files, params.commitMessage);
   try {
     await octokit.rest.git.createRef({ ...REPO, ref: `refs/heads/${params.branch}`, sha: commitSha });
   } catch (error) {
     // 5xx の後の送り直し (plugin-retry) で、最初の送信がブランチを作っていた時は 422 になる。そのブランチで PR を作る
-    if (!isStatus(error, 422) || !(await branchExists(octokit, params.branch))) throw error;
+    if (!isStatus(error, 422) || (await branchHead(octokit, params.branch)) === null) throw error;
   }
   return openPr(octokit, params);
 }
