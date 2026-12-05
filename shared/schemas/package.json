@@ -53,7 +53,8 @@
     "./alias": "./alias.ts",
     "./review-screening-response": "./review-screening-response.ts",
     "./review-photo": "./review-photo.ts",
-    "./detected-link": "./detected-link.ts"
+    "./detected-link": "./detected-link.ts",
+    "./normalize-alias": "./normalize-alias.ts"
   },
   "peerDependencies": {
     "drizzle-orm": ">=0.36.0",
