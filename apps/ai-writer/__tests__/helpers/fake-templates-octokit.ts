@@ -76,7 +76,6 @@ export function fakeTemplatesOctokit(options: FakeTemplatesOptions) {
           data: byHead(state === 'closed' ? closed : open, head),
         }),
         create: calls.createPull,
-        get: async ({ pull_number }: { pull_number: number }) => ({ data: { number: pull_number, body: '最初の本文' } }),
         update: calls.updatePull,
       },
       git: {

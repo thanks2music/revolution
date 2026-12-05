@@ -26,28 +26,16 @@ export const TEMPLATES_REPO = {
 
 export const DRAFT_BRANCH_PREFIX = 'masters-draft/';
 
-function repoOf(): { owner: string; repo: string } {
-  return { owner: TEMPLATES_REPO.owner, repo: TEMPLATES_REPO.repo };
-}
+const REPO = { owner: TEMPLATES_REPO.owner, repo: TEMPLATES_REPO.repo } as const;
 
 async function readFile(octokit: Octokit, path: string, ref: string): Promise<string> {
-  const { data } = await octokit.rest.repos.getContent({ ...repoOf(), path, ref });
+  const { data } = await octokit.rest.repos.getContent({ ...REPO, path, ref });
   if (Array.isArray(data) || data.type !== 'file' || typeof data.content !== 'string') {
     throw new Error(`templates の ${path} (${ref}) がファイルではありません`);
   }
   // 1MB を超えると content が空 (encoding: none) で返る。空の辞書として扱うと、重なりの除外が黙って効かなくなる
   if (data.encoding !== 'base64') throw new Error(`templates の ${path} (${ref}) を読めません (encoding: ${data.encoding})`);
   return Buffer.from(data.content, 'base64').toString('utf8');
-}
-
-/** main の commit の、下書きの足し先のファイル (と自動生成の辞書) を読む */
-export async function readDraftFiles(octokit: Octokit, ref: string): Promise<DraftFiles> {
-  return {
-    titles: await readFile(octokit, DRAFT_FILE_PATHS.titles, ref),
-    generatedTitles: await readFile(octokit, DRAFT_FILE_PATHS.generatedTitles, ref),
-    venues: await readFile(octokit, DRAFT_FILE_PATHS.venues, ref),
-    brands: await readFile(octokit, DRAFT_FILE_PATHS.brands, ref),
-  };
 }
 
 /** 下書きの PR の head の、足し先の 3 つのファイル (自動生成の辞書は下書きでは変えないので読まない) */
@@ -60,12 +48,17 @@ export async function readDraftTargets(octokit: Octokit, ref: string): Promise<D
   };
 }
 
+/** main の commit の、下書きの足し先のファイルと自動生成の辞書を読む */
+export async function readDraftFiles(octokit: Octokit, ref: string): Promise<DraftFiles> {
+  return { ...(await readDraftTargets(octokit, ref)), generatedTitles: await readFile(octokit, DRAFT_FILE_PATHS.generatedTitles, ref) };
+}
+
 /**
  * 開いている別の下書きの PR の head のファイル (同じ物を 2 本の PR で足さないため)。`exceptBranch` (この記事の
  * ブランチ) は除く。1 本ずつ順に読む (GitHub は同時のリクエストを避けるよう勧めている)
  */
 export async function listOpenDraftFiles(octokit: Octokit, exceptBranch: string): Promise<DraftFiles[]> {
-  const pulls = await octokit.paginate(octokit.rest.pulls.list, { ...repoOf(), state: 'open', base: TEMPLATES_REPO.base, per_page: 100 });
+  const pulls = await octokit.paginate(octokit.rest.pulls.list, { ...REPO, state: 'open', base: TEMPLATES_REPO.base, per_page: 100 });
   const drafts = pulls.filter((pull) => pull.head.ref.startsWith(DRAFT_BRANCH_PREFIX) && pull.head.ref !== exceptBranch);
   const result: DraftFiles[] = [];
   for (const pull of drafts) result.push(await readDraftTargets(octokit, pull.head.sha));
@@ -94,6 +87,7 @@ export interface OpenDraftPr {
   number: number;
   url: string;
   headSha: string;
+  body: string;
 }
 
 function isStatus(error: unknown, status: number): boolean {
@@ -101,24 +95,24 @@ function isStatus(error: unknown, status: number): boolean {
 }
 
 export async function getBaseSha(octokit: Octokit): Promise<string> {
-  const { data } = await octokit.rest.git.getRef({ ...repoOf(), ref: `heads/${TEMPLATES_REPO.base}` });
+  const { data } = await octokit.rest.git.getRef({ ...REPO, ref: `heads/${TEMPLATES_REPO.base}` });
   return data.object.sha;
 }
 
 async function listPrs(octokit: Octokit, branch: string, state: 'open' | 'closed') {
-  const { data } = await octokit.rest.pulls.list({ ...repoOf(), state, head: `${TEMPLATES_REPO.owner}:${branch}` });
+  const { data } = await octokit.rest.pulls.list({ ...REPO, state, head: `${TEMPLATES_REPO.owner}:${branch}` });
   return data;
 }
 
 /** この記事のブランチの、開いている PR (前の実行で作った物) */
 export async function findOpenDraftPr(octokit: Octokit, branch: string): Promise<OpenDraftPr | null> {
   const pull = (await listPrs(octokit, branch, 'open'))[0];
-  return pull ? { number: pull.number, url: pull.html_url, headSha: pull.head.sha } : null;
+  return pull ? { number: pull.number, url: pull.html_url, headSha: pull.head.sha, body: pull.body ?? '' } : null;
 }
 
 async function branchExists(octokit: Octokit, branch: string): Promise<boolean> {
   try {
-    await octokit.rest.git.getRef({ ...repoOf(), ref: `heads/${branch}` });
+    await octokit.rest.git.getRef({ ...REPO, ref: `heads/${branch}` });
     return true;
   } catch (error) {
     if (isStatus(error, 404)) return false;
@@ -129,7 +123,7 @@ async function branchExists(octokit: Octokit, branch: string): Promise<boolean> 
 async function openPr(octokit: Octokit, params: CreateDraftPrParams): Promise<DraftPrResult> {
   try {
     const { data: pull } = await octokit.rest.pulls.create({
-      ...repoOf(),
+      ...REPO,
       head: params.branch,
       base: TEMPLATES_REPO.base,
       title: params.title,
@@ -146,13 +140,13 @@ async function openPr(octokit: Octokit, params: CreateDraftPrParams): Promise<Dr
 
 /** 中身を parent の上に 1 つのコミットにする */
 async function commitFiles(octokit: Octokit, parentSha: string, files: Record<string, string>, message: string): Promise<string> {
-  const { data: parent } = await octokit.rest.git.getCommit({ ...repoOf(), commit_sha: parentSha });
+  const { data: parent } = await octokit.rest.git.getCommit({ ...REPO, commit_sha: parentSha });
   const { data: tree } = await octokit.rest.git.createTree({
-    ...repoOf(),
+    ...REPO,
     base_tree: parent.tree.sha,
     tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644' as const, type: 'blob' as const, content })),
   });
-  const { data: commit } = await octokit.rest.git.createCommit({ ...repoOf(), message, tree: tree.sha, parents: [parentSha] });
+  const { data: commit } = await octokit.rest.git.createCommit({ ...REPO, message, tree: tree.sha, parents: [parentSha] });
   return commit.sha;
 }
 
@@ -166,9 +160,8 @@ export async function appendToDraftPr(
   params: Pick<CreateDraftPrParams, 'branch' | 'files' | 'commitMessage'> & { bodyAppendix: string },
 ): Promise<void> {
   const sha = await commitFiles(octokit, pr.headSha, params.files, params.commitMessage);
-  await octokit.rest.git.updateRef({ ...repoOf(), ref: `heads/${params.branch}`, sha, force: false });
-  const { data: pull } = await octokit.rest.pulls.get({ ...repoOf(), pull_number: pr.number });
-  await octokit.rest.pulls.update({ ...repoOf(), pull_number: pr.number, body: `${pull.body ?? ''}\n\n${params.bodyAppendix}` });
+  await octokit.rest.git.updateRef({ ...REPO, ref: `heads/${params.branch}`, sha, force: false });
+  await octokit.rest.pulls.update({ ...REPO, pull_number: pr.number, body: `${pr.body}\n\n${params.bodyAppendix}` });
 }
 
 /** この記事の PR が開いていない時に呼ぶ (開いていれば appendToDraftPr) */
@@ -180,7 +173,7 @@ export async function createDraftPr(octokit: Octokit, params: CreateDraftPrParam
 
   const commitSha = await commitFiles(octokit, params.baseSha, params.files, params.commitMessage);
   try {
-    await octokit.rest.git.createRef({ ...repoOf(), ref: `refs/heads/${params.branch}`, sha: commitSha });
+    await octokit.rest.git.createRef({ ...REPO, ref: `refs/heads/${params.branch}`, sha: commitSha });
   } catch (error) {
     // 5xx の後の送り直し (plugin-retry) で、最初の送信がブランチを作っていた時は 422 になる。そのブランチで PR を作る
     if (!isStatus(error, 422) || !(await branchExists(octokit, params.branch))) throw error;

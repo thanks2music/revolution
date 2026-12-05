@@ -111,7 +111,7 @@ describe('createDraftPr', () => {
 describe('appendToDraftPr', () => {
   it('開いている PR の head の上にコミットを足し、ブランチを早送りし、本文に追記する', async () => {
     const { octokit, calls } = fakeTemplatesOctokit({ files: FILES, branches: [BRANCH] });
-    await appendToDraftPr(octokit, { number: 7, url: 'u', headSha: 'head-sha' }, {
+    await appendToDraftPr(octokit, { number: 7, url: 'u', headSha: 'head-sha', body: '最初の本文' }, {
       branch: BRANCH,
       files: PARAMS.files,
       commitMessage: 'm',

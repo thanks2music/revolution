@@ -21,7 +21,7 @@ import type { TitleMedia } from '@revolution/schemas/media-type';
 import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 
 import type { TitleRomajiYaml } from './build-master-seed';
-import { normalizeAlias } from './normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 import type { ArticleEventData, MasterSnapshot } from './plan-ingest';
 
 export interface DictionaryTitle {
@@ -55,12 +55,6 @@ function resolveTitleId(snapshot: MasterSnapshot, slug: string): number | undefi
   return snapshot.titleIdBySlug.get(slug) ?? snapshot.titleIdByAlias.get(normalizeAlias(slug));
 }
 
-/** DB の作品の id → slug */
-function slugOfTitleId(snapshot: MasterSnapshot, id: number): string | undefined {
-  for (const [slug, titleId] of snapshot.titleIdBySlug) if (titleId === id) return slug;
-  return undefined;
-}
-
 /** 辞書の作品の slug の形の別名 → 作品。辞書の slug でもある別名と、2 つの作品にある別名は使わない */
 function indexSlugAliases(dictionary: ReadonlyMap<string, DictionaryTitle>): Map<string, DictionaryTitle> {
   const index = new Map<string, DictionaryTitle>();
@@ -86,9 +80,13 @@ export function planTitleAdditions(
   const added = new Set<string>();
   const usedAliases = new Set<string>();
   const slugAliases = indexSlugAliases(dictionary);
+  const slugByTitleId = new Map([...snapshot.titleIdBySlug].map(([slug, id]) => [id, slug]));
+  const seen = new Set<string>();
 
   for (const article of articles) {
     for (const slug of article.eventData.title_slugs) {
+      if (seen.has(slug)) continue;
+      seen.add(slug);
       if (resolveTitleId(snapshot, slug) !== undefined) continue;
       const entry = dictionary.get(slug) ?? slugAliases.get(slug);
       if (!entry || added.has(entry.slug)) continue;
@@ -96,8 +94,7 @@ export function planTitleAdditions(
       added.add(entry.slug);
       // 辞書の作品が DB にもうある時は、別名を DB の実際の slug の作品に結ぶ (DB では別名で当たり、slug が違うことがある)
       const existingId = resolveTitleId(snapshot, entry.slug);
-      const titleSlug =
-        existingId === undefined ? entry.slug : (slugOfTitleId(snapshot, existingId) ?? entry.slug);
+      const titleSlug = (existingId !== undefined ? slugByTitleId.get(existingId) : undefined) ?? entry.slug;
       if (existingId === undefined) {
         const oldSlug = entry.aliases.find(
           // 旧い slug が今の辞書でほかの作品の slug でもある時は改名しない (その作品の行を奪わない)

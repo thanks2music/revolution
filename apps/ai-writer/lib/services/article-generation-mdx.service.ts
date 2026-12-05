@@ -1,8 +1,7 @@
 import { Sentry } from '@/lib/observability/sentry';
 import { readTemplatesAppConfig } from '../github/templates-app-config';
-import { dictionaryNamesOf, knownVenueAliasesOf } from '../masters-draft/build-masters-draft';
 import { findUnknownMasters, singlePrefectureName } from '../masters-draft/find-unknown-masters';
-import { readLocalDraftFiles } from '../masters-draft/local-draft-files';
+import { readLocalDraftContext } from '../masters-draft/local-draft-files';
 import {
   describeMastersDraftForArticlePr,
   runMastersDraft,
@@ -2833,14 +2832,14 @@ export class ArticleGenerationMdxService {
     if (!params.eventData) return { kind: 'none' };
     let outcome: MastersDraftOutcome;
     try {
-      const local = readLocalDraftFiles();
+      const local = readLocalDraftContext();
       const unknown = findUnknownMasters({
         unknownWorks: params.unknownWorks,
         titleSlugs: params.eventData.title_slugs,
         isKnownTitleSlug: (slug) => resolveCanonicalTitleSlug(slug) !== null,
         occurrences: params.eventData.occurrences ?? [],
         eventName: params.eventData.event_name,
-        knownVenueAliases: knownVenueAliasesOf(local),
+        knownVenueAliases: local.knownVenueAliases,
         brandSlugs: loadYamlConfig('BRAND_SLUGS').brand_slugs,
         prefecture: singlePrefectureName(params.prefectureSlugs, loadYamlConfig('JP_PREFECTURE').prefectures),
       });
@@ -2860,8 +2859,8 @@ export class ArticleGenerationMdxService {
           context === 'anime title'
             ? generateSlugWithAI(text, context, params.costTracker)
             : generateSlugWithFallback(text, context, params.costTracker),
-        dictionaryNames: dictionaryNamesOf(local),
-        readLocalFiles: () => local,
+        dictionaryNames: local.dictionaryNames,
+        readLocalFiles: () => local.files,
         // auth-app は ESM だけなので使う時に読み込む (templates-app-client.ts の説明)
         createClient: async (config) => (await import('../github/templates-app-client')).createTemplatesAppClient(config),
         log: (line) => console.log(`${ctx} ${line}`),

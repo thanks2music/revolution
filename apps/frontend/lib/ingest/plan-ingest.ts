@@ -40,7 +40,7 @@
  */
 import type { EventData } from '@revolution/schemas/mdx-frontmatter';
 
-import { normalizeAlias } from './normalize-alias';
+import { normalizeAlias } from '@revolution/schemas/normalize-alias';
 
 export interface ArticleEventData {
   /** 記事の post_id (ULID)。キューの追跡用 */

@@ -85,9 +85,10 @@ function slugOfEntry(entry: unknown): string | null {
   return null;
 }
 
-function aliasesOfEntry(entry: unknown): string[] {
+/** エントリの名前 (キー) と別名 */
+function namesOfEntry(name: string, entry: unknown): string[] {
   const aliases = entry !== null && typeof entry === 'object' ? (entry as { aliases?: unknown }).aliases : undefined;
-  return Array.isArray(aliases) ? aliases.filter((alias): alias is string => typeof alias === 'string') : [];
+  return [name, ...(Array.isArray(aliases) ? aliases.filter((alias): alias is string => typeof alias === 'string') : [])];
 }
 
 /** 既にある名前 (正規化形) と slug */
@@ -111,7 +112,7 @@ function collectExisting(files: readonly DraftFiles[]): Existing {
   for (const file of files) {
     for (const text of [file.titles, file.generatedTitles]) {
       for (const [name, entry] of Object.entries(mapOf(text, 'titles'))) {
-        for (const alias of [name, ...aliasesOfEntry(entry)]) {
+        for (const alias of namesOfEntry(name, entry)) {
           existing.titleNames.add(normalizeAlias(alias));
           // slug の形の別名 (旧い slug など) も使えない slug に数える。重なると、その slug の記事が既存の作品に結ばれる
           if (TITLE_SLUG_REGEX.test(alias)) existing.titleSlugs.add(alias);
@@ -121,7 +122,7 @@ function collectExisting(files: readonly DraftFiles[]): Existing {
       }
     }
     for (const [name, entry] of Object.entries(mapOf(file.venues, 'venues'))) {
-      for (const alias of [name, ...aliasesOfEntry(entry)]) existing.venueNames.add(normalizeAlias(alias));
+      for (const alias of namesOfEntry(name, entry)) existing.venueNames.add(normalizeAlias(alias));
       const slug = slugOfEntry(entry);
       if (slug !== null) existing.venueSlugs.add(slug);
     }
@@ -137,7 +138,7 @@ function collectExisting(files: readonly DraftFiles[]): Existing {
 export function knownVenueAliasesOf(files: Pick<DraftFiles, 'venues'>): Set<string> {
   const known = new Set<string>();
   for (const [name, entry] of Object.entries(mapOf(files.venues, 'venues'))) {
-    for (const alias of [name, ...aliasesOfEntry(entry)]) known.add(normalizeAlias(alias));
+    for (const alias of namesOfEntry(name, entry)) known.add(normalizeAlias(alias));
   }
   return known;
 }

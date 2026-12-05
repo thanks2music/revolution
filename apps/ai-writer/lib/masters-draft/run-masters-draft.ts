@@ -31,6 +31,7 @@ import {
   isEmptyDraft,
   type DraftContext,
   type DraftFiles,
+  type FilteredDraft,
 } from './build-masters-draft';
 import type { UnknownMasters } from './find-unknown-masters';
 import { resolveDraftSlugs, type GenerateSlug } from './resolve-draft-slugs';
@@ -88,63 +89,59 @@ export async function runMastersDraft(params: RunMastersDraftParams): Promise<Ma
       return { kind: 'failed', error: new Error(`下書きの slug を 1 つも作れなかった: ${unresolved.join(', ')}`), names };
     }
 
+    const base = { names, unresolved };
+    // 足す行を、足し先のファイル (repo 内のパス → 新しい中身) にする。入らなければ例外
+    const filesFor = (filtered: FilteredDraft, onto: DraftFiles) =>
+      Object.fromEntries(
+        Object.entries(buildDraftFiles(buildDraftEntries(filtered, context), onto)).map(([key, text]) => [
+          DRAFT_FILE_PATHS[key as keyof DraftFiles],
+          text,
+        ]),
+      );
+
     if (params.dryRun || config === null) {
       const local = params.readLocalFiles();
       const filtered = filterDraft(draft, local, []);
       const { title, body } = buildDraftPrText(filtered, context);
-      // 足す先のファイルに入ることも確かめる (入らなければ例外)
-      const entries = buildDraftEntries(filtered, context);
-      buildDraftFiles(entries, local);
       log(`🌱 下書きの PR (${params.dryRun ? 'dry-run' : 'TEMPLATES_APP_* が無い'} のため作らない): ${title}\n${body}`);
-      for (const [key, lines] of Object.entries(entries)) {
-        log(`--- ${DRAFT_FILE_PATHS[key as keyof typeof DRAFT_FILE_PATHS]} に足す行\n${lines.join('\n')}`);
+      filesFor(filtered, local);
+      for (const [key, lines] of Object.entries(buildDraftEntries(filtered, context))) {
+        log(`--- ${DRAFT_FILE_PATHS[key as keyof DraftFiles]} に足す行\n${lines.join('\n')}`);
       }
-      return { kind: 'logged', reason: params.dryRun ? 'dry-run' : 'no-config', names, unresolved };
+      return { kind: 'logged', reason: params.dryRun ? 'dry-run' : 'no-config', ...base };
     }
 
     const octokit = await params.createClient(config);
     const branch = `${DRAFT_BRANCH_PREFIX}${context.eventType}-${context.postId}`;
     const commitMessage = `🌱 feat(masters): draft unknown works and venues (${context.eventType}/${context.postId})`;
-    const toPaths = (files: Partial<Record<keyof DraftFiles, string>>) =>
-      Object.fromEntries(Object.entries(files).map(([key, text]) => [DRAFT_FILE_PATHS[key as keyof DraftFiles], text]));
 
     // この記事の PR が開いていれば (前の実行で作った)、その中身も「もうある物」に数え、新しく見つけた物だけを足す
-    const own = await findOpenDraftPr(octokit, branch);
-    const ownFiles = own ? await readDraftTargets(octokit, own.headSha) : null;
+    const ownPr = await findOpenDraftPr(octokit, branch);
+    const own = ownPr ? { pr: ownPr, files: await readDraftTargets(octokit, ownPr.headSha) } : null;
     const baseSha = await getBaseSha(octokit);
     const current = await readDraftFiles(octokit, baseSha);
     const others = await listOpenDraftFiles(octokit, branch);
-    const filtered = filterDraft(draft, current, ownFiles ? [...others, ownFiles] : others);
+    const filtered = filterDraft(draft, current, own ? [...others, own.files] : others);
 
-    if (own && ownFiles) {
+    if (own) {
       if (!isEmptyDraft(filtered)) {
-        const entries = buildDraftEntries(filtered, context);
-        await appendToDraftPr(octokit, own, {
+        await appendToDraftPr(octokit, own.pr, {
           branch,
-          files: toPaths(buildDraftFiles(entries, ownFiles)),
+          files: filesFor(filtered, own.files),
           commitMessage,
           bodyAppendix: `## 追記 (${context.date})\n\n${buildDraftPrText(filtered, context).body}`,
         });
-        log(`🌱 下書きの PR (前の実行で作った物) に追記した: ${own.url}`);
-      } else {
-        log(`🌱 下書きの PR (前の実行で作った物): ${own.url}`);
       }
-      return { kind: 'opened', url: own.url, existing: true, names, unresolved };
+      log(`🌱 下書きの PR (前の実行で作った物)${isEmptyDraft(filtered) ? '' : ' に追記した'}: ${own.pr.url}`);
+      return { kind: 'opened', url: own.pr.url, existing: true, ...base };
     }
-    if (isEmptyDraft(filtered)) return { kind: 'already', names, unresolved };
+    if (isEmptyDraft(filtered)) return { kind: 'already', ...base };
 
     const { title, body } = buildDraftPrText(filtered, context);
-    const result = await createDraftPr(octokit, {
-      branch,
-      title,
-      body,
-      commitMessage,
-      files: toPaths(buildDraftFiles(buildDraftEntries(filtered, context), current)),
-      baseSha,
-    });
-    if (result.kind === 'closed-before') return { kind: 'closed-before', names, unresolved };
+    const result = await createDraftPr(octokit, { branch, title, body, commitMessage, files: filesFor(filtered, current), baseSha });
+    if (result.kind === 'closed-before') return { kind: 'closed-before', ...base };
     log(`🌱 下書きの PR: ${result.url}`);
-    return { kind: 'opened', url: result.url, existing: false, names, unresolved };
+    return { kind: 'opened', url: result.url, existing: false, ...base };
   } catch (error) {
     return { kind: 'failed', error, names };
   }
@@ -157,19 +154,23 @@ export function describeMastersDraftForArticlePr(outcome: MastersDraftOutcome): 
   const list = outcome.names.map((name) => `- ${name}`).join('\n');
   const head = '## 🌱 作品と会場の一覧に無い物\n\n';
   const unresolved =
-    outcome.kind !== 'failed' && outcome.unresolved.length > 0
+    'unresolved' in outcome && outcome.unresolved.length > 0
       ? `\n> ⚠️ slug を作れず、下書きに入れられなかった物: ${outcome.unresolved.join('、')}。一覧に手で足してください。\n`
       : '';
-  switch (outcome.kind) {
-    case 'opened':
-      return `${head}${list}\n\n一覧への下書きの PR: ${outcome.url}${outcome.existing ? ' (前の実行で作った物)' : ''}。先にマージすると、取り込みがこの記事の作品・会場を一覧から引けます。\n${unresolved}\n`;
-    case 'logged':
-      return `${head}${list}\n\n下書きの PR は作っていません (${outcome.reason === 'dry-run' ? 'dry-run' : 'この実行では作らない設定'})。\n${unresolved}\n`;
-    case 'already':
-      return `${head}${list}\n\nどれも一覧か、開いている下書きの PR にもうあります。\n${unresolved}\n`;
-    case 'closed-before':
-      return `${head}${list}\n\nこの記事の下書きの PR は前に閉じられているため、作り直していません。\n${unresolved}\n`;
-    case 'failed':
-      return `${head}${list}\n\n> ⚠️ 下書きの PR を作れませんでした。一覧に手で足すか、記事を作り直してください。\n\n`;
+  if (outcome.kind === 'failed') {
+    return `${head}${list}\n\n> ⚠️ 下書きの PR を作れませんでした。一覧に手で足すか、記事を作り直してください。\n\n`;
   }
+  const message = (() => {
+    switch (outcome.kind) {
+      case 'opened':
+        return `一覧への下書きの PR: ${outcome.url}${outcome.existing ? ' (前の実行で作った物)' : ''}。先にマージすると、取り込みがこの記事の作品・会場を一覧から引けます。`;
+      case 'logged':
+        return `下書きの PR は作っていません (${outcome.reason === 'dry-run' ? 'dry-run' : 'この実行では作らない設定'})。`;
+      case 'already':
+        return 'どれも一覧か、開いている下書きの PR にもうあります。';
+      case 'closed-before':
+        return 'この記事の下書きの PR は前に閉じられているため、作り直していません。';
+    }
+  })();
+  return `${head}${list}\n\n${message}\n${unresolved}\n`;
 }

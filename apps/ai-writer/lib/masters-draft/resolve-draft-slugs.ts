@@ -31,6 +31,8 @@ function checked(slug: string, pattern: RegExp, label: string): string {
   return slug;
 }
 
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export async function resolveDraftSlugs(
   unknown: UnknownMasters,
   options: { generateSlug: GenerateSlug; dictionaryNames: Iterable<string> },
@@ -41,6 +43,11 @@ export async function resolveDraftSlugs(
   const works: DraftWork[] = [];
   const venues: DraftVenue[] = [];
   const brandSlugCache = new Map<string, string>();
+  const newBrandSlug = async (name: string): Promise<string> => {
+    const slug = brandSlugCache.get(name) ?? (await generateSlug(name, 'brand name'));
+    brandSlugCache.set(name, slug);
+    return slug;
+  };
 
   for (const work of unknown.works) {
     try {
@@ -51,7 +58,7 @@ export async function resolveDraftSlugs(
       );
       works.push({ ...work, slug, parentCandidate: findParentCandidate(work.name, dictionaryNames) });
     } catch (error) {
-      failed.push({ name: work.name, reason: error instanceof Error ? error.message : String(error) });
+      failed.push({ name: work.name, reason: reasonOf(error) });
     }
   }
 
@@ -60,15 +67,11 @@ export async function resolveDraftSlugs(
       let brand: ResolvedDraftBrand;
       let slug: string;
       if (venue.brand.kind === 'none' || venue.location === null) {
+        // ブランドを決められない (または名前がブランド名だけ) 時は、名前全体から作る
         brand = venue.brand.kind === 'known' ? venue.brand : { kind: 'none' };
         slug = await generateSlug(venue.name, 'venue name');
       } else {
-        let brandSlug: string;
-        if (venue.brand.kind === 'known') brandSlug = venue.brand.slug;
-        else {
-          brandSlug = brandSlugCache.get(venue.brand.name) ?? (await generateSlug(venue.brand.name, 'brand name'));
-          brandSlugCache.set(venue.brand.name, brandSlug);
-        }
+        const brandSlug = venue.brand.kind === 'known' ? venue.brand.slug : await newBrandSlug(venue.brand.name);
         brand = { kind: venue.brand.kind, name: venue.brand.name, slug: brandSlug };
         slug = `${brandSlug}-${await generateSlug(venue.location, 'venue location')}`;
       }
@@ -80,7 +83,7 @@ export async function resolveDraftSlugs(
         prefecture: venue.prefecture,
       });
     } catch (error) {
-      failed.push({ name: venue.name, reason: error instanceof Error ? error.message : String(error) });
+      failed.push({ name: venue.name, reason: reasonOf(error) });
     }
   }
 
