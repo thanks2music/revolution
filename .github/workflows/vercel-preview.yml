@@ -207,7 +207,7 @@ jobs:
           esac
           if [ -z "$DEPLOYMENT_ID" ]; then out CREATE_FAILED; fi
 
-          # 15 分まで、10 秒ごとに状態を読む。READY の後は branch の URL (…-git-…) が付くまで 1 分待つ
+          # 15 分まで、15 秒ごとに状態を読む。READY の後は branch の URL (…-git-…) が付くまで 1 分待つ
           # (付かなければ、この commit の URL を使う)。1 回の読み取りは 20 秒で打ち切る
           deadline=$(( $(date +%s) + 15 * 60 ))
           state=''
@@ -230,7 +230,7 @@ jobs:
                 ERROR|CANCELED) break ;;
               esac
             fi
-            sleep 10
+            sleep 15
           done
           case "$state" in
             READY)
@@ -252,7 +252,7 @@ jobs:
         run: |
           set -euo pipefail
           # github-actions[bot] のコメントのうち、1 行目が目印の物 (article-preview-message.sh)
-          found=$(gh api --paginate "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" \
+          found=$(gh api --paginate "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- article-preview -->")))
                   | [.id, (.body | contains("<!-- article-preview:deployed -->"))] | @tsv')
           found="${found%%$'\n'*}"

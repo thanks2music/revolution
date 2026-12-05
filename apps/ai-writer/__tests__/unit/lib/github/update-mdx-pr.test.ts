@@ -154,12 +154,6 @@ describe('createUpdateMdxPr', () => {
     });
   });
 
-  it('preview のラベルを付けられなくても、PR の作成は成功として返す', async () => {
-    octokit.issues.addLabels.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
-
-    await expect(createUpdateMdxPr(params)).resolves.toMatchObject({ prNumber: 400 });
-  });
-
   it('同じ記事の更新の PR が開いていれば、ブランチを作らずに止める', async () => {
     octokit.pulls.list.mockResolvedValueOnce({
       data: [

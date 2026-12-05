@@ -12,7 +12,7 @@ const { addPreviewLabel, PREVIEW_LABEL } = require('@/lib/github/preview-label')
 const Sentry = require('@sentry/nextjs') as { captureMessage: jest.Mock };
 
 function fakeClient(addLabels: jest.Mock<() => Promise<unknown>>) {
-  return { issues: { addLabels } };
+  return { issues: { addLabels } } as never;
 }
 
 beforeEach(() => {
@@ -22,20 +22,20 @@ beforeEach(() => {
 });
 
 describe('addPreviewLabel', () => {
-  it('PR に preview のラベルを付け、true を返す', async () => {
+  it('PR に preview のラベルを付ける', async () => {
     const addLabels = jest.fn<() => Promise<unknown>>().mockResolvedValue({ data: [] });
 
-    await expect(addPreviewLabel(fakeClient(addLabels), 515)).resolves.toBe(true);
+    await addPreviewLabel(fakeClient(addLabels), 515);
 
     expect(PREVIEW_LABEL).toBe('preview');
     expect(addLabels).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', issue_number: 515, labels: ['preview'] });
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
   });
 
-  it('付けられなかった時は投げずに false を返し、Sentry に warning を送る', async () => {
+  it('付けられなかった時は投げずに、Sentry に warning を送る', async () => {
     const addLabels = jest.fn<() => Promise<unknown>>().mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
 
-    await expect(addPreviewLabel(fakeClient(addLabels), 515)).resolves.toBe(false);
+    await expect(addPreviewLabel(fakeClient(addLabels), 515)).resolves.toBeUndefined();
 
     expect(Sentry.captureMessage).toHaveBeenCalledWith(
       'Preview label not added',

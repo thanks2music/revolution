@@ -29,6 +29,7 @@ DEPLOYED_MARKER='<!-- article-preview:deployed -->'
 state="${STATE:-}"
 updated="${UPDATED:-false}"
 short_sha="$(printf '%s' "${HEAD_SHA:-}" | grep -oE '^[0-9a-f]{7}' || true)"
+commit="(commit ${short_sha:-?})"
 
 # 値は形を確かめてから使う (コメントと Slack のリンクに入るため)
 # post_id の形は apps/ai-writer/lib/github/update-mdx-pr.ts の POST_ID と同じ
@@ -66,23 +67,23 @@ case "${state}" in
     else
       text='📝 AI ライターの記事が Preview 環境にデプロイされました。ご確認よろしくお願いいたします。'
     fi
-    status_line="✅ Preview ができました (commit ${short_sha:-?})"
+    status_line="✅ Preview ができました ${commit}"
     ;;
   TIMEOUT)
     text='⏳ AI ライターの記事の Preview が、15 分待っても準備できませんでした (Vercel)'
-    status_line="⏳ 15 分待っても Preview の準備が終わりませんでした (commit ${short_sha:-?})。Vercel で状態を確かめてください"
+    status_line="⏳ 15 分待っても Preview の準備が終わりませんでした ${commit}。Vercel で状態を確かめてください"
     ;;
   UNREADABLE)
     text='⚠️ AI ライターの記事の Preview の状態を、Vercel から読めませんでした'
-    status_line="⚠️ Vercel から Preview の状態を読めませんでした (commit ${short_sha:-?})。Actions のログと Vercel で確かめてください"
-    ;;
-  CREATE_FAILED)
-    text='❌ AI ライターの記事の Preview を作れませんでした (Vercel)'
-    status_line="❌ Vercel が Preview の作成を受け付けませんでした (commit ${short_sha:-?})。Actions のログを確かめてください"
+    status_line="⚠️ Vercel から Preview の状態を読めませんでした ${commit}。Actions のログと Vercel で確かめてください"
     ;;
   *)
     text='❌ AI ライターの記事の Preview を作れませんでした (Vercel)'
-    status_line="❌ Preview を作れませんでした: $(printf '%s' "${state:-unknown}" | tr -cd 'A-Z_' | head -c 20) (commit ${short_sha:-?})"
+    if [ "${state}" = "CREATE_FAILED" ]; then
+      status_line="❌ Vercel が Preview の作成を受け付けませんでした ${commit}。Actions のログを確かめてください"
+    else
+      status_line="❌ Preview を作れませんでした: $(printf '%s' "${state:-unknown}" | tr -cd 'A-Z_' | head -c 20) ${commit}"
+    fi
     ;;
 esac
 echo "text=${text}" >> "${GITHUB_OUTPUT}"
@@ -111,9 +112,5 @@ parts=()
 if [ -n "${article_url}" ]; then parts+=("*${link_label}*: <${article_url}|Preview を開く>"); fi
 if [ -n "${pr_url}" ]; then parts+=("*PR*: <${pr_url}|#${pr_number}> ${title}"); fi
 if [ "${state}" != "READY" ] && [ -n "${inspect_url}" ]; then parts+=("*Vercel*: <${inspect_url}|デプロイの画面>"); fi
-body=''
-for part in "${parts[@]}"; do
-  if [ -n "${body}" ]; then body="${body} · "; fi
-  body="${body}${part}"
-done
-printf '%s' "${body}" > "${BODY_FILE}"
+body="$(printf '%s · ' "${parts[@]}")"
+printf '%s' "${body% · }" > "${BODY_FILE}"

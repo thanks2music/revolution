@@ -8,25 +8,16 @@
  *
  * 付けられなくても PR の作成は失敗にしない (記事 PR はできている。ラベルは人が後から付けられる)。
  */
-import { REPO_CONFIG } from './client';
+import { REPO_CONFIG, type createGitHubClient } from './client';
 import { Sentry } from '../observability/sentry';
 
 /** vercel-preview.yml が見るラベルの名前 */
 export const PREVIEW_LABEL = 'preview';
 
-/** `issues.addLabels` だけを持つ GitHub のクライアント (テストで差し替えるため、Octokit 全体を要求しない) */
-export interface LabelClient {
-  issues: {
-    addLabels(params: { owner: string; repo: string; issue_number: number; labels: string[] }): Promise<unknown>;
-  };
-}
+type GitHubClient = Awaited<ReturnType<typeof createGitHubClient>>;
 
-/**
- * PR に `preview` のラベルを付ける。失敗しても投げない。
- *
- * @returns 付けられたら true
- */
-export async function addPreviewLabel(octokit: LabelClient, prNumber: number): Promise<boolean> {
+/** PR に `preview` のラベルを付ける。失敗しても投げない (ログと Sentry に残す) */
+export async function addPreviewLabel(octokit: Pick<GitHubClient, 'issues'>, prNumber: number): Promise<void> {
   try {
     await octokit.issues.addLabels({
       owner: REPO_CONFIG.owner,
@@ -35,7 +26,6 @@ export async function addPreviewLabel(octokit: LabelClient, prNumber: number): P
       labels: [PREVIEW_LABEL],
     });
     console.log(`  ✅ Label added: ${PREVIEW_LABEL}`);
-    return true;
   } catch (error) {
     const status = (error as { status?: number } | null)?.status;
     console.error(
@@ -47,6 +37,5 @@ export async function addPreviewLabel(octokit: LabelClient, prNumber: number): P
       fingerprint: ['preview-label-not-added', String(status ?? 'unknown')],
       extra: { prNumber, status },
     });
-    return false;
   }
 }
