@@ -215,10 +215,11 @@ async function main(): Promise<void> {
       if (additions.renames.length > 0) {
         console.log(`辞書で slug が変わった作品の改名: ${additions.renames.map((r) => `${r.from} → ${r.to}`).join(', ')}`);
       }
+      console.log(`辞書から足す作品の別名: ${additions.titleAliases.length} 件`);
     }
     if (DRY_RUN) {
       snapshot = withPlannedTitles(snapshot, additions);
-    } else if (additions.titles.length > 0 || additions.renames.length > 0) {
+    } else if (additions.titles.length > 0 || additions.renames.length > 0 || additions.titleAliases.length > 0) {
       const { created, renamed } = await executeTitleAdditions(db, additions);
       console.log(`辞書から作った作品: ${created} 件 / 改名した作品: ${renamed} 件`);
       snapshot = await fetchSnapshot(db);
