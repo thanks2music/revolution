@@ -8,7 +8,7 @@
 import { EVENT_TYPE_SLUGS } from '@revolution/schemas/category';
 import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { mergeTitleMappings } from '@/lib/config/yaml-loader';
-import type { EventTypeSlugsConfig, PrefectureConfig, TitleRomajiMapping } from '@/lib/config/types';
+import type { BrandSlugsConfig, EventTypeSlugsConfig, PrefectureConfig, TitleRomajiMapping } from '@/lib/config/types';
 import { configDocPath, formatPath } from './dictionaries';
 import type { TemplateIssue } from './issues';
 import type { TemplatesLayout } from './layout';
@@ -22,7 +22,28 @@ function validDoc<T>(valid: ValidDictionaries, file: string): T | null {
 }
 
 export function checkCrossFile(layout: TemplatesLayout, valid: ValidDictionaries): TemplateIssue[] {
-  return [...checkTitles(layout, valid), ...checkEventTypes(layout, valid), ...checkVenues(layout, valid), ...checkPrefectures(layout, valid)];
+  return [
+    ...checkTitles(layout, valid),
+    ...checkEventTypes(layout, valid),
+    ...checkVenues(layout, valid),
+    ...checkPrefectures(layout, valid),
+    ...checkBrandHosts(layout, valid),
+  ];
+}
+
+/** `brand_hosts` names a brand that `brand_slugs` lacks: the venue labels would get a prefix the brand rules cannot match */
+function checkBrandHosts(layout: TemplatesLayout, valid: ValidDictionaries): TemplateIssue[] {
+  const brands = validDoc<BrandSlugsConfig>(valid, 'brand-slugs.yaml');
+  if (!brands?.brand_hosts) return [];
+  const file = configDocPath(layout, 'brand-slugs.yaml');
+  return Object.entries(brands.brand_hosts)
+    .filter(([, brand]) => !(brand in brands.brand_slugs))
+    .map(([host, brand]) => ({
+      rule: 'brand/unknown-host-brand',
+      file,
+      at: formatPath(['brand_hosts', host]),
+      message: `"${brand}" is not a brand in brand_slugs`,
+    }));
 }
 
 function checkTitles(layout: TemplatesLayout, valid: ValidDictionaries): TemplateIssue[] {

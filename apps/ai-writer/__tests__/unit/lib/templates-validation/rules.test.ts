@@ -205,6 +205,16 @@ describe('checkCrossFile (layer C)', () => {
     expect(rulesOf(crossFile(files))).toEqual(['venue/slug-duplicate', 'venue/unknown-prefecture']);
   });
 
+  it('reports a site host whose brand is not in brand_slugs, and accepts one that is', () => {
+    const files = validDocs();
+    files['brand-slugs.yaml'] = {
+      brand_slugs: { ブランドA: 'brand-a' },
+      brand_hosts: { 'www.brand-a.example': 'ブランドA', 'www.brand-z.example': 'ブランドZ' },
+    };
+    const issues = crossFile(files).filter((issue) => issue.rule === 'brand/unknown-host-brand');
+    expect(issues.map((issue) => issue.message)).toEqual(['"ブランドZ" is not a brand in brand_slugs']);
+  });
+
   it('reports a name or alias shared by two venues', () => {
     const files = validDocs();
     files['venue-master.yaml'] = {

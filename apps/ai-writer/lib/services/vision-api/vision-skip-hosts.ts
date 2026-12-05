@@ -6,10 +6,8 @@
  * `vision_skip_hosts` (公式サイトのホスト)
  */
 
-/** 大文字・小文字と先頭の `www.` を揃えたホスト */
-function normalizeHost(host: string): string {
-  return host.trim().toLowerCase().replace(/^www\./, '');
-}
+import { normalizeHost } from '@/lib/utils/url';
+
 
 /** 公式サイトの URL のホストが一覧にあるか。URL として読めなければ false */
 export function skipsVision(officialUrl: string | null | undefined, hosts: unknown): boolean {

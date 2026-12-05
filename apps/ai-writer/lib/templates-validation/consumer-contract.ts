@@ -33,7 +33,7 @@ import {
   NOVELTY_RENDERED_KEYS,
   SUMMARY_VENUE_KEYS,
 } from '@/lib/services/section-renderers';
-import { SUMMARY_ROWS_KEYS } from '@/lib/services/summary-table';
+import { SUMMARY_ROWS_KEYS, SUMMARY_TABLE_KEYS } from '@/lib/services/summary-table';
 import { YamlTemplateLoaderService } from '@/lib/services/yaml-template-loader.service';
 import { schemaIssues } from './dictionaries';
 import type { TemplateIssue } from './issues';
@@ -93,7 +93,7 @@ export async function checkConsumerContract(
     {
       name: 'summary',
       file: path.join(sectionsDir, '05-summary.yaml'),
-      run: () => loadRendered<Record<string, unknown>>('05-summary.yaml', [...SUMMARY_VENUE_KEYS, ...SUMMARY_ROWS_KEYS], sectionsDir),
+      run: () => loadRendered<Record<string, unknown>>('05-summary.yaml', [...SUMMARY_VENUE_KEYS, ...SUMMARY_ROWS_KEYS, ...SUMMARY_TABLE_KEYS], sectionsDir),
     },
     { name: 'lead', file: path.join(sectionsDir, '01-lead.yaml'), run: () => readLeadSectionYaml(path.join(sectionsDir, '01-lead.yaml')) },
     { name: 'lead-modifier', file: path.join(sectionsDir, '01-lead.yaml'), run: () => loadLeadModifierFormat(sectionsDir) },

@@ -8,8 +8,8 @@ import {
   formatPagesForPrompt,
   parseSubpageResponse,
   sumUsage,
-  toGoodsItems,
 } from '@/lib/services/subpage-extraction.service';
+import { toGoodsItems } from '@/lib/services/extraction.service';
 import type { YamlTemplateLoaderService } from '@/lib/services/yaml-template-loader.service';
 
 /**

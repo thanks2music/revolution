@@ -26,7 +26,7 @@ jest.mock('@/lib/services/section-renderers', () => ({
   NOVELTY_RENDERED_KEYS: ['novelty-key'],
   SUMMARY_VENUE_KEYS: ['venue-key'],
 }));
-jest.mock('@/lib/services/summary-table', () => ({ SUMMARY_ROWS_KEYS: ['row-key'] }));
+jest.mock('@/lib/services/summary-table', () => ({ SUMMARY_ROWS_KEYS: ['row-key'], SUMMARY_TABLE_KEYS: ['table-key'] }));
 jest.mock('@/lib/services/lead-generator.service', () => ({ readLeadSectionYaml: fake('lead') }));
 jest.mock('@/lib/services/image-only-sections', () => ({ IMAGE_ONLY_RENDERED_KEYS: ['image-only-key'] }));
 jest.mock('@/lib/services/lead-second-paragraph', () => ({ loadNoNoveltySecondParagraphConfig: fake('lead-second-paragraph') }));
@@ -143,7 +143,7 @@ describe('checkConsumerContract', () => {
     ]);
     const args = Object.fromEntries(calls);
     expect(args['points']).toEqual([layout.sectionsDir]);
-    expect(args['rendered 05-summary.yaml']).toEqual([['venue-key', 'row-key'], layout.sectionsDir]);
+    expect(args['rendered 05-summary.yaml']).toEqual([['venue-key', 'row-key', 'table-key'], layout.sectionsDir]);
     expect(args['rendered 04-goods.yaml']).toEqual([['image-only-key'], layout.sectionsDir]);
     expect(args['lead-second-paragraph']).toEqual([layout.sectionsDir]);
     expect(args['lead']).toEqual(['/t/ai-writer/posts/yaml/collabo-cafe/sections/01-lead.yaml']);

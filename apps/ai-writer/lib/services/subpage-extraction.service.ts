@@ -11,7 +11,6 @@
  *   (会場によって違うノベルティを書き分けるため。合わせ方は `merge-subpage-into-extraction.ts`)
  */
 import {
-  GoodsSalesSchema,
   SubpageExtractionResponseSchema,
   type SubpageGoodsItem,
 } from '@revolution/schemas/subpage-extraction-response';
@@ -19,7 +18,7 @@ import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import { createAiProvider } from '@/lib/ai/factory/ai-factory';
 import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
-import { toExtractionMenuItems, toNoveltyNames, toStringList } from '@/lib/services/extraction.service';
+import { toExtractionMenuItems, toGoodsItems, toNoveltyNames, toStringList } from '@/lib/services/extraction.service';
 import { YamlTemplateLoaderService } from '@/lib/services/yaml-template-loader.service';
 import type { SubpageKind, SubpageText } from '@/lib/services/category-image-extractor.service';
 import { LLM_INPUT_BUDGET_CHARS, truncateForLlm } from '@/lib/utils/compact-html';
@@ -125,20 +124,6 @@ export function formatPagesForPrompt(pages: readonly PromptPage[], budget = LLM_
       ].join('\n');
     })
     .join('\n\n');
-}
-
-/** グッズの品目をそろえる。name の無い品目は捨て、販売方法は決まった値だけを受け付ける (それ以外は null) */
-export function toGoodsItems(value: unknown): SubpageGoodsItem[] | null {
-  if (!Array.isArray(value)) return null;
-  const items: SubpageGoodsItem[] = [];
-  for (const raw of value) {
-    if (!isRecord(raw)) continue;
-    const name = toOptionalString(raw.name);
-    if (!name) continue;
-    const sales = GoodsSalesSchema.safeParse(toOptionalString(raw.sales));
-    items.push({ name, price: toOptionalString(raw.price) ?? null, sales: sales.success ? sales.data : null });
-  }
-  return items.length > 0 ? items : null;
 }
 
 /** LLM の応答の JSON を読む (前後の説明やコードブロックが付いていても読む)。読めなければ例外 */
