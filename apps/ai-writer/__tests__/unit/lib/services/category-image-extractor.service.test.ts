@@ -392,15 +392,17 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
       <p>${'イベントの説明。'.repeat(40)}</p>
       <ul class="other-events">
         <li><a href="/collaboration/other"><img src="/img/other-event.jpg"></a></li>
-        <li><a href="https://shop.example.com/item/1"><span><img src="/img/shop-banner.jpg"></span></a></li>
+        <li><a href="/collaboration/other2/"><span><img src="/img/other-event2.jpg"></span></a></li>
       </ul>
       <p>■コラボメニュー・ノベルティ</p><p><img src="/img/menu1.jpg"></p>
       <p><a href="/img/menu2.jpg"><img src="/img/plugins/lazy_placeholder.gif" data-src="/img/menu2.jpg"></a></p>
-      <p>■コラボグッズ・ノベルティ</p><p><a href="#goods"><img src="/img/goods.jpg"></a></p>
+      <p>■コラボグッズ・ノベルティ</p><p><a href="/collaboration/event1/#goods"><img src="/img/goods.jpg"></a></p>
+      <p><a href="https://shop.example.net/item/1"><img src="/img/goods-shop.jpg"></a></p>
+      <p><a href="javascript:void(0)"><img src="/img/goods-zoom.jpg"></a></p>
     </article></div>
     <footer><img src="/img/site-footer.jpg"></footer>
   </body></html>`;
-  const BODY_IMAGES = ['menu1', 'menu2', 'goods'].map((name) => `https://www.example.com/img/${name}.jpg`);
+  const BODY_IMAGES = ['menu1', 'menu2', 'goods', 'goods-shop', 'goods-zoom'].map((name) => `https://www.example.com/img/${name}.jpg`);
 
   it('一覧にあるホストでは、画像の無いカテゴリすべてに本文ブロックの画像を渡す (見出しの文字では振り分けない。他のページへのリンクの画像は除く)', async () => {
     const service = new CategoryImageExtractorService(loaderWith(['Example.com']));

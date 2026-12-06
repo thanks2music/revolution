@@ -121,13 +121,15 @@ export function withoutUnsortedImages(images: CategoryImages): CategoryImages {
   return result;
 }
 
+const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '');
+
 /** 画像のファイルの拡張子 (拡大の画像へのリンクを見分ける) */
 const IMAGE_FILE = /\.(?:jpe?g|png|gif|webp|avif|svg)$/i;
 
 /**
- * 他のページへのリンクに入った画像を除いた HTML。本文ブロックに並ぶ他のイベントの一覧や関連記事の画像を、
- * このイベントの品目の画像として渡さないため。拡大の画像へのリンク (`<a href="a.jpg"><img></a>`) と、同じページの
- * 中へのリンクは残す
+ * 同じサイトの他のページへのリンクに入った画像を除いた HTML。本文ブロックに並ぶ他のイベントの一覧や関連記事の画像を、
+ * このイベントの品目の画像として渡さないため。拡大の画像へのリンク (`<a href="a.jpg"><img></a>`)、同じページの中への
+ * リンク、他のサイト (通販の商品ページなど) へのリンク、`javascript:` などのリンクは残す
  */
 export function withoutLinkedPageImages(html: string, pageUrl: string): string {
   const $ = cheerio.load(html);
@@ -141,8 +143,8 @@ export function withoutLinkedPageImages(html: string, pageUrl: string): string {
     } catch {
       return;
     }
-    if (IMAGE_FILE.test(target.pathname)) return;
-    if (target.origin === page.origin && target.pathname === page.pathname) return;
+    if (target.origin !== page.origin || IMAGE_FILE.test(target.pathname)) return;
+    if (withoutTrailingSlash(target.pathname) === withoutTrailingSlash(page.pathname)) return;
     $link.find('img').remove();
   });
   return $('body').html() ?? '';

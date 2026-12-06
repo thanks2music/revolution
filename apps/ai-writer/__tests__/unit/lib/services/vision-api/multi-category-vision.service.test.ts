@@ -299,6 +299,18 @@ describe('callVisionApiForAllCategories', () => {
     expect(calls).toEqual([{ category: 'menu', usage: spent, imageCount: 1, partCount: 1 }]);
   });
 
+  it('reports a call that threw without a reason as failed, not as a success', async () => {
+    const service = new FakeVisionService({ responses: { menu: { kind: 'failure', error: undefined } } });
+
+    const { perCategory, calls } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
+      prepareImages,
+      categories: ['menu'],
+    });
+
+    expect(perCategory.menu.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it('records a call without usage when the provider reported none', async () => {
     const service = new FakeVisionService();
     const { calls } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {

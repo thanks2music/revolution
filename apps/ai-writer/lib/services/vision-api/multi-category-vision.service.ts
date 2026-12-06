@@ -121,9 +121,9 @@ export async function callVisionApiForAllCategories(
     const category = VISION_CATEGORIES[idx];
     if (entry.status === 'fulfilled') {
       const { result, skipped, failed, imageCount, partCount } = entry.value;
-      if (failed !== undefined) {
-        perCategory[category] = { ok: false, error: errorMessage(failed) };
-        const usage = visionUsageOf(failed);
+      if (failed) {
+        perCategory[category] = { ok: false, error: errorMessage(failed.error) };
+        const usage = visionUsageOf(failed.error);
         if (usage) calls.push({ category, usage, imageCount: imageCount ?? 0, partCount: partCount ?? 0 });
         return;
       }
@@ -150,8 +150,8 @@ export async function callVisionApiForAllCategories(
 interface CategoryCallResult {
   result?: VisionExtractionResult;
   skipped?: string;
-  /** The model call threw (the images were prepared). Kept so that what it spent is still counted */
-  failed?: unknown;
+  /** The model call threw (the images were prepared). The error is kept so that what it spent is still counted */
+  failed?: { error: unknown };
   imageCount?: number;
   partCount?: number;
 }
@@ -183,7 +183,7 @@ async function callOneCategory(
     });
     return { result, ...counts };
   } catch (error) {
-    return { failed: error, ...counts };
+    return { failed: { error }, ...counts };
   }
 }
 
