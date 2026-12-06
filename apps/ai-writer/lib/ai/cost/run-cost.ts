@@ -12,7 +12,7 @@ import { Sentry } from '@/lib/observability/sentry';
 import { loadCostAlerts, type CostAlerts } from './cost-alerts';
 import type { CostTrackerService } from './cost-tracker.service';
 import { buildRunCostRecord, toJpy, type RunCostInput, type RunCostRecord } from './run-cost-record';
-import type { RunCostReport } from './run-cost-report';
+import type { RunCostReport, VisionCap } from './run-cost-report';
 import { RunCostStore, type MonthAfterRun } from './run-cost-store';
 
 export interface RunCostDeps {
@@ -40,16 +40,17 @@ export function currentRuntime(env: NodeJS.ProcessEnv = process.env): RunCostRec
  */
 export async function recordRunCost(
   tracker: CostTrackerService,
-  input: Omit<RunCostInput, 'steps'>,
+  { visionCapped, ...input }: Omit<RunCostInput, 'steps' | 'visionCapped'> & { visionCapped?: VisionCap },
   deps: RunCostDeps = firestoreDeps
 ): Promise<RunCostReport | undefined> {
   if (!tracker.hasUsage()) return undefined;
-  const record = buildRunCostRecord({ ...input, steps: tracker.getSummary().steps });
+  const record = buildRunCostRecord({ ...input, visionCapped: !!visionCapped, steps: tracker.getSummary().steps });
   const report: RunCostReport = {
     runJpy: toJpy(record.totalUsd),
     visionJpy: toJpy(record.visionUsd),
     crossedJpy: [],
     runWarning: false,
+    ...(visionCapped ? { visionCapped } : {}),
   };
 
   const where = { mode: record.mode, month: record.month };

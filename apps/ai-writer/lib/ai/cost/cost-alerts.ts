@@ -11,6 +11,8 @@ const costAlertsFileSchema = z
     monthly_thresholds_jpy: z.array(positiveYen),
     /** One run (article AI + Vision) above this (JPY) adds a warning to the run's notification */
     run_warning_jpy: positiveYen,
+    /** Vision's month-to-date total (JPY) at which Vision is no longer called this month. Absent: no cap */
+    monthly_vision_cap_jpy: positiveYen.optional(),
   })
   .strict();
 
@@ -18,6 +20,8 @@ export interface CostAlerts {
   /** Ascending, without duplicates */
   monthlyThresholdsJpy: number[];
   runWarningJpy: number;
+  /** Absent when there is no cap */
+  monthlyVisionCapJpy?: number;
 }
 
 /**
@@ -29,6 +33,7 @@ export function parseCostAlerts(yamlText: string): CostAlerts {
   return {
     monthlyThresholdsJpy: [...new Set(file.monthly_thresholds_jpy)].sort((a, b) => a - b),
     runWarningJpy: file.run_warning_jpy,
+    ...(file.monthly_vision_cap_jpy !== undefined ? { monthlyVisionCapJpy: file.monthly_vision_cap_jpy } : {}),
   };
 }
 

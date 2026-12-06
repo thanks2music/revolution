@@ -73,6 +73,24 @@ describe('recordRunCost', () => {
     });
   });
 
+  it('stores and reports a run whose Vision was stopped by the monthly cap', async () => {
+    const stored: RunCostRecord[] = [];
+    const visionCapped = { monthVisionJpy: 320, capJpy: 300 };
+    const report = await recordRunCost(
+      trackerWithUsage(),
+      { ...input, visionCapped },
+      {
+        loadAlerts: () => ({ monthlyThresholdsJpy: [], runWarningJpy: 1_000 }),
+        record: async record => {
+          stored.push(record);
+          return { monthTotalUsd: 1, crossedJpy: [] };
+        },
+      },
+    );
+    expect(stored[0].visionCapped).toBe(true);
+    expect(report?.visionCapped).toEqual(visionCapped);
+  });
+
   it('warns when the run cost more than the warning amount', async () => {
     const report = await recordRunCost(trackerWithUsage(), input, {
       loadAlerts: () => ({ monthlyThresholdsJpy: [], runWarningJpy: 0.0001 }),
@@ -199,6 +217,14 @@ describe('mergeRunCosts', () => {
         { ...second, runJpy: 20, visionJpy: 2, monthJpy: 130, crossedJpy: [] },
       ]),
     ).toMatchObject({ runJpy: 30, visionJpy: 3, monthJpy: 130, crossedJpy: [100] });
+  });
+
+  it('keeps a Vision stopped by the cap visible, the later run winning', () => {
+    const early = { monthVisionJpy: 300, capJpy: 300 };
+    const late = { monthVisionJpy: 310, capJpy: 300 };
+    expect(mergeRunCosts([{ ...first, visionCapped: early }, second])?.visionCapped).toEqual(early);
+    expect(mergeRunCosts([{ ...first, visionCapped: early }, { ...second, visionCapped: late }])?.visionCapped).toEqual(late);
+    expect(mergeRunCosts([first, second])).not.toHaveProperty('visionCapped');
   });
 
   it('keeps the month the costs were added to', () => {

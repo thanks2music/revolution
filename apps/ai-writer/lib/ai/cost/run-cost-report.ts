@@ -25,6 +25,14 @@ export interface RunCostReport {
   recordFailed?: boolean;
   /** The alert amounts could not be read: the cost was stored, but no threshold or warning was checked */
   alertsUnavailable?: boolean;
+  /** Vision was not called because its month-to-date total had reached the cap */
+  visionCapped?: VisionCap;
+}
+
+/** Why Vision was stopped: its month-to-date total (JPY, before the run) and the cap */
+export interface VisionCap {
+  monthVisionJpy: number;
+  capJpy: number;
 }
 
 /**
@@ -39,6 +47,7 @@ function mergeTwo(first: RunCostReport, second: RunCostReport): RunCostReport {
   const recordFailed = first.recordFailed || second.recordFailed;
   const alertsUnavailable = first.alertsUnavailable || second.alertsUnavailable;
   const month = second.month ?? first.month;
+  const visionCapped = second.visionCapped ?? first.visionCapped;
   // Across midnight at a month's end, the earlier run's thresholds belong to the month that ended: they are
   // dropped rather than shown and marked as announced in the new month
   const firstCrossed = first.month && second.month && first.month !== second.month ? [] : first.crossedJpy;
@@ -53,5 +62,6 @@ function mergeTwo(first: RunCostReport, second: RunCostReport): RunCostReport {
     runWarningJpy: second.runWarningJpy ?? first.runWarningJpy,
     ...(recordFailed ? { recordFailed } : {}),
     ...(alertsUnavailable ? { alertsUnavailable } : {}),
+    ...(visionCapped ? { visionCapped } : {}),
   };
 }

@@ -214,6 +214,18 @@ describe('the cost of a scheduled run', () => {
     expect(text(message)).toContain('費用の段階の設定を読めませんでした');
     expect(attention).toBe(true);
   });
+  it('a URL whose Vision was stopped by the monthly cap needs a person and is marked on its line', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({
+        items: [
+          { url: 'u', registered: false, outcome: 'pr', cost: { ...cost, visionCapped: { monthVisionJpy: 300, capJpy: 300 } } },
+        ],
+      }),
+      CLOUD,
+    );
+    expect(attention).toBe(true);
+    expect(text(message)).toContain('Vision を予算の上限で止めました (今月の Vision ¥300 / 上限 ¥300)');
+  });
 });
 
 describe('links to the next step', () => {

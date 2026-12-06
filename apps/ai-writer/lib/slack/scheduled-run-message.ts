@@ -22,7 +22,7 @@ import {
 import { toJstDateString } from '../utils/date';
 import type { SlackConfig } from './config';
 import { mergeRunCosts } from '../ai/cost/run-cost-report';
-import { costAlertLines, crossedText, monthAlertLines, monthCostText, runCostText, runWarningText } from './cost-lines';
+import { costAlertLines, crossedText, monthAlertLines, monthCostText, runAlertLines, runCostText } from './cost-lines';
 import { safe, type SlackMessage } from './messages';
 
 const STOP_LABEL: Record<StopReason, string> = {
@@ -111,8 +111,7 @@ function itemLine(item: RunItem, dryRun: boolean): string {
   if (item.cost) {
     lines.push(`💰 ${runCostText(item.cost)}`);
     // The month's lines are shown once for the whole run (below the summary)
-    const warning = runWarningText(item.cost);
-    if (warning) lines.push(warning);
+    lines.push(...runAlertLines(item.cost));
   }
   if (item.givenUpReason) {
     lines.push(`🛑 ${safe(item.givenUpReason, 200)}`);

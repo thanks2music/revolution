@@ -148,6 +148,7 @@ Claude などが非対話で実行する場合、1Password のロック解除を
 **費用の記録**: AI を呼んだ実行は、どのモード (`--dry-run`・`--local` を含む) でも、その費用を Firestore (`ai_writer_run_costs` と月の累計 `ai_writer_cost_months`) に記録する。
 月の累計が段階を超えた時と、1 回の実行が警告の額を超えた時は、通知に行が付く (額は Templates の `config/cost-alerts.yaml`)。
 段階を通知済みにするのは Slack に届いた後なので、`pnpm debug:mdx:raw` で超えた段階は、次に通知を送る実行で知らされる。
+Vision の今月の累計が上限 (同じファイルの `monthly_vision_cap_jpy`。無ければ上限なし) に届くと、その月は Vision を呼ばず、画像と決まった文章で書く。通知にはそう書いた行が付く。翌月に `--update` で書き直せる。
 集計は `pnpm cost:report` (今月) / `pnpm cost:report --month YYYY-MM` / `pnpm cost:report --post-id <post_id>` (記事の費用。作成と更新だけを数える)。
 
 **コマンドライン引数**

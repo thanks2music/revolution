@@ -173,6 +173,8 @@ import {
   type CostTrackerService,
 } from '@/lib/ai/cost';
 import { currentRuntime, recordRunCost } from '@/lib/ai/cost/run-cost';
+import type { VisionCap } from '@/lib/ai/cost/run-cost-report';
+import { visionCapReached } from '@/lib/ai/cost/vision-budget';
 import type { RunCostReport } from '@/lib/ai/cost/run-cost-report';
 import { runMode, runOutcome } from '@/lib/ai/cost/run-cost-record';
 import { buildCategories } from '@/lib/utils/category-builder';
@@ -433,6 +435,12 @@ export interface MdxGenerationResult {
 /**
  * vision-api step の結果。Vision の結果を本文に使ったかは `merged` で分かる。
  */
+/** What the run learned on the way that every result reports (the writing scope, the Vision cap) */
+interface RunJudgements {
+  writingScope?: WritingScopeVerdict;
+  visionCapped?: VisionCap;
+}
+
 interface VisionStepResult {
   /** Vision を呼んだか */
   called: boolean;
@@ -443,6 +451,8 @@ interface VisionStepResult {
   fallbackLevel?: FallbackLevelType;
   /** Coming Soon の画像から品目を作ったカテゴリがあり、その結果を捨てたか */
   hallucinationDetected?: boolean;
+  /** Vision の月の予算の上限に届いたため、呼ばなかった */
+  budgetCapped?: VisionCap;
   /** Vision の結果で抽出結果を埋めたか (レベル A のときだけ) */
   merged: boolean;
   /** 埋めた内容 */
@@ -499,7 +509,7 @@ export class ArticleGenerationMdxService {
   async generateMdxFromRSS(request: MdxGenerationRequest): Promise<MdxGenerationResult> {
     // 書く対象の判定は途中で決まり、その後の返り値はどれも (スキップ・失敗・成功) 判定を持つ。
     // 返り値ごとに足す代わりに、ここで付ける
-    const judged: { writingScope?: WritingScopeVerdict } = {};
+    const judged: RunJudgements = {};
     // 費用は実行ごとに 1 つのトラッカーへ集め、結果が出た後に記録する (どの返り値でも同じ所で記録するため)
     const costTracker = createCostTracker(request.rssItem.link);
     const generated = await this.generate(request, judged, costTracker);
@@ -512,13 +522,14 @@ export class ArticleGenerationMdxService {
       sourceUrl: request.rssItem.link,
       postId: result.details?.postId ?? request.update?.fields.postId,
       workSlug: result.details?.workSlug,
+      visionCapped: judged.visionCapped,
     });
     return cost ? { ...result, cost } : result;
   }
 
   private async generate(
     request: MdxGenerationRequest,
-    judged: { writingScope?: WritingScopeVerdict },
+    judged: RunJudgements,
     costTracker: CostTrackerService
   ): Promise<MdxGenerationResult> {
     const { rssItem, dryRun = false, localOnly = false, update, sourceOverride } = request;
@@ -1012,6 +1023,7 @@ export class ArticleGenerationMdxService {
         );
         detailedExtraction = visionStep.extraction;
         visionApiResult = visionStep.result;
+        if (visionStep.result.budgetCapped) judged.visionCapped = visionStep.result.budgetCapped;
       }
 
       // ノベルティ名が書けないときは、画像があってもノベルティの節を書かせない。本文の LLM は画像の数で
@@ -1023,6 +1035,7 @@ export class ArticleGenerationMdxService {
         categoryImages &&
         categoryImages.novelty.length > 0 &&
         isEmptyList(detailedExtraction?.ノベルティ名) &&
+        !visionApiResult.budgetCapped &&
         !skipsVision(
           selectionResult.primary_official_url,
           (await getConfigLoaderService().loadStoreUrlPatterns()).vision_skip_hosts,
@@ -2733,6 +2746,15 @@ export class ArticleGenerationMdxService {
     // Vision を呼ばないサイト (Templates の store-url-patterns.yaml の vision_skip_hosts)。品名の無い節は汎用の文章と画像で書く
     if (skipsVision(officialUrl, (await getConfigLoaderService().loadStoreUrlPatterns()).vision_skip_hosts)) {
       console.log(`${ctx} Vision を呼ばないサイトのため、Vision API をスキップ (${officialUrl})`);
+      return unchanged;
+    }
+    // 月の予算の上限 (Templates の cost-alerts.yaml)。届いていたら、Vision を呼ばないサイトと同じく画像と決まった文章で書く
+    const cap = await visionCapReached();
+    if (cap) {
+      console.warn(
+        `${ctx} 🛑 Vision の今月の累計 ¥${cap.monthVisionJpy.toFixed(0)} が上限 ¥${cap.capJpy} に届いたため、Vision API をスキップ`
+      );
+      result.budgetCapped = cap;
       return unchanged;
     }
 

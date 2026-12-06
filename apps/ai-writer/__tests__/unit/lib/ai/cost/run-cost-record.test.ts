@@ -99,7 +99,24 @@ describe('buildRunCostRecord', () => {
     });
     expect(record).not.toHaveProperty('postId');
     expect(record).not.toHaveProperty('workSlug');
+    expect(record).not.toHaveProperty('visionCapped');
     expect(Object.values(record)).not.toContain(undefined);
+  });
+});
+
+describe('buildRunCostRecord (Vision cap)', () => {
+  it('marks a run whose Vision was stopped by the monthly cap', () => {
+    const record = buildRunCostRecord({
+      at: new Date('2026-12-06T03:00:00Z'),
+      mode: 'create',
+      outcome: 'pr',
+      runtime: 'local',
+      sourceUrl: 'https://example.com/a',
+      visionCapped: true,
+      steps: [step('detail-extraction', 0.01)],
+    });
+    expect(record.visionCapped).toBe(true);
+    expect(record.visionUsd).toBe(0);
   });
 });
 
