@@ -1,0 +1,54 @@
+/**
+ * The cost lines of the run notifications (pure). Amounts are estimates in JPY (`lib/ai/cost/`).
+ *
+ * @module lib/slack/cost-lines
+ */
+import type { RunCostReport } from '../ai/cost/run-cost-report';
+
+/** `¥0.42` / `¥12.3` / `¥1,234` (small amounts keep their decimals, so a cheap run does not read as free) */
+export function formatYen(jpy: number): string {
+  if (jpy < 10) return `¥${jpy.toFixed(2)}`;
+  if (jpy < 100) return `¥${jpy.toFixed(1)}`;
+  return `¥${Math.round(jpy).toLocaleString('en-US')}`;
+}
+
+/** `¥12.3 (Vision ¥4.5)` */
+export function runCostText(cost: Pick<RunCostReport, 'runJpy' | 'visionJpy'>): string {
+  return `${formatYen(cost.runJpy)} (Vision ${formatYen(cost.visionJpy)})`;
+}
+
+/** The month total, or why it is unknown */
+export function monthCostText(cost: Pick<RunCostReport, 'monthJpy' | 'recordFailed'>): string {
+  if (cost.recordFailed || cost.monthJpy === undefined) return '今月の累計: 不明 (費用を記録できませんでした)';
+  return `今月の累計: ${formatYen(cost.monthJpy)}`;
+}
+
+/** The monthly thresholds reached and not announced yet. Empty when none */
+export function crossedText(crossedJpy: readonly number[]): string | undefined {
+  if (crossedJpy.length === 0) return undefined;
+  return `💸 今月の累計が ${crossedJpy.map(formatYen).join('・')} を超えました`;
+}
+
+/** The per-run warning. Empty when the run stayed under it */
+export function runWarningText(cost: Pick<RunCostReport, 'runJpy' | 'runWarning' | 'runWarningJpy'>): string | undefined {
+  if (!cost.runWarning) return undefined;
+  const limit = cost.runWarningJpy !== undefined ? ` (${formatYen(cost.runWarningJpy)}) ` : ' ';
+  return `⚠️ 1 回の実行の費用 ${formatYen(cost.runJpy)} が警告の額${limit}を超えました`;
+}
+
+export const RECORD_FAILED_TEXT = '⚠️ 費用を記録できませんでした (今月の累計と段階の知らせが抜けます)';
+export const ALERTS_UNAVAILABLE_TEXT = '⚠️ 費用の段階の設定を読めませんでした (段階と 1 回の警告を判定していません)';
+
+/** Lines about the month: thresholds reached, a cost not stored, no alert amounts */
+export function monthAlertLines(cost: RunCostReport): string[] {
+  const lines = [crossedText(cost.crossedJpy)];
+  if (cost.recordFailed) lines.push(RECORD_FAILED_TEXT);
+  if (cost.alertsUnavailable) lines.push(ALERTS_UNAVAILABLE_TEXT);
+  return lines.filter((line): line is string => line !== undefined);
+}
+
+/** Every line that should catch the eye: the month's lines and a run over the warning */
+export function costAlertLines(cost: RunCostReport): string[] {
+  const warning = runWarningText(cost);
+  return warning ? [...monthAlertLines(cost), warning] : monthAlertLines(cost);
+}

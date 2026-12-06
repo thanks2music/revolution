@@ -21,6 +21,8 @@ import {
 } from '../scheduled/summary';
 import { toJstDateString } from '../utils/date';
 import type { SlackConfig } from './config';
+import { mergeRunCosts } from '../ai/cost/run-cost-report';
+import { costAlertLines, crossedText, monthAlertLines, monthCostText, runCostText, runWarningText } from './cost-lines';
 import { safe, type SlackMessage } from './messages';
 
 const STOP_LABEL: Record<StopReason, string> = {
@@ -86,9 +88,17 @@ function hasFailure(summary: ScheduledRunSummary): boolean {
   );
 }
 
+/**
+ * The month reached a cost threshold, one URL cost more than the per-run warning, or the cost could not be
+ * stored or checked (otherwise the month total stops counting with nobody called)
+ */
+function hasCostAlert(summary: ScheduledRunSummary): boolean {
+  return summary.items.some(item => item.cost && costAlertLines(item.cost).length > 0);
+}
+
 /** A run that leaves something for a person to do */
 export function needsAttention(summary: ScheduledRunSummary): boolean {
-  return prCountOf(summary) > 0 || hasFailure(summary) || summary.feedErrors.length > 0;
+  return prCountOf(summary) > 0 || hasFailure(summary) || summary.feedErrors.length > 0 || hasCostAlert(summary);
 }
 
 function itemLine(item: RunItem, dryRun: boolean): string {
@@ -98,6 +108,12 @@ function itemLine(item: RunItem, dryRun: boolean): string {
   const lines = [`${label}${registered}  ${safe(item.title ?? item.url, 80)}`, safe(item.url, 300)];
   if (item.outcome === 'pr' && item.prUrl) lines.push(`PR: ${safe(item.prUrl, 300)}`);
   if (item.outcome !== 'pr' && item.reason) lines.push(`理由: ${safe(item.reason, 300)}`);
+  if (item.cost) {
+    lines.push(`💰 ${runCostText(item.cost)}`);
+    // The month's lines are shown once for the whole run (below the summary)
+    const warning = runWarningText(item.cost);
+    if (warning) lines.push(warning);
+  }
   if (item.givenUpReason) {
     lines.push(`🛑 ${safe(item.givenUpReason, 200)}`);
   } else if (item.nextAttemptAt) {
@@ -117,11 +133,14 @@ export function buildScheduledRunMessage(
   const mention = attention && config.mentionUserId ? `<@${config.mentionUserId}> ` : '';
   const envLabel = config.runtime === 'cloud-run' ? 'production' : 'local';
   const count = (outcome: RunItem['outcome']) => summary.items.filter(item => item.outcome === outcome).length;
+  const cost = mergeRunCosts(summary.items.map(item => item.cost));
+  const crossed = cost ? crossedText(cost.crossedJpy) : undefined;
 
   const text =
     `${mention}${hasFailure(summary) ? '❌' : '🗓️'} [${envLabel}]${summary.dryRun ? ' [dry-run]' : ''} 定期実行: ` +
     `${summary.dryRun ? '記事にできる' : 'PR'} ${count('pr')} 本・スキップ ${count('skipped')} 件・詳細未発表 ${count('unannounced')} 件・失敗 ${count('failure')} 件` +
-    ` (候補 ${summary.candidateCount} 件のうち ${summary.items.length} 件を試した)`;
+    ` (候補 ${summary.candidateCount} 件のうち ${summary.items.length} 件を試した)` +
+    (crossed ? ` ${crossed}` : '');
 
   const blocks: Array<Record<string, unknown>> = [{ type: 'section', text: { type: 'mrkdwn', text } }];
 
@@ -132,6 +151,10 @@ export function buildScheduledRunMessage(
   for (const error of summary.feedErrors) notes.push(`読めなかったフィード: ${safe(error, 300)}`);
   if (summary.items.length === 0 && !summary.stopReason && summary.feedErrors.length === 0) {
     notes.push('試す候補がありませんでした');
+  }
+  if (cost) {
+    notes.push(`💰 この回の費用 (見積り): ${runCostText(cost)} · ${monthCostText(cost)}`);
+    notes.push(...monthAlertLines(cost));
   }
   if (notes.length > 0) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: notes.join('\n') } });

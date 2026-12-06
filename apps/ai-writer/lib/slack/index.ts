@@ -34,11 +34,13 @@ export {
  * - ローカル: warn ログを 1 行出して skip する (op run を通さない実行は正常な使い方)
  * - Cloud Run: 注入漏れなので Sentry へ warning を出す。失敗通知が届かないこと自体に
  *   気づけるようにするため (warning はメール通知の対象外。Sentry の定期まとめで拾われる)
+ *
+ * @returns 届いた時だけ `true` (費用の段階を通知済みにするかの判断に使う。Slack の必須確認 10)
  */
 async function sendToSlack(
   env: NodeJS.ProcessEnv,
   build: (config: SlackConfig) => { message: SlackMessage; channel: string }
-): Promise<void> {
+): Promise<boolean> {
   try {
     const config = readSlackConfig(env);
     if (!config) {
@@ -53,16 +55,17 @@ async function sendToSlack(
       } else {
         console.warn(`[Slack] ${missing} が未設定 (op:// のままを含む) のため通知をスキップします`);
       }
-      return;
+      return false;
     }
     const { message, channel } = build(config);
-    await postSlackMessage({ token: config.token, channel }, message);
+    return await postSlackMessage({ token: config.token, channel }, message);
   } catch (error) {
     // 組み立て側の想定外の例外も呼び出し元へ伝播させない
     console.error(
       '[Slack] 通知の準備中にエラーが発生しました:',
       error instanceof Error ? error.message : String(error)
     );
+    return false;
   }
 }
 
@@ -74,8 +77,8 @@ async function sendToSlack(
 export async function notifyPipelineResult(
   notification: PipelineNotification,
   env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
-  await sendToSlack(env, config => ({
+): Promise<boolean> {
+  return sendToSlack(env, config => ({
     message: buildPipelineMessage(notification, config),
     channel: config.channel,
   }));
@@ -90,8 +93,8 @@ export async function notifyPipelineResult(
 export async function notifyScheduledRun(
   summary: ScheduledRunSummary,
   env: NodeJS.ProcessEnv = process.env
-): Promise<void> {
-  await sendToSlack(env, config => {
+): Promise<boolean> {
+  return sendToSlack(env, config => {
     const { message, attention } = buildScheduledRunMessage(summary, config, scheduledRunLinks(env));
     return { message, channel: attention ? config.channel : (config.devChannel ?? config.channel) };
   });

@@ -159,6 +159,63 @@ describe('buildScheduledRunMessage', () => {
   });
 });
 
+describe('the cost of a scheduled run', () => {
+  const cost = { runJpy: 20, visionJpy: 5, monthJpy: 500, crossedJpy: [], runWarning: false, runWarningJpy: 100 };
+
+  it('shows each URL and the run total, without a mention for a quiet run', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({
+        candidateCount: 2,
+        items: [
+          { url: 'u1', registered: false, outcome: 'skipped', cost: { ...cost, monthJpy: 480 } },
+          { url: 'u2', registered: false, outcome: 'unannounced', cost },
+          { url: 'u3', registered: false, outcome: 'skipped' },
+        ],
+      }),
+      CLOUD,
+    );
+    expect(attention).toBe(false);
+    expect(text(message)).toContain('💰 ¥20.0 (Vision ¥5.00)');
+    expect(text(message)).toContain('この回の費用 (見積り): ¥40.0 (Vision ¥10.0) · 今月の累計: ¥500');
+  });
+
+  it('a monthly threshold crossed needs a person and is in the summary line', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'skipped', cost: { ...cost, crossedJpy: [400] } }] }),
+      CLOUD,
+    );
+    expect(attention).toBe(true);
+    expect(message.text).toContain('💸 今月の累計が ¥400 を超えました');
+  });
+
+  it('a URL over the per-run warning needs a person and is marked on its line', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'skipped', cost: { ...cost, runJpy: 150, runWarning: true } }] }),
+      CLOUD,
+    );
+    expect(attention).toBe(true);
+    expect(text(message)).toContain('1 回の実行の費用 ¥150 が警告の額 (¥100) を超えました');
+  });
+
+  it('says when a cost could not be stored, and calls a person (the month stops counting otherwise)', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'skipped', cost: { ...cost, monthJpy: undefined, recordFailed: true } }] }),
+      CLOUD,
+    );
+    expect(text(message)).toContain('費用を記録できませんでした (今月の累計と段階の知らせが抜けます)');
+    expect(attention).toBe(true);
+  });
+
+  it('says when the alert amounts could not be read, and calls a person', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'skipped', cost: { ...cost, alertsUnavailable: true } }] }),
+      CLOUD,
+    );
+    expect(text(message)).toContain('費用の段階の設定を読めませんでした');
+    expect(attention).toBe(true);
+  });
+});
+
 describe('links to the next step', () => {
   it('ends the message with the open article PRs and the registered-URL page', () => {
     const { message } = buildScheduledRunMessage(summary(), CLOUD, {

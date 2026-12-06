@@ -62,9 +62,9 @@ describe('notifyScheduledRun', () => {
     expect(body.text.startsWith('<@U0000000001>')).toBe(true);
   });
 
-  it('a quiet run goes to the dev channel without a mention', async () => {
+  it('a quiet run goes to the dev channel without a mention, and says it arrived', async () => {
     const fetchMock = mockFetchOk();
-    await notifyScheduledRun(summary('skipped'), ENV);
+    await expect(notifyScheduledRun(summary('skipped'), ENV)).resolves.toBe(true);
     const body = sentBody(fetchMock);
     expect(body.channel).toBe('CDEV');
     expect(body.text).not.toContain('<@');
@@ -80,7 +80,7 @@ describe('notifyScheduledRun', () => {
 
   it('sends nothing and does not throw without a token', async () => {
     const fetchMock = mockFetchOk();
-    await expect(notifyScheduledRun(summary('failure'), {} as NodeJS.ProcessEnv)).resolves.toBeUndefined();
+    await expect(notifyScheduledRun(summary('failure'), {} as NodeJS.ProcessEnv)).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -88,6 +88,6 @@ describe('notifyScheduledRun', () => {
     global.fetch = jest.fn(async () => {
       throw new Error('network down');
     }) as unknown as typeof global.fetch;
-    await expect(notifyScheduledRun(summary('failure'), ENV)).resolves.toBeUndefined();
+    await expect(notifyScheduledRun(summary('failure'), ENV)).resolves.toBe(false);
   });
 });

@@ -283,6 +283,48 @@ describe('buildPipelineMessage', () => {
   });
 });
 
+describe('buildPipelineMessage の費用', () => {
+  const success: PipelineNotification = {
+    outcome: 'success',
+    entrypoint: 'cli',
+    sourceUrl: 'https://example.com/a',
+    mode: 'pr',
+    prUrl: 'https://github.com/x/y/pull/1',
+  };
+  const cost = { runJpy: 12.34, visionJpy: 4.5, monthJpy: 1234, crossedJpy: [], runWarning: false, runWarningJpy: 50 };
+
+  it('この実行と今月の累計を載せる', () => {
+    const message = buildPipelineMessage({ ...success, cost }, LOCAL);
+    expect(blocksText(message)).toContain('*費用 (見積り)*\\n¥12.3 (Vision ¥4.50)\\n今月の累計: ¥1,234');
+    expect(message.text).not.toContain('💸');
+  });
+
+  it('段階を超えた時は要約 (通知に出る text) にも載せる', () => {
+    const message = buildPipelineMessage({ ...success, cost: { ...cost, crossedJpy: [1000] } }, LOCAL);
+    expect(message.text).toContain('💸 今月の累計が ¥1,000 を超えました');
+  });
+
+  it('警告の額を超えた時と、記録に失敗した時は、その旨を載せる', () => {
+    const message = buildPipelineMessage(
+      { ...success, cost: { ...cost, runJpy: 60, runWarning: true, monthJpy: undefined, recordFailed: true } },
+      LOCAL
+    );
+    const text = blocksText(message);
+    expect(text).toContain('警告の額 (¥50.0) を超えました');
+    expect(text).toContain('今月の累計: 不明');
+    expect(text).toContain('費用を記録できませんでした');
+  });
+
+  it('AI を呼ばなかった実行には費用の欄を出さない', () => {
+    expect(blocksText(buildPipelineMessage(success, LOCAL))).not.toContain('費用');
+  });
+
+  it('戻り値の費用を通知へ写す', () => {
+    const notification = pipelineNotificationFromResult({ success: true, cost }, { entrypoint: 'cli', sourceUrl: 'u' });
+    expect(notification.cost).toBe(cost);
+  });
+});
+
 describe('pipelineNotificationFromResult', () => {
   const context = {
     entrypoint: 'cli' as const,
