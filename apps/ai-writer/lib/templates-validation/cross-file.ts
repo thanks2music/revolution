@@ -233,7 +233,8 @@ function checkCharacterMaster(layout: TemplatesLayout, valid: ValidDictionaries)
     Object.values(mergeTitleMappings(hand, generated).titles).map((value) => (typeof value === 'string' ? value : value.slug))
   );
   const file = configDocPath(layout, CHARACTER_MASTER_FILE);
-  return master.works.flatMap((work, i) =>
+  // Layer B keeps the parsed document, not the schema's output: an empty file (`works:`) is still null here
+  return (master.works ?? []).flatMap((work, i) =>
     work.slugs
       .filter((slug) => !slugs.has(slug))
       .map((slug) => ({

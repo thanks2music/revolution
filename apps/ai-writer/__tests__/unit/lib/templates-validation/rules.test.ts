@@ -258,6 +258,12 @@ describe('checkCrossFile (layer C)', () => {
     ]);
   });
 
+  it('accepts an empty character master (`works:` only, null in the parsed document)', () => {
+    const files = validDocs();
+    files['character-master.yaml'] = { works: null };
+    expect(crossFile(files).filter((issue) => issue.rule.startsWith('character/'))).toEqual([]);
+  });
+
   it('does not run on a dictionary that failed its schema (layer B reports it)', () => {
     const files = validDocs();
     files['title-romaji-mapping.yaml'] = { titles: { 作品A: { slug: 'BAD' }, 作品B: { slug: 'BAD' } } };

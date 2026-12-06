@@ -60,7 +60,8 @@ export function visionReadsText(cost: Pick<RunCostReport, 'visionReads'>): strin
   const line = `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
   const unconfirmed = describeUnconfirmedCharacters(cost.visionReads);
   if (!unconfirmed) return line;
-  // the names come from images: escape them, cut first so that an entity is not cut in half
+  // the names come from images: escape them, cut first so that an entity is not cut in half. No redaction
+  // (redactSecrets lives in messages.ts, which imports this file): a name read from an image carries no secret
   return `${line}\n⚠️ 名前の辞書にも公式の文章にも無いキャラクター名: ${escapeSlackText(truncate(unconfirmed, UNCONFIRMED_MAX))}`;
 }
 

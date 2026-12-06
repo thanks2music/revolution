@@ -2,7 +2,7 @@
  * 抽出結果のキャラクター名を、辞書の正しい表記にそろえる。Vision が読んだ名前のうち、確かめられない物を拾う (Layer 1)。
  *
  * - 名前がある場所は 2 つ: `キャラクター名` と、メニューの品目ごとの `character` (「、」で複数をつなぐことがある)
- * - Vision は画像の文字を読み違える (2026-12-07、正しい「棪堂」を「柊堂」「桜堂」と読んだ)。Vision が読んだ名前のうち、
+ * - Vision は画像の文字を読み違える (2026-12-07、人名の 1 字を形の似た別の字にした実例)。Vision が読んだ名前のうち、
  *   辞書にも公式の文章にも無い物を「未確認」として PR 本文と Slack に出し、人が画像と照らして確かめる
  */
 import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response';
@@ -88,6 +88,26 @@ export function normalizeCharacterNames<T extends CharacterFields>(
     extraction: { ...extraction, キャラクター名, メニュー詳細リスト },
     replaced: [...replaced].map(([from, to]) => ({ from, to })),
   };
+}
+
+/**
+ * 品目ごとのキャラクター名 (「、」区切り) を、辞書の正しい表記にそろえて重複を除く。辞書に無い名前はそのまま。
+ * 記事の更新で、公開中の記事の品目にも当てる (公開中の品名を当てる組はキャラクターと価格で合わせるので、
+ * 辞書を入れる前に書いた記事の表記と、そろえた後の今回の表記が食い違わないように)
+ */
+export function normalizeItemCharacters<K extends string, I extends { character: string | null }>(
+  items: Record<K, I[]>,
+  names: ReadonlyMap<string, string> | undefined
+): Record<K, I[]> {
+  if (!names || names.size === 0) return items;
+  const canonical = (value: string | null): string | null => {
+    const list = splitNames(value);
+    if (list.length === 0) return value;
+    return uniqueByKey(list.map((name) => names.get(characterNameKey(name)) ?? name)).join(NAME_SEPARATOR);
+  };
+  return Object.fromEntries(
+    (Object.entries(items) as Array<[K, I[]]>).map(([key, list]) => [key, list.map((item) => ({ ...item, character: canonical(item.character) }))])
+  ) as Record<K, I[]>;
 }
 
 /**

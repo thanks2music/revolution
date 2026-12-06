@@ -9,6 +9,7 @@ import {
   characterNamesIn,
   findUnconfirmedNames,
   normalizeCharacterNames,
+  normalizeItemCharacters,
 } from '@/lib/services/character-names';
 import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response';
 
@@ -77,6 +78,32 @@ describe('normalizeCharacterNames', () => {
     expect(normalizeCharacterNames(input, undefined).extraction).toBe(input);
     const already = { キャラクター名: ['山田太郎'], メニュー詳細リスト: [item('品A', '人物X')] };
     expect(normalizeCharacterNames(already, names)).toEqual({ extraction: already, replaced: [] });
+  });
+});
+
+describe('normalizeItemCharacters', () => {
+  const published = {
+    menu: [
+      { name: 'ドリンクA', character: '太郎、Taro Yamada、人物Z', price: '900円' },
+      { name: 'ドリンクB', character: null, price: '900円' },
+    ],
+    goods: [{ name: 'グッズA', character: '花子', price: null }],
+    novelty: [],
+  };
+
+  it('公開中の記事の品目のキャラクター名も正しい表記にそろえ、重複を除く (辞書に無い名前はそのまま)', () => {
+    expect(normalizeItemCharacters(published, names)).toEqual({
+      menu: [
+        { name: 'ドリンクA', character: '山田太郎、人物Z', price: '900円' },
+        { name: 'ドリンクB', character: null, price: '900円' },
+      ],
+      goods: [{ name: 'グッズA', character: '鈴木花子', price: null }],
+      novelty: [],
+    });
+  });
+
+  it('辞書が無ければ同じ物を返す', () => {
+    expect(normalizeItemCharacters(published, undefined)).toBe(published);
   });
 });
 

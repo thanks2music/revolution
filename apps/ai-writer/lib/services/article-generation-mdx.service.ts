@@ -29,7 +29,7 @@ import {
 } from '../mdx/article-counts';
 import { describeKeptNames, keepPublishedNames, type KeptName } from '../mdx/keep-published-names';
 import { loadCharacterMaster } from './character-master';
-import { addedCharacterNames, findUnconfirmedNames, normalizeCharacterNames } from './character-names';
+import { addedCharacterNames, findUnconfirmedNames, normalizeCharacterNames, normalizeItemCharacters } from './character-names';
 import {
   describeItemNameDiffs,
   diffArticleItems,
@@ -1113,9 +1113,11 @@ export class ArticleGenerationMdxService {
 
       // キャラクター名を、名前の辞書 (Templates) の正しい表記にそろえる。短い名前・全名・ローマ字の書き分けを 1 つにし、
       // Vision が読んだ名前のうち辞書にも公式の文章にも無い物を、PR 本文と Slack で知らせる (2026-12-07)
+      let characterNames: ReadonlyMap<string, string> | undefined;
       if (detailedExtraction) {
         const characterMaster = loadCharacterMaster();
         const names = characterMaster?.get(resolveCanonicalTitleSlug(workSlug) ?? workSlug);
+        characterNames = names;
         const normalized = normalizeCharacterNames(detailedExtraction, names);
         detailedExtraction = normalized.extraction;
         const ctx = getStepContext('slug-generation', 'キャラクター名');
@@ -1138,7 +1140,9 @@ export class ArticleGenerationMdxService {
       // 2026-10-25 BOSS 決定)。当てるのは、同じキャラクター・同じ価格の組の中で 1 品どうしだけ残った品目
       let keptNames: KeptName[] = [];
       if (update && detailedExtraction) {
-        const kept = keepPublishedNames(detailedExtraction, readArticleItems(update.article.content));
+        // 公開中の記事のキャラクター名も同じ辞書でそろえてから組を合わせる (辞書を入れる前に書いた記事でも組が合うように)
+        const published = normalizeItemCharacters(readArticleItems(update.article.content), characterNames);
+        const kept = keepPublishedNames(detailedExtraction, published);
         detailedExtraction = kept.extraction;
         keptNames = kept.kept;
         const ctx = getStepContext('vision-api', '公開中の記事の品名');
