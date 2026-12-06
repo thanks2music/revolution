@@ -160,7 +160,7 @@ describe('buildScheduledRunMessage', () => {
 });
 
 describe('the cost of a scheduled run', () => {
-  const cost = { runJpy: 20, visionJpy: 5, monthJpy: 500, crossedJpy: [], runWarning: false, runWarningJpy: 100 };
+  const cost = { runJpy: 20, visionJpy: 5, monthJpy: 530, crossedJpy: [], runWarning: false, runWarningJpy: 100 };
 
   it('shows each URL and the run total, without a mention for a quiet run', () => {
     const { message, attention } = buildScheduledRunMessage(
@@ -176,7 +176,7 @@ describe('the cost of a scheduled run', () => {
     );
     expect(attention).toBe(false);
     expect(text(message)).toContain('💰 ¥20.0 (Vision ¥5.00)');
-    expect(text(message)).toContain('この回の費用 (見積り): ¥40.0 (Vision ¥10.0) · 今月の累計: ¥500');
+    expect(text(message)).toContain('この回の費用 (見積り): ¥40.0 (Vision ¥10.0) · 今月の累計: ¥530');
   });
 
   it('a monthly threshold crossed needs a person and is in the summary line', () => {
