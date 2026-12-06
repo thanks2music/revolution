@@ -77,6 +77,16 @@ function makeDeps(options: {
 }
 
 describe('runScheduled', () => {
+  it('keeps the cost of each URL for the notification, and none for a URL that called no AI', async () => {
+    const cost = { runJpy: 3, visionJpy: 1, month: '2026-12', monthJpy: 30, crossedJpy: [], runWarning: false };
+    const { deps } = makeDeps({
+      items: rssItems(2),
+      results: url => (url.endsWith('/1') ? { ...SKIP, cost } : SKIP),
+    });
+    const summary = await runScheduled(deps, { dryRun: false });
+    expect(summary.items.map(item => item.cost)).toEqual([cost, undefined]);
+  });
+
   it('stops at 5 PRs', async () => {
     const { deps, generate } = makeDeps({ items: rssItems(8), results: () => PR });
     const summary = await runScheduled(deps, { dryRun: false });

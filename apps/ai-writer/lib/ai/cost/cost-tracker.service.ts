@@ -33,12 +33,23 @@ import {
 } from './model-pricing';
 import type { PipelineStepId } from '@/lib/services/pipeline-steps';
 
+/** What one Vision call read (recorded with the `vision-api` step, one entry per category) */
+export interface VisionCallDetail {
+  category: string;
+  /** Images handed to the call (URLs) */
+  imageCount: number;
+  /** Parts sent to the model after tall images were split */
+  partCount: number;
+}
+
 export interface StepUsage {
   step: PipelineStepId;
   model: string;
   usage: TokenUsage;
   cost: CostResult;
   timestamp: Date;
+  /** Set for the Vision calls */
+  vision?: VisionCallDetail;
 }
 
 export interface CostSummary {
@@ -72,9 +83,10 @@ export class CostTrackerService {
    * @param step - Pipeline step identifier (e.g., 'detail-extraction', 'vision-api'). See `pipeline-steps.ts`.
    * @param model - Model name (e.g., 'gpt-5-nano')
    * @param usage - Token usage from API response
+   * @param vision - What the call read, for a Vision call (one record per category)
    * @returns Calculated cost for this step
    */
-  recordUsage(step: PipelineStepId, model: string, usage: TokenUsage): CostResult {
+  recordUsage(step: PipelineStepId, model: string, usage: TokenUsage, vision?: VisionCallDetail): CostResult {
     const cost = calculateCost(model, usage);
 
     this.steps.push({
@@ -83,10 +95,11 @@ export class CostTrackerService {
       usage,
       cost,
       timestamp: new Date(),
+      ...(vision ? { vision } : {}),
     });
 
     // Log immediately
-    this.logStepCost(step, model, usage, cost);
+    this.logStepCost(vision ? `${step}:${vision.category}` : step, model, usage, cost);
 
     return cost;
   }
@@ -95,7 +108,7 @@ export class CostTrackerService {
    * Log cost for a single step
    */
   private logStepCost(
-    step: PipelineStepId,
+    step: string,
     model: string,
     usage: TokenUsage,
     cost: CostResult
@@ -147,7 +160,7 @@ export class CostTrackerService {
         const costStr = formatCost(step.cost);
         const inputTokens = step.usage.promptTokens.toLocaleString();
         const outputTokens = step.usage.completionTokens.toLocaleString();
-        console.log(`  [${step.step}]`);
+        console.log(`  [${step.step}${step.vision ? `:${step.vision.category}` : ''}]`);
         console.log(`    Model: ${step.model}`);
         console.log(`    Tokens: ${inputTokens} in / ${outputTokens} out`);
         if (step.usage.cacheCreationTokens) {

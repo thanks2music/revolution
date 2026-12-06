@@ -174,6 +174,20 @@ describe('generateWithArchiveFallback', () => {
     expect(second.extracted?.workTitle).toBe('サンプル作品');
   });
 
+  it('reports what both runs cost in its one result', async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    const cost = (runJpy: number, monthJpy: number) => ({ runJpy, visionJpy: 0, month: '2026-12', monthJpy, crossedJpy: [], runWarning: false });
+    const generate = jest
+      .fn<(r: MdxGenerationRequest) => Promise<MdxGenerationResult>>()
+      .mockResolvedValueOnce({ ...unannounced, cost: cost(2, 102) })
+      .mockResolvedValueOnce({ success: true, cost: cost(3, 105) });
+
+    const result = await generateWithArchiveFallback(await officialPlan(), request, generate, readPage);
+
+    expect(result.success).toBe(true);
+    expect(result.cost).toMatchObject({ runJpy: 5, monthJpy: 105, month: '2026-12' });
+  });
+
   it('keeps the skip when the archive article cannot be read again', async () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});

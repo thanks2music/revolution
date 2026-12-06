@@ -21,6 +21,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // Local runs read .env.local (no override, so inline env wins). On Cloud Run the file is absent
 config({ path: resolve(__dirname, '../.env.local') });
 
+import { markThresholdsNotified } from '../lib/ai/cost/run-cost';
+import { mergeRunCosts } from '../lib/ai/cost/run-cost-report';
 import { getAdminDb } from '../lib/firebase/admin';
 import { flushSentry, Sentry, serverSentryOptions } from '../lib/observability/sentry';
 import { ArticleGenerationMdxService } from '../lib/services/article-generation-mdx.service';
@@ -156,7 +158,9 @@ async function main(): Promise<void> {
     });
     process.exitCode = 1;
   }
-  await notifyScheduledRun(summary);
+  // Thresholds are marked as announced only once the message arrived (Slack rule 10)
+  // The message shows the merged cost (`mergeRunCosts`), so the same thresholds are the ones marked
+  if (await notifyScheduledRun(summary)) await markThresholdsNotified([mergeRunCosts(summary.items.map(item => item.cost))]);
   await flushSentry(2000);
 }
 

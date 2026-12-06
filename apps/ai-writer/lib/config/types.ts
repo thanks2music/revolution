@@ -336,6 +336,9 @@ export const VENUE_MASTER_PATH = resolve(CONFIG_DIR, 'venue-master.yaml');
 /** Writing scope of scheduled runs (required). Read by `loadWritingScope` (`lib/scheduled/writing-scope.ts`) */
 export const WRITING_SCOPE_PATH = resolve(CONFIG_DIR, 'writing-scope.yaml');
 
+/** How the run costs are reported (required). Read by `loadCostAlerts` (`lib/ai/cost/cost-alerts.ts`) */
+export const COST_ALERTS_PATH = resolve(CONFIG_DIR, 'cost-alerts.yaml');
+
 /** Archive sources (optional). Read by `loadArchiveSources` (`lib/archive-source/config.ts`) */
 export const ARCHIVE_SOURCES_PATH = resolve(CONFIG_DIR, 'archive-sources.yaml');
 

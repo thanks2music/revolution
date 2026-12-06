@@ -22,6 +22,7 @@ description: ai-writer の記事パイプラインをローカルで実行し (p
 | `pnpm debug:mdx --dry-run --log <URL>` | `logs/` に実行ログと AI 呼び出しの JSONL を残す |
 
 確かめるだけなら `--dry-run` を付ける。外すと本実行になり、本物の記事 PR が作られ、Firestore と R2 にも書き込む。本実行は、作業に要る時だけ行う (記事 PR はマージするまで公開されない)。
+`--dry-run` でも、AI の費用だけは Firestore (`ai_writer_run_costs`・`ai_writer_cost_months`) に記録する (月の累計に数えるため)。
 
 ## 動かす価値のある流れ
 

@@ -6,6 +6,7 @@
  *
  * @module lib/scheduled/summary
  */
+import type { RunCostReport } from '../ai/cost/run-cost-report';
 import type { OutcomeKind } from './retry-policy';
 
 export const MAX_PRS_PER_RUN = 5;
@@ -30,6 +31,8 @@ export interface RunItem {
   nextAttemptAt?: Date | null;
   /** Set when this attempt ended the retries */
   givenUpReason?: string;
+  /** What the pipeline run cost (absent when it called no AI or did not run) */
+  cost?: RunCostReport;
 }
 
 export interface ScheduledRunSummary {

@@ -17,6 +17,7 @@
  *
  * オプション:
  *   --dry-run        Firestore登録、GitHub PR作成、画像アップロードをすべてスキップ（AI処理のみ実行）
+ *                    AI の費用は、どのモードでも Firestore に記録する (月の累計に数える)
  *   --log            実行ログをファイルに出力（logs/{日付}-{ドメイン}-{連番}.log）
  *                    + AI ステップの観測ログ（logs/{同じ basename}.jsonl と
  *                      logs/prompts/*.txt）。DEBUG_* の設定は不要
@@ -81,6 +82,7 @@ import { ArticleGenerationMdxService } from '../lib/services/article-generation-
 import type { MdxGenerationRequest, ArticleUpdateTarget } from '../lib/services/article-generation-mdx.service';
 
 // 試した URL の記録 (定期実行と共有)
+import { markThresholdsNotified } from '../lib/ai/cost/run-cost';
 import { getAdminDb } from '../lib/firebase/admin';
 import { AttemptStore } from '../lib/scheduled/attempt-store';
 import { recordCliAttempt } from '../lib/scheduled/record-cli-attempt';
@@ -379,6 +381,7 @@ async function main() {
     console.log('  pnpm debug:mdx --upload-images <URL>\n');
     console.log('オプション:');
     console.log('  --dry-run        Firestore登録、GitHub PR作成、画像アップロードをすべてスキップ');
+    console.log('                   AI の費用は、どのモードでも Firestore に記録する (月の累計に数える)');
     console.log('  --log            実行ログをファイルに出力（logs/{日付}-{ドメイン}-{連番}.log）');
     console.log('                   あわせて AI ステップの観測ログを出力:');
     console.log('                     logs/{同じ basename}.jsonl  1 行 = 1 回の AI 呼び出し');
@@ -444,11 +447,11 @@ async function main() {
   console.log('🔍 URLからMDX記事生成デバッグ開始\n');
   console.log('='.repeat(80));
   if (uploadImages) {
-    console.log('🖼️  画像アップロードモード（Firestore/GitHub スキップ + R2アップロード + ファイル保存）');
+    console.log('🖼️  画像アップロードモード（Firestore登録/GitHub スキップ + R2アップロード + ファイル保存。費用は記録）');
   } else if (local) {
-    console.log('💾 ローカル保存モード（Firestore/GitHub/R2 すべてスキップ + ファイル保存）');
+    console.log('💾 ローカル保存モード（Firestore登録/GitHub/R2 スキップ + ファイル保存。費用は記録）');
   } else if (dryRun) {
-    console.log('🧪 ドライランモード（Firestore/GitHub/R2 すべてスキップ）');
+    console.log('🧪 ドライランモード（Firestore登録/GitHub/R2 スキップ。費用は記録）');
   } else if (updateTarget) {
     console.log('♻️ 記事の更新モード（既存のファイルを上書きする PR を作成）');
   } else {
@@ -588,7 +591,12 @@ async function main() {
       // 記事の更新では、スキップ = 更新できなかった (公式サイトを取得できないなど)。通知も失敗として送る
       if (updateTarget) {
         process.exitCode = 1;
-        notification = { ...notifyContext, outcome: 'failure', error: `記事を更新できませんでした: ${result.skipReason}` };
+        notification = {
+          ...notifyContext,
+          outcome: 'failure',
+          error: `記事を更新できませんでした: ${result.skipReason}`,
+          ...(result.cost ? { cost: result.cost } : {}),
+        };
       }
       // 既に記事があるイベントは抽出の問題ではない (対処は上の理由に書いてある) ので、抽出のヒントを出さない。
       // 詳細未発表のスキップは、抽出で読めなかった時にも起きるので、ヒントを出す
@@ -680,11 +688,11 @@ async function main() {
 
     console.log('='.repeat(80));
     if (uploadImages) {
-      console.log('✅ 画像アップロード + ローカル保存完了！（Firestore/GitHub操作なし）');
+      console.log('✅ 画像アップロード + ローカル保存完了！（Firestore登録/GitHub操作なし。費用は記録）');
     } else if (local) {
-      console.log('✅ ローカル保存完了！（Firestore/GitHub/R2 すべてスキップ）');
+      console.log('✅ ローカル保存完了！（Firestore登録/GitHub/R2 スキップ。費用は記録）');
     } else if (dryRun) {
-      console.log('✅ ドライラン完了！（Firestore/GitHub/R2 すべてスキップ）');
+      console.log('✅ ドライラン完了！（Firestore登録/GitHub/R2 スキップ。費用は記録）');
     } else {
       console.log('✅ デバッグ完了！');
     }
@@ -788,7 +796,8 @@ async function main() {
     };
     process.exitCode = 1;
   } finally {
-    if (notification) await notifyPipelineResult(notification);
+    // Thresholds are marked as announced only once the message arrived (Slack rule 10)
+    if (notification && (await notifyPipelineResult(notification))) await markThresholdsNotified([notification.cost]);
     // ログのクリーンアップ
     logCleanup?.();
   }

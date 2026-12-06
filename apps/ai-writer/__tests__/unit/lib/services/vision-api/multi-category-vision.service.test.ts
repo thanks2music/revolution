@@ -251,6 +251,43 @@ describe('callVisionApiForAllCategories', () => {
     expect(result.visionExtraction.goodsItems.length).toBeGreaterThan(0);
   });
 
+  it('records every call that returned, with its usage and images, including a discarded one (its cost was paid)', async () => {
+    const usage = { promptTokens: 1200, completionTokens: 80, totalTokens: 1280 };
+    const withUsage = (category: 'menu' | 'goods' | 'novelty', comingSoon = false) => {
+      const result = buildResult(category);
+      result.visionExtraction.metadata = { hasComingSoonNotice: comingSoon, totalImagesAnalyzed: 1, tokensUsed: usage };
+      return result;
+    };
+    const service = new FakeVisionService({
+      responses: {
+        menu: { kind: 'success', result: withUsage('menu') },
+        goods: { kind: 'failure', error: new Error('timeout') },
+        novelty: { kind: 'success', result: withUsage('novelty', true) },
+      },
+    });
+    // menu has two images, one of which the fake splits into two parts
+    const images = { ...TRIPLE_IMAGES, menu: ['https://example.com/m1.webp', 'https://example.com/m2.webp'] };
+    const split: NonNullable<MultiCategoryVisionOptions['prepareImages']> = async (urls) =>
+      (await prepareImages(urls)).flatMap((image) => (image.source.endsWith('m2.webp') ? [image, image] : [image]));
+
+    const { calls, perCategory } = await callVisionApiForAllCategories(service, buildTemplate(), images, { prepareImages: split });
+
+    expect(perCategory.novelty.discarded).toBeDefined();
+    expect(calls).toEqual([
+      { category: 'menu', usage, imageCount: 2, partCount: 3 },
+      { category: 'novelty', usage, imageCount: 1, partCount: 1 },
+    ]);
+  });
+
+  it('records a call without usage when the provider reported none', async () => {
+    const service = new FakeVisionService();
+    const { calls } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
+      prepareImages,
+      categories: ['goods'],
+    });
+    expect(calls).toEqual([{ category: 'goods', imageCount: 1, partCount: 1 }]);
+  });
+
   it('calls only the categories passed in options.categories', async () => {
     const service = new FakeVisionService();
 

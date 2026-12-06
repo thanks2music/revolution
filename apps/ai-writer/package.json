@@ -36,6 +36,7 @@
     "debug:vision": "tsx scripts/debug-vision-api.ts",
     "debug:compare": "tsx scripts/compare-runs.ts",
     "debug:verify": "tsx scripts/verify-against-source.ts",
+    "cost:report": "tsx scripts/cost-report.ts",
     "generate:article-index": "tsx scripts/generate-article-index.ts",
     "clean:utm": "tsx scripts/remove-utm-from-articles.ts"
   },

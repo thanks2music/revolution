@@ -172,6 +172,9 @@ import {
   createCostTracker,
   type CostTrackerService,
 } from '@/lib/ai/cost';
+import { currentRuntime, recordRunCost } from '@/lib/ai/cost/run-cost';
+import type { RunCostReport } from '@/lib/ai/cost/run-cost-report';
+import { runMode, runOutcome } from '@/lib/ai/cost/run-cost-record';
 import { buildCategories } from '@/lib/utils/category-builder';
 import { validateStoreName } from '@/lib/utils/store-name-validator';
 import { VisionApiServiceFactory } from './vision-api/vision-api-service.factory';
@@ -413,6 +416,8 @@ export interface MdxGenerationResult {
   textPlaceholderReplacement?: TextPlaceholderReplacementResult;
   // Vision API 統合結果（vision-api step）
   visionApiResult?: VisionStepResult;
+  /** この実行の費用 (AI を 1 度も呼ばなかった実行には無い)。Slack の通知に載せる */
+  cost?: RunCostReport;
   // 公開中の記事の更新のときだけ: 会場・品目の数の更新の前後の比較
   update?: {
     shrinkCheck: ShrinkCheck;
@@ -495,13 +500,26 @@ export class ArticleGenerationMdxService {
     // 書く対象の判定は途中で決まり、その後の返り値はどれも (スキップ・失敗・成功) 判定を持つ。
     // 返り値ごとに足す代わりに、ここで付ける
     const judged: { writingScope?: WritingScopeVerdict } = {};
-    const result = await this.generate(request, judged);
-    return judged.writingScope ? { ...result, writingScope: judged.writingScope } : result;
+    // 費用は実行ごとに 1 つのトラッカーへ集め、結果が出た後に記録する (どの返り値でも同じ所で記録するため)
+    const costTracker = createCostTracker(request.rssItem.link);
+    const generated = await this.generate(request, judged, costTracker);
+    const result = judged.writingScope ? { ...generated, writingScope: judged.writingScope } : generated;
+    const cost = await recordRunCost(costTracker, {
+      at: new Date(),
+      mode: runMode(request),
+      outcome: runOutcome(result),
+      runtime: currentRuntime(),
+      sourceUrl: request.rssItem.link,
+      postId: result.details?.postId ?? request.update?.fields.postId,
+      workSlug: result.details?.workSlug,
+    });
+    return cost ? { ...result, cost } : result;
   }
 
   private async generate(
     request: MdxGenerationRequest,
-    judged: { writingScope?: WritingScopeVerdict }
+    judged: { writingScope?: WritingScopeVerdict },
+    costTracker: CostTrackerService
   ): Promise<MdxGenerationResult> {
     const { rssItem, dryRun = false, localOnly = false, update, sourceOverride } = request;
     // 更新のときは既存の記事の年 (画像のフォルダ `{event_type}/{year}/{post_id}` に入る) を引き継ぐ。
@@ -540,9 +558,6 @@ export class ArticleGenerationMdxService {
       );
     }
     console.log('RSS記事:', { title: rssItem.title, link: rssItem.link });
-
-    // コストトラッカーを初期化（記事ごとに新規作成）
-    const costTracker = createCostTracker(rssItem.link);
 
     // RSS本文を取得（title-generation step と content-generation step で使用）
     const rawContent = rssItem.content || rssItem.contentSnippet || '';
@@ -2727,7 +2742,7 @@ export class ArticleGenerationMdxService {
       const visionTemplate = await new YamlTemplateLoaderService().loadVisionApiTemplate('collabo-cafe');
 
       console.log(`${ctx} Vision API 並列呼び出し開始 (${withImages.join('/')})...`);
-      const { result: visionExtraction, perCategory } = await callVisionApiForAllCategories(
+      const { result: visionExtraction, perCategory, calls } = await callVisionApiForAllCategories(
         visionService,
         visionTemplate,
         { menu: categoryImages.menu, goods: categoryImages.goods, novelty: categoryImages.novelty },
@@ -2742,24 +2757,27 @@ export class ArticleGenerationMdxService {
         perCategory,
       });
 
-      // Cost tracking — record under one aggregate key (`vision-api`).
-      // `metadata.tokensUsed` is the sum across successful calls and is optional.
+      // 費用はカテゴリごとに記録する。結果を捨てたカテゴリ (Coming Soon) の呼び出しも、費用はかかっている
       const modelName = visionService.getModelName();
-      const actualUsage = visionExtraction.visionExtraction.metadata?.tokensUsed;
-      if (actualUsage) {
-        const costResult = costTracker.recordUsage('vision-api', modelName, actualUsage);
-        console.log(`${ctx} Vision API コスト追跡:`, {
+      for (const call of calls) {
+        if (!call.usage) {
+          console.log(`${ctx} Vision API コスト追跡 (${call.category}): usage が無いためスキップ`);
+          continue;
+        }
+        const costResult = costTracker.recordUsage('vision-api', modelName, call.usage, {
+          category: call.category,
+          imageCount: call.imageCount,
+          partCount: call.partCount,
+        });
+        console.log(`${ctx} Vision API コスト追跡 (${call.category}):`, {
           provider: visionService.getProviderName(),
           model: modelName,
-          promptTokens: actualUsage.promptTokens,
-          completionTokens: actualUsage.completionTokens,
-          totalTokens: actualUsage.totalTokens,
-          ...(actualUsage.cacheCreationTokens ? { cacheCreationTokens: actualUsage.cacheCreationTokens } : {}),
-          ...(actualUsage.cachedTokens ? { cachedTokens: actualUsage.cachedTokens } : {}),
+          images: call.imageCount,
+          parts: call.partCount,
+          promptTokens: call.usage.promptTokens,
+          completionTokens: call.usage.completionTokens,
           cost: `$${costResult.usd.toFixed(6)} (¥${costResult.jpy.toFixed(2)})`,
         });
-      } else {
-        console.log(`${ctx} Vision API コスト追跡: tokensUsed 不在のためスキップ (全 call が usage を返さず)`);
       }
 
       // 「Coming Soon」の画像から品目を作ったカテゴリは、そのカテゴリの結果だけを捨てた

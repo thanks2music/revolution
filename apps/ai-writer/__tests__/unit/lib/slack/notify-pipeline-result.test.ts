@@ -44,10 +44,10 @@ function mockFetchOk(): jest.Mock {
 }
 
 describe('notifyPipelineResult', () => {
-  it('設定があれば chat.postMessage へ 1 回送る', async () => {
+  it('設定があれば chat.postMessage へ 1 回送り、届いたことを返す', async () => {
     const fetchMock = mockFetchOk();
 
-    await notifyPipelineResult(notification, ENV);
+    await expect(notifyPipelineResult(notification, ENV)).resolves.toBe(true);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -57,7 +57,7 @@ describe('notifyPipelineResult', () => {
 
     await expect(
       notifyPipelineResult(notification, {} as NodeJS.ProcessEnv)
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe('notifyPipelineResult', () => {
     const fetchMock = mockFetchOk();
     const broken = { ...notification, sourceUrl: 123 as unknown as string };
 
-    await expect(notifyPipelineResult(broken, ENV)).resolves.toBeUndefined();
+    await expect(notifyPipelineResult(broken, ENV)).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -115,7 +115,7 @@ describe('notifyPipelineResult', () => {
       throw new TypeError('fetch failed');
     }) as unknown as typeof global.fetch;
 
-    await expect(notifyPipelineResult(notification, ENV)).resolves.toBeUndefined();
+    await expect(notifyPipelineResult(notification, ENV)).resolves.toBe(false);
   });
 });
 

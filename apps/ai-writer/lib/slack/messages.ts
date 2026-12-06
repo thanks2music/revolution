@@ -15,6 +15,7 @@ import { escapeSlackText, truncate } from '@revolution/slack/text';
 import type { CreateMdxPrResult } from '../github/create-mdx-pr';
 import type { MdxGenerationResult } from '../services/article-generation-mdx.service';
 import type { SlackConfig } from './config';
+import { costAlertLines, monthCostText, runCostText } from './cost-lines';
 
 export type PipelineOutcome = 'success' | 'skipped' | 'failure';
 export type PipelineEntrypoint = 'cli' | 'cron';
@@ -37,6 +38,8 @@ export interface PipelineNotification {
   logPath?: string;
   /** Cloud Run のリビジョン名 (`K_REVISION`) */
   revision?: string;
+  /** この実行の費用 (AI を呼ばなかった実行には無い) */
+  cost?: MdxGenerationResult['cost'];
 }
 
 export interface SlackMessage {
@@ -119,9 +122,12 @@ export function buildPipelineMessage(
   const mention =
     notification.outcome === 'failure' && config.mentionUserId ? `<@${config.mentionUserId}> ` : '';
 
+  // 段階を超えた・警告の額を超えた時は、通知の一覧 (text) でも目に入るよう要約にも足す
+  const costAlerts = notification.cost ? costAlertLines(notification.cost) : [];
   const summary =
     `${mention}${OUTCOME_LABEL[notification.outcome]} [${envLabel}] 記事パイプライン` +
-    ` (${safe(hostOf(notification.sourceUrl), 200)})`;
+    ` (${safe(hostOf(notification.sourceUrl), 200)})` +
+    (costAlerts.length > 0 ? ` ${costAlerts[0]}` : '');
 
   const fields: Array<{ type: 'mrkdwn'; text: string }> = [
     { type: 'mrkdwn', text: `*入口*\n${ENTRYPOINT_LABEL[notification.entrypoint]}` },
@@ -136,6 +142,12 @@ export function buildPipelineMessage(
   if (notification.postId) {
     fields.push({ type: 'mrkdwn', text: `*Post ID*\n${safe(notification.postId, 100)}` });
   }
+  if (notification.cost) {
+    fields.push({
+      type: 'mrkdwn',
+      text: `*費用 (見積り)*\n${runCostText(notification.cost)}\n${monthCostText(notification.cost)}`,
+    });
+  }
 
   const blocks: Array<Record<string, unknown>> = [
     { type: 'section', text: { type: 'mrkdwn', text: summary } },
@@ -145,6 +157,9 @@ export function buildPipelineMessage(
   const detail = buildDetailText(notification);
   if (detail) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: detail } });
+  }
+  if (costAlerts.length > 0) {
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: costAlerts.join('\n') } });
   }
 
   const contextItems: string[] = [];
@@ -186,7 +201,7 @@ function buildDetailText(notification: PipelineNotification): string | undefined
  */
 export type PipelineResultLike = Pick<
   MdxGenerationResult,
-  'success' | 'skipped' | 'skipReason' | 'error'
+  'success' | 'skipped' | 'skipReason' | 'error' | 'cost'
 > & {
   prResult?: Pick<CreateMdxPrResult, 'prUrl'>;
   details?: Pick<NonNullable<MdxGenerationResult['details']>, 'workSlug' | 'postId'>;
@@ -206,6 +221,7 @@ export function pipelineNotificationFromResult(
     ...context,
     workSlug: result.details?.workSlug,
     postId: result.details?.postId,
+    ...(result.cost ? { cost: result.cost } : {}),
   };
 
   if (result.skipped) {

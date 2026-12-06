@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { IndustryLexiconConfigSchema } from '@revolution/schemas/industry-lexicon';
 import { StyleGuideConfigSchema } from '@revolution/schemas/style-guide';
+import { loadCostAlerts } from '@/lib/ai/cost/cost-alerts';
 import { loadArchiveSources } from '@/lib/archive-source/config';
 import { loadWritingScope } from '@/lib/scheduled/writing-scope';
 import { loadPointsFormat } from '@/lib/services/article-points';
@@ -127,6 +128,12 @@ export async function checkConsumerContract(
       name: 'writing-scope',
       file: path.join(configDir, 'writing-scope.yaml'),
       run: () => loadWritingScope(path.join(configDir, 'writing-scope.yaml')),
+    },
+    {
+      // required: every run reads it to report its cost
+      name: 'cost-alerts',
+      file: path.join(configDir, 'cost-alerts.yaml'),
+      run: () => loadCostAlerts(path.join(configDir, 'cost-alerts.yaml')),
     },
     { name: 'vision-template', file: pipelineFile(VISION_PIPELINE_ID), run: () => loader.loadVisionApiTemplate(TEMPLATE_ID) },
     // Every pipeline a service loads, with the prompt it reads (a missing prompt would reach the model as "undefined")

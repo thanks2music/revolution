@@ -21,6 +21,7 @@ import { resolveVisionPrompt, VISION_CATEGORIES } from './category-prompt-resolv
 import { mergeVisionResults, type CategoryResults } from './merge-vision-results';
 import { detectHallucination } from '@/lib/utils/vision-api-utils';
 import { prepareVisionImages } from './prepare-vision-images';
+import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
 
 /**
  * Per-category image map. Designed as a structural subset of both
@@ -44,9 +45,22 @@ export interface PerCategoryStatus {
   discarded?: string;
 }
 
+/** One Vision call that returned (its cost counts even when its items were discarded) */
+export interface VisionCallRecord {
+  category: VisionExtractionCategory;
+  /** Absent when the provider reported no usage */
+  usage?: TokenUsage;
+  /** Images handed to the call (URLs) */
+  imageCount: number;
+  /** Parts sent to the model after tall images were split */
+  partCount: number;
+}
+
 export interface MultiCategoryVisionResult {
   result: VisionExtractionResult;
   perCategory: Record<VisionExtractionCategory, PerCategoryStatus>;
+  /** The calls that returned, in category order. A call that threw has no usage to record */
+  calls: VisionCallRecord[];
 }
 
 export interface MultiCategoryVisionOptions {
@@ -100,13 +114,16 @@ export async function callVisionApiForAllCategories(
     novelty: { ok: false },
   };
   const successful: CategoryResults = {};
+  const calls: VisionCallRecord[] = [];
 
   settled.forEach((entry, idx) => {
     const category = VISION_CATEGORIES[idx];
     if (entry.status === 'fulfilled') {
-      const { result, skipped } = entry.value;
+      const { result, skipped, imageCount, partCount } = entry.value;
       perCategory[category] = skipped ? { ok: true, skipped } : { ok: true };
       if (result) {
+        const usage = result.visionExtraction.metadata?.tokensUsed;
+        calls.push({ category, ...(usage ? { usage } : {}), imageCount: imageCount ?? 0, partCount: partCount ?? 0 });
         const hallucination = detectHallucination(result);
         if (hallucination.detected) {
           perCategory[category] = { ok: true, discarded: hallucination.reason };
@@ -126,12 +143,14 @@ export async function callVisionApiForAllCategories(
   });
 
   const result = mergeVisionResults(successful, service.getProviderName());
-  return { result, perCategory };
+  return { result, perCategory, calls };
 }
 
 interface CategoryCallResult {
   result?: VisionExtractionResult;
   skipped?: string;
+  imageCount?: number;
+  partCount?: number;
 }
 
 async function callOneCategory(
@@ -157,5 +176,5 @@ async function callOneCategory(
     maxRetries: options.maxRetries,
     timeout: options.timeout,
   });
-  return { result };
+  return { result, imageCount: imageUrls.length, partCount: images.length };
 }

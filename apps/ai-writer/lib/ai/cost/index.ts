@@ -32,6 +32,7 @@ export {
 export {
   // Types
   type StepUsage,
+  type VisionCallDetail,
   type CostSummary,
   // Class
   CostTrackerService,

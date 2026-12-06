@@ -11,6 +11,7 @@ import type {
   MdxSourceOverride,
 } from '@/lib/services/article-generation-mdx.service';
 
+import { mergeRunCosts } from '@/lib/ai/cost/run-cost-report';
 import { buildArchivePageContent } from './archive-content';
 import { type ArchiveSource, findArchiveSource } from './config';
 import { type ArchiveArticle, type FetchJson, resolveArchiveArticle } from './resolve-article';
@@ -140,10 +141,13 @@ export async function generateWithArchiveFallback(
     console.warn(`⚠️ アーカイブの記事を読めなかったため、作り直しを止めます: ${error instanceof Error ? error.message : String(error)}`);
     return result;
   }
-  return generate({
+  const rebuilt = await generate({
     ...request,
     rssItem: rssItemFromPage(page, request.rssItem.pubDate),
     sourceOverride: fallback.sourceOverride,
     extracted: fallback.extracted,
   });
+  // Both runs are recorded on their own; the one notification shows what the request cost in total
+  const cost = mergeRunCosts([result.cost, rebuilt.cost]);
+  return cost ? { ...rebuilt, cost } : rebuilt;
 }
