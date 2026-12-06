@@ -27,7 +27,11 @@ describe('robots.txt', () => {
 
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules) {
-      expect([rule.disallow].flat()).toContain('/search');
+      // disallow の無いグループを足した時も、どのグループかが分かるように userAgent を添える
+      expect({ userAgent: rule.userAgent, disallow: [rule.disallow ?? []].flat() }).toEqual({
+        userAgent: rule.userAgent,
+        disallow: expect.arrayContaining(['/search']),
+      });
     }
   });
 
@@ -36,7 +40,7 @@ describe('robots.txt', () => {
     const allowed = ['/api/', '/_next/', '/admin/', '/search'];
 
     for (const rule of [robots().rules].flat()) {
-      for (const path of [rule.disallow].flat()) {
+      for (const path of [rule.disallow ?? []].flat()) {
         expect(allowed).toContain(path);
       }
     }

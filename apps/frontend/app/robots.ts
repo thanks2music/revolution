@@ -6,6 +6,10 @@
  * 関数の呼び出しが際限なく増えるので、クロール自体を止める (2026-12)。
  * サイト全体の noindex は robots.txt ではなく、メタタグと X-Robots-Tag で行う
  * (`lib/metadata.ts` の `SITE_INDEXABLE`)。クロールを止めると noindex が読まれない
+ *
+ * `Disallow: /search` は前方一致で、`/search` で始まるパスをすべて止める (`/search-tips` なども)。
+ * `/search$` のような終端の指定は Google 以外のクローラーが解釈するとは限らないので使わない。
+ * `/search` で始まるページを足す時は、ここを見直す
  */
 
 import { MetadataRoute } from 'next';
