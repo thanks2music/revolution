@@ -33,6 +33,10 @@ function argValue(name: string): string | undefined {
 
 /** The article's total (creation and updates only) and every run, dry runs included */
 function printRuns(title: string, records: readonly RunCostRecord[]): void {
+  if (records.length === 0) {
+    console.log(`${title}: 記録がありません (URL は実行に渡した形のまま、末尾の / や http・https も同じに書く)`);
+    return;
+  }
   console.log(formatCostReport(title, summarizeRunCosts(records.filter(countsTowardsArticle))).join('\n'));
   console.log('\n### 実行ごと');
   console.log(formatRunLines(records).join('\n'));

@@ -51,8 +51,9 @@ function mergeTwo(first: RunCostReport, second: RunCostReport): RunCostReport {
   const alertsUnavailable = first.alertsUnavailable || second.alertsUnavailable;
   const month = second.month ?? first.month;
   const visionCapped = second.visionCapped ?? first.visionCapped;
-  // The article is the later run's (the first of the two runs of a request built again from its archive failed)
-  const visionReads = second.visionReads ?? first.visionReads;
+  // The article is the later run's (the first of the two runs of a request built again from its archive failed):
+  // what the first run read from the images is not in it
+  const visionReads = second.visionReads;
   // Across midnight at a month's end, the earlier run's thresholds belong to the month that ended: they are
   // dropped rather than shown and marked as announced in the new month
   const firstCrossed = first.month && second.month && first.month !== second.month ? [] : first.crossedJpy;

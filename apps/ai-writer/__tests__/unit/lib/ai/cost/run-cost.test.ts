@@ -237,10 +237,10 @@ describe('mergeRunCosts', () => {
     expect(mergeRunCosts([first, second])).not.toHaveProperty('visionCapped');
   });
 
-  it('keeps what the articles took from the images, the later run winning', () => {
+  it("reports what the later run's article took from the images (the first run's article was not made)", () => {
     const reads = { menu: 2, goods: 0, novelty: 0, characters: 0 };
-    expect(mergeRunCosts([{ ...first, visionReads: reads }, second])?.visionReads).toEqual(reads);
-    expect(mergeRunCosts([first, second])).not.toHaveProperty('visionReads');
+    expect(mergeRunCosts([first, { ...second, visionReads: reads }])?.visionReads).toEqual(reads);
+    expect(mergeRunCosts([{ ...first, visionReads: reads }, second])).not.toHaveProperty('visionReads');
   });
 
   it('keeps the month the costs were added to', () => {

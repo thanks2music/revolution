@@ -120,7 +120,8 @@ function itemLine(item: RunItem, dryRun: boolean): string {
     lines.push(`💰 ${runCostText(item.cost)}`);
     // The month's lines are shown once for the whole run (below the summary)
     lines.push(...runAlertLines(item.cost));
-    const visionReads = visionReadsText(item.cost);
+    // Only an article that was written (a PR, or in a dry run one that could be) has items to check
+    const visionReads = item.outcome === 'pr' ? visionReadsText(item.cost) : undefined;
     if (visionReads) lines.push(visionReads);
   }
   if (item.givenUpReason) {

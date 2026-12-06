@@ -322,6 +322,12 @@ describe('buildPipelineMessage の費用', () => {
     );
     expect(blocksText(message)).toContain('👁️ 画像から読んだ品目 (Vision): グッズ 4 件・ノベルティ 1 件');
     expect(message.text).not.toContain('<@');
+
+    const failed = buildPipelineMessage(
+      { ...failure, cost: { ...cost, visionReads: { menu: 0, goods: 4, novelty: 1, characters: 0 } } },
+      LOCAL
+    );
+    expect(blocksText(failed)).not.toContain('画像から読んだ');
   });
 
   it('AI を呼ばなかった実行には費用の欄を出さない', () => {

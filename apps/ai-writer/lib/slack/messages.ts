@@ -161,7 +161,9 @@ export function buildPipelineMessage(
   if (costAlerts.length > 0) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: costAlerts.join('\n') } });
   }
-  const visionReads = notification.cost ? visionReadsText(notification.cost) : undefined;
+  // Only an article that was written has items to check against the images
+  const visionReads =
+    notification.outcome === 'success' && notification.cost ? visionReadsText(notification.cost) : undefined;
   if (visionReads) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: visionReads } });
   }
