@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 
-import { CategoryImageExtractorService, findImagesByAlt } from '@/lib/services/category-image-extractor.service';
+import {
+  CategoryImageExtractorService,
+  findImagesByAlt,
+  withoutUnsortedImages,
+} from '@/lib/services/category-image-extractor.service';
 
 // ページの取得は SSRF ガード (DNS で内部アドレスを弾く) を通る。テストではネットワークに出ず、公開アドレスに解決させる
 jest.mock('node:dns/promises', () => ({
@@ -403,6 +407,7 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
     expect(result.novelty).toEqual(BODY_IMAGES);
     expect(result.sources).toEqual({ menu: TOP, goods: TOP, novelty: TOP });
     expect(result.all).toEqual(BODY_IMAGES);
+    expect(result.unsortedCategories).toEqual(['menu', 'novelty', 'goods']);
   });
 
   it('下層ページから画像を取れたカテゴリは置き換えない', async () => {
@@ -414,6 +419,22 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
 
     expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
     expect(result.goods).toEqual(BODY_IMAGES);
+    expect(result.unsortedCategories).toEqual(['novelty', 'goods']);
+  });
+
+  it('Vision を止めた時は、振り分けていないカテゴリの画像を外し、下層ページの画像は残す', async () => {
+    const MENU = 'https://www.example.com/collaboration/event1/menu';
+    global.fetch = jest.fn(async () => new Response('<html><body><main><img src="/img/sub-menu.jpg"></main></body></html>', { status: 200 })) as unknown as typeof global.fetch;
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+
+    const result = withoutUnsortedImages(await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP));
+
+    expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result.goods).toEqual([]);
+    expect(result.novelty).toEqual([]);
+    expect(result.sources).toEqual({ menu: MENU });
+    expect(result.all).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result).not.toHaveProperty('unsortedCategories');
   });
 
   it.each([
@@ -426,6 +447,8 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
     const result = await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP);
 
     expect(result.all).toEqual([]);
+    expect(result).not.toHaveProperty('unsortedCategories');
+    expect(withoutUnsortedImages(result)).toBe(result);
   });
 });
 

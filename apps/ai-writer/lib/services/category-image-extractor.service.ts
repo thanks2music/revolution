@@ -90,6 +90,35 @@ export interface CategoryImages {
   venueNoveltyImages: VenueNoveltyImages[];
   /** 画像の URL → 代替テキスト (下層ページの画像。品目ごとの画像の照合に使う。空の代替テキストは入れない) */
   imageAlts: Record<string, string>;
+  /**
+   * 本文の画像を振り分けずに渡したカテゴリ (2.8)。どの画像がそのカテゴリの品目かは Vision だけが決められるので、
+   * Vision を呼ばない時はこれらの画像を使わない (`withoutUnsortedImages`)
+   */
+  unsortedCategories?: Array<'menu' | 'novelty' | 'goods'>;
+}
+
+/**
+ * 本文の画像を振り分けずに渡したカテゴリ (2.8) の画像を外す。Vision を予算の上限で止めた時に使い、同じ画像が
+ * メニュー・グッズ・ノベルティの節に並ぶ記事を作らない。品名が文字で読めなければ、記事は詳細未発表として
+ * 後の回に回る (2026-12-07 BOSS 決定)
+ */
+export function withoutUnsortedImages(images: CategoryImages): CategoryImages {
+  const unsorted = images.unsortedCategories ?? [];
+  if (unsorted.length === 0) return images;
+  const sorted = (['menu', 'novelty', 'goods'] as const).filter((category) => !unsorted.includes(category));
+  const kept = new Set(sorted.flatMap((category) => images[category]));
+  const dropped = new Set(unsorted.flatMap((category) => images[category]));
+  const result: CategoryImages = {
+    ...images,
+    sources: { ...images.sources },
+    all: images.all.filter((url) => kept.has(url) || !dropped.has(url)),
+  };
+  for (const category of unsorted) {
+    result[category] = [];
+    delete result.sources[category];
+  }
+  delete result.unsortedCategories;
+  return result;
 }
 
 /** 会場の案内ページ 1 つのノベルティの画像の候補 */
@@ -337,6 +366,7 @@ export class CategoryImageExtractorService {
           result[category] = pageResult.images;
           result.sources[category] = topPageUrl;
         }
+        result.unsortedCategories = stillMissing;
         Object.assign(result.imageAlts, pageResult.alts);
         pageResult.images.forEach((img) => allImages.add(img));
         console.log(

@@ -1,8 +1,8 @@
 /**
  * What a Vision call spent when it did not return a result.
  *
- * A model that answered is billed even when the answer is unusable (truncated, blocked, malformed), and a
- * retried call is billed for every attempt. The provider attaches what it spent to the error it throws, so
+ * A model that answered is billed even when the answer is unusable (truncated, malformed; a blocked answer only
+ * in part or not at all), and a retried call is billed for every attempt. The provider attaches what it spent to the error it throws, so
  * that the run's cost still counts the call.
  *
  * @module lib/services/vision-api/vision-call-usage

@@ -318,6 +318,15 @@ describe('GeminiVisionService', () => {
       expect(visionUsageOf(error)).toEqual(ONE_ATTEMPT);
     });
 
+    it('SAFETY で止まった呼び出しは、入力だけを例外に付ける (出力は請求されない)', async () => {
+      mockGenerateContent.mockResolvedValue(buildResponse('', { finishReason: 'SAFETY' }));
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toEqual({ promptTokens: 2200, completionTokens: 0, totalTokens: 2200 });
+    });
+
     it('JSON でない答えでやり直した回のトークンも、成功した回に足す', async () => {
       mockGenerateContent
         .mockResolvedValueOnce(buildResponse('これは JSON ではない'))

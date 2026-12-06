@@ -142,6 +142,7 @@ import {
   getCategoryImageExtractorService,
   type CategoryImages,
   type SubpageText,
+  withoutUnsortedImages,
 } from './category-image-extractor.service';
 import {
   getImagePlaceholderReplacerService,
@@ -1026,11 +1027,19 @@ export class ArticleGenerationMdxService {
         if (visionStep.result.budgetCapped) judged.visionCapped = visionStep.result.budgetCapped;
       }
 
+      // 本文の画像を振り分けずに渡したカテゴリは、Vision を上限で止めたら使わない (同じ画像を 3 つの節に並べない)
+      if (visionApiResult.budgetCapped && categoryImages?.unsortedCategories?.length) {
+        console.log(
+          `${getStepContext('vision-api')} Vision を止めたため、振り分けていない本文の画像を使わない (${categoryImages.unsortedCategories.join('/')})`,
+        );
+        categoryImages = withoutUnsortedImages(categoryImages);
+      }
+
       // ノベルティ名が書けないときは、画像があってもノベルティの節を書かせない。本文の LLM は画像の数で
       // 節を書くかを決めるため、名前の無いまま「来店特典のノベルティー」のような根拠の無い文を書いた
       // (2026-10-12、ヒロアカで AI が利用ガイドのページをノベルティのページと判定したとき)。
-      // ただし Vision を呼ばないサイトは、品目が画像の中にしか無いので、名前の無いまま画像だけの節を書く
-      // (品名も特典の内容も書かない書き方。2026-11-24 BOSS 決定)
+      // ただし Vision を呼ばないサイトと、Vision を予算の上限で止めた時は、品目が画像の中にしか無いので、名前の無いまま
+      // 画像だけの節を書く (品名も特典の内容も書かない書き方。2026-11-24 BOSS 決定)
       if (
         categoryImages &&
         categoryImages.novelty.length > 0 &&

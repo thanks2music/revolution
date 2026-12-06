@@ -48,6 +48,7 @@ import {
   resolveMaxOutputTokens,
 } from '@/lib/config/gemini-models';
 import {
+  billedUsage,
   GeminiBlockedResponseError,
   GeminiTruncatedResponseError,
   readGeminiText,
@@ -347,8 +348,9 @@ export class GeminiVisionService implements IVisionApiService {
     });
 
     const elapsedTime = Date.now() - startTime;
-    // Count the tokens before reading the answer: a truncated or blocked answer is billed too
-    const usage = this.toUsage(response);
+    // Count the tokens before reading the answer: a truncated or malformed answer is billed too, a blocked one
+    // in part or not at all (`billedUsage`)
+    const usage = billedUsage(response, this.toUsage(response));
     onUsage(usage);
     const rawContent = this.readText(response) || '{}';
 
