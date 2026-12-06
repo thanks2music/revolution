@@ -8,7 +8,7 @@
  * @module lib/ai/cost/vision-budget
  */
 import { getAdminDb } from '@/lib/firebase/admin';
-import { Sentry } from '@/lib/observability/sentry';
+import { warnCostProblem } from './cost-warning';
 
 import { loadCostAlerts, type CostAlerts } from './cost-alerts';
 import { jstMonthKey, toJpy } from './run-cost-record';
@@ -44,13 +44,13 @@ export async function visionCapReached(
     const monthVisionJpy = toJpy(await deps.monthVisionUsd(month));
     return monthVisionJpy >= capJpy ? { monthVisionJpy, capJpy } : undefined;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`💰 Vision の予算の上限を確かめられませんでした (Vision は呼びます): ${message}`);
-    Sentry.captureMessage('Vision cap not checked', {
-      level: 'warning',
-      fingerprint: ['vision-cap-not-checked'],
-      extra: { month, error: message },
-    });
+    warnCostProblem(
+      'Vision cap not checked',
+      'vision-cap-not-checked',
+      '💰 Vision の予算の上限を確かめられませんでした (Vision は呼びます)',
+      error,
+      { month }
+    );
     return undefined;
   }
 }

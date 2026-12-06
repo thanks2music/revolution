@@ -187,7 +187,7 @@ import { YamlTemplateLoaderService } from './yaml-template-loader.service';
 import { selectFallbackLevel, validateBusinessRules } from '@/lib/utils/vision-api-utils';
 import { determineVisionTargets, type VisionTargets } from './vision-api/vision-targets';
 import { menuItemsOf, mergeVisionIntoExtraction } from './vision-api/merge-vision-into-extraction';
-import { describeVisionReadsForPr, usedVisionReads, type VisionReadCounts } from './vision-api/vision-reads';
+import { describeVisionReadsForPr, type VisionReadCounts } from './vision-api/vision-reads';
 import { deriveRedrawnWords, mentionsRedrawnIllustration, type RedrawnWord } from '@/lib/utils/redrawn-illustration';
 import {
   buildFactLines,
@@ -435,17 +435,17 @@ export interface MdxGenerationResult {
   };
 }
 
-/**
- * vision-api step の結果。Vision の結果を本文に使ったかは `merged` で分かる。
- */
 /** What the run learned on the way that every result reports (the writing scope, the Vision cap) */
 interface RunJudgements {
   writingScope?: WritingScopeVerdict;
   visionCapped?: VisionCap;
-  /** 記事に使った、Vision が読んだ物の数 (使わなかったら無い) */
+  /** 記事に使った、Vision が読んだ物の数 (Vision の結果を埋めた時だけ。数が 0 かは読む側が確かめる) */
   visionReads?: VisionReadCounts;
 }
 
+/**
+ * vision-api step の結果。Vision の結果を本文に使ったかは `merged` で分かる。
+ */
 interface VisionStepResult {
   /** Vision を呼んだか */
   called: boolean;
@@ -1034,20 +1034,22 @@ export class ArticleGenerationMdxService {
         detailedExtraction = visionStep.extraction;
         visionApiResult = visionStep.result;
         if (visionStep.result.budgetCapped) judged.visionCapped = visionStep.result.budgetCapped;
-        if (visionStep.result.fromVision && usedVisionReads(visionStep.result.fromVision)) {
-          judged.visionReads = visionStep.result.fromVision;
-        }
+        if (visionStep.result.fromVision) judged.visionReads = visionStep.result.fromVision;
       }
 
       // 本文の画像を振り分けずに渡したカテゴリは、Vision がそのカテゴリの品目を読んだ画像だけを並べる
       // (キービジュアルやグッズの案内をメニューの節に並べない。Vision を呼ばなかったカテゴリは画像なし)
       if (categoryImages?.unsortedCategories?.length) {
-        const unsorted = categoryImages.unsortedCategories;
-        const before = Object.fromEntries(unsorted.map((category) => [category, categoryImages![category].length]));
-        categoryImages = narrowUnsortedImages(categoryImages, visionApiResult.itemImages ?? {});
+        const unsorted = categoryImages;
+        categoryImages = narrowUnsortedImages(unsorted, visionApiResult.itemImages ?? {});
         console.log(
           `${getStepContext('vision-api')} 振り分けていない本文の画像を、Vision が品目を読んだ画像に絞った:`,
-          Object.fromEntries(unsorted.map((category) => [category, `${categoryImages![category].length}/${before[category]} 枚`])),
+          Object.fromEntries(
+            (unsorted.unsortedCategories ?? []).map((category) => [
+              category,
+              `${categoryImages![category].length}/${unsorted[category].length} 枚`,
+            ]),
+          ),
         );
       }
 

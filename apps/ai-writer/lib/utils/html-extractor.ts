@@ -790,7 +790,7 @@ export async function extractArticleData(url: string): Promise<{
 }
 
 /** 画像のファイルのパス (大文字・小文字は区別しない) */
-const IMAGE_FILE_PATH = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp)$/i;
+export const IMAGE_FILE_PATH = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp)$/i;
 
 /**
  * HTMLからページ内のリンクを抽出

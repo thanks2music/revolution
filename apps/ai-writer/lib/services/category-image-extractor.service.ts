@@ -21,7 +21,7 @@
 import * as cheerio from 'cheerio';
 import type { CategoryUrls } from '@/lib/types/subpage-detection';
 import { expandInertiaPayload } from '@/lib/utils/inertia-payload';
-import { selectMainContent } from '@/lib/utils/html-extractor';
+import { IMAGE_FILE_PATH, selectMainContent } from '@/lib/utils/html-extractor';
 import { compactHtmlForLlm, truncateForLlm } from '@/lib/utils/compact-html';
 import { pageRedrawnWords, type PageRedrawnWords } from '@/lib/utils/redrawn-illustration';
 import { listsHost, pageUrlKey } from '@/lib/utils/url';
@@ -126,8 +126,6 @@ export function narrowUnsortedImages(
 
 const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '');
 
-/** 画像のファイルの拡張子 (拡大の画像へのリンクを見分ける) */
-const IMAGE_FILE = /\.(?:jpe?g|png|gif|webp|avif|svg)$/i;
 
 /**
  * 同じサイトの他のページへのリンクに入った画像を除いた HTML。本文ブロックに並ぶ他のイベントの一覧や関連記事の画像を、
@@ -146,7 +144,7 @@ export function withoutLinkedPageImages(html: string, pageUrl: string): string {
     } catch {
       return;
     }
-    if (target.origin !== page.origin || IMAGE_FILE.test(target.pathname)) return;
+    if (target.origin !== page.origin || IMAGE_FILE_PATH.test(target.pathname)) return;
     if (withoutTrailingSlash(target.pathname) === withoutTrailingSlash(page.pathname)) return;
     $link.find('img').remove();
   });

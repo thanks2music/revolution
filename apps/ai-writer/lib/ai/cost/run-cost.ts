@@ -7,9 +7,9 @@
  * @module lib/ai/cost/run-cost
  */
 import { getAdminDb } from '@/lib/firebase/admin';
-import { Sentry } from '@/lib/observability/sentry';
 
 import { loadCostAlerts, type CostAlerts } from './cost-alerts';
+import { warnCostProblem } from './cost-warning';
 import type { CostTrackerService } from './cost-tracker.service';
 import { buildRunCostRecord, toJpy, type RunCostInput, type RunCostRecord } from './run-cost-record';
 import type { RunCostReport, VisionCap } from './run-cost-report';
@@ -68,7 +68,7 @@ export async function recordRunCost(
   } catch (error) {
     // The cost is still stored: only the thresholds and the warning are not checked
     report.alertsUnavailable = true;
-    warn('Cost alerts not loaded', 'cost-alerts-not-loaded', '💰 費用の段階を読めませんでした', error, where);
+    warnCostProblem('Cost alerts not loaded', 'cost-alerts-not-loaded', '💰 費用の段階を読めませんでした', error, where);
   }
 
   try {
@@ -81,16 +81,9 @@ export async function recordRunCost(
     );
   } catch (error) {
     report.recordFailed = true;
-    warn('Run cost not recorded', 'run-cost-not-recorded', `💰 費用を記録できませんでした (この実行 ¥${report.runJpy.toFixed(1)})`, error, where);
+    warnCostProblem('Run cost not recorded', 'run-cost-not-recorded', `💰 費用を記録できませんでした (この実行 ¥${report.runJpy.toFixed(1)})`, error, where);
   }
   return report;
-}
-
-/** Log a cost problem and send a Sentry warning (no-op under tsx: the console line and the Slack line remain) */
-function warn(title: string, fingerprint: string, line: string, error: unknown, extra: Record<string, unknown>): void {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`${line}: ${message}`);
-  Sentry.captureMessage(title, { level: 'warning', fingerprint: [fingerprint], extra: { ...extra, error: message } });
 }
 
 /**
@@ -113,7 +106,7 @@ export async function markThresholdsNotified(
     try {
       await markNotified(month, [...thresholds]);
     } catch (error) {
-      warn('Cost thresholds not marked as notified', 'cost-thresholds-not-marked', `💰 段階を通知済みにできませんでした (${month})`, error, { month });
+      warnCostProblem('Cost thresholds not marked as notified', 'cost-thresholds-not-marked', `💰 段階を通知済みにできませんでした (${month})`, error, { month });
     }
   }
 }

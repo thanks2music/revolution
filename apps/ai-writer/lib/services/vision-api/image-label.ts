@@ -17,17 +17,18 @@ export interface LabeledVisionImages {
 
 /** 元の画像ごとに 1 から番号を振り、各片に見出しを付ける (片の順は変えない) */
 export function labelVisionImages(images: readonly VisionImage[], labelFormat: string): LabeledVisionImages {
-  const urls: string[] = [];
+  const numbers = new Map<string, number>();
   const labeled = images.map((image) => {
-    let index = urls.indexOf(image.url);
-    if (index === -1) index = urls.push(image.url) - 1;
-    return { ...image, label: labelFormat.split(VISION_IMAGE_NUMBER).join(String(index + 1)) };
+    if (!numbers.has(image.url)) numbers.set(image.url, numbers.size + 1);
+    return { ...image, label: labelFormat.split(VISION_IMAGE_NUMBER).join(String(numbers.get(image.url))) };
   });
-  return { images: labeled, urls };
+  return { images: labeled, urls: [...numbers.keys()] };
 }
 
-/** Vision が答えた番号を、画像の URL にする。範囲の外の番号は捨て、重複を除き、番号の順に並べる */
+/**
+ * Vision が答えた番号を、画像の URL にする。範囲の外の番号は捨てる。番号は `normalizeVisionResponse` が
+ * 正の整数にそろえ、重複を除いて小さい順に並べてある (`toImageNumbers`)
+ */
 export function imageUrlsOfNumbers(numbers: readonly number[], urls: readonly string[]): string[] {
-  const valid = [...new Set(numbers)].filter((n) => Number.isInteger(n) && n >= 1 && n <= urls.length);
-  return valid.sort((a, b) => a - b).map((n) => urls[n - 1]);
+  return numbers.filter((n) => n <= urls.length).map((n) => urls[n - 1]);
 }

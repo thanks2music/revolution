@@ -39,7 +39,8 @@ import type {
 } from '@/lib/types/vision-api';
 import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
 import { normalizeVisionResponse } from './normalize-vision-response';
-import { addTokenUsage, withVisionUsage } from './vision-call-usage';
+import { withVisionUsage } from './vision-call-usage';
+import { sumUsage } from '@/lib/utils/token-usage';
 import { calculateCost, formatCost, type CostResult } from '@/lib/ai/cost';
 import {
   DEFAULT_GEMINI_MEDIA_RESOLUTION,
@@ -214,7 +215,7 @@ export class GeminiVisionService implements IVisionApiService {
     // Every attempt the model answered is billed, including the ones whose answer was unusable
     let spent: TokenUsage | undefined;
     const addSpent = (usage: TokenUsage) => {
-      spent = addTokenUsage(spent, usage);
+      spent = sumUsage([spent, usage]);
     };
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {

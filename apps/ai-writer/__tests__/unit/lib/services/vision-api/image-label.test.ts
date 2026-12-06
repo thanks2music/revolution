@@ -35,8 +35,8 @@ describe('labelVisionImages', () => {
 });
 
 describe('imageUrlsOfNumbers', () => {
-  it('番号を画像の URL にする。範囲の外と整数でない番号を捨て、重複を除いて番号の順に並べる', () => {
-    expect(imageUrlsOfNumbers([2, 0, 3, 2, 1.5, -1, 1], [A, B])).toEqual([A, B]);
+  it('番号を画像の URL にし、範囲の外の番号を捨てる', () => {
+    expect(imageUrlsOfNumbers([1, 2, 3], [A, B])).toEqual([A, B]);
   });
 
   it('番号が無ければ空', () => {

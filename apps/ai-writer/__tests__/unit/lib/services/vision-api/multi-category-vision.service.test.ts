@@ -401,7 +401,7 @@ describe('callVisionApiForAllCategories', () => {
 
     it('puts a numbered label before each image (slices share the number of their image) and maps the numbers back to URLs', async () => {
       const service = new FakeVisionService({
-        responses: { menu: answering('menu', [3, 1, 9]), goods: answering('goods', []) },
+        responses: { menu: answering('menu', [1, 3, 9]), goods: answering('goods', []) },
       });
 
       const { itemImages } = await callVisionApiForAllCategories(
