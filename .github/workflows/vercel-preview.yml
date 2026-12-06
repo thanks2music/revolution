@@ -2,7 +2,7 @@ name: Vercel Preview
 
 # PR の Vercel の Preview を、要る時だけ作る。方針と理由は docs/build.md の「Vercel の Preview と、ビルドする条件」。
 # - frontend: PR に `preview` のラベルがある時 (付けた時と、その後の frontend の入力を変えた push)
-# - docs: docs の入力を変えた push
+# - docs: docs の入力を変えた push。Renovate の PR では作らない (依存の更新は docs の入力に入るので、毎回 build になるため)
 # 「入力を変えた」は、この branch で最後に成功した Preview の commit (無ければ base との分岐点) と比べる
 # (scripts/vercel-ignore-build.sh --changed)。判定できない時は作らない。fork と Dependabot の PR では動かない
 #
@@ -68,6 +68,7 @@ jobs:
           REQUIRED_LABEL: ${{ matrix.label }}
           ACTION: ${{ github.event.action }}
           ADDED_LABEL: ${{ github.event.label.name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
           HAS_LABEL: ${{ matrix.label != '' && contains(github.event.pull_request.labels.*.name, matrix.label) }}
           HAS_TOKEN: ${{ secrets[matrix.token_secret] != '' }}
         run: |
@@ -75,6 +76,8 @@ jobs:
           go() { echo "go=$1" >> "$GITHUB_OUTPUT"; echo "$APP: $2"; exit 0; }
           if [ -n "$REQUIRED_LABEL" ] && [ "$HAS_LABEL" != "true" ]; then go false "ラベル ${REQUIRED_LABEL} が無い"; fi
           if [ "$ACTION" = "labeled" ] && [ "$ADDED_LABEL" != "$REQUIRED_LABEL" ]; then go false "ほかのラベルの追加"; fi
+          # ラベルで作る frontend は、Renovate の PR でもラベルを付ければ作る
+          if [ -z "$REQUIRED_LABEL" ] && [ "$AUTHOR" = "renovate[bot]" ]; then go false "Renovate の PR では作らない"; fi
           if [ "$HAS_TOKEN" != "true" ] || [ -z "$TEAM_ID" ] || [ -z "$PROJECT_ID" ]; then
             echo "::error title=Missing setting::Vercel のトークン・チーム・プロジェクトのどれかが設定されていない (secrets / variables)"
             exit 1
