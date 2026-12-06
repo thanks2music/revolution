@@ -5,17 +5,18 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
  *
  * | describe | 何を守るか | いつ変わるか |
  * |---|---|---|
- * | `sitemap (公開ポリシー)` | いま何を載せる / 載せないか | noindex 解除時に反転する |
+ * | `sitemap (公開ポリシー)` | 公開の前 (空) と後 (全部) に何を載せるか | 変わらない (スイッチを差し替えて両方を見る) |
  * | `buildS2Pages (列挙ロジック)` | S2 の各種別が正しく URL へ写るか | 変わらない |
  *
  * ## なぜ分けたか (2026-08-25 noindex 対応)
  *
- * S2 ルート群を noindex にしたため sitemap から外した (`INCLUDE_S2_ROUTES = false`)。
+ * S2 ルート群を noindex にしたため sitemap から外した (当時の `INCLUDE_S2_ROUTES = false`。
+ * 2026-12-06 にサイト全体の `SITE_INDEXABLE` へまとめ、公開までは sitemap を空にした)。
  * ここで列挙テストごと消すと、**PR #303 で直した「S2 ページが sitemap から黙って
  * 漏れる」バグの回帰防止が失われる**。解除時に壊れていることに気づけない。
  *
  * そこで `buildS2Pages` を export し、**フラグと無関係に列挙ロジックを検査し続ける**。
- * 公開ポリシー側だけが解除時に反転する。
+ * 公開ポリシー側は、スイッチを差し替えて公開の前後を両方検査する。
  *
  * ## 元々の存在理由 (PR #303 レビュー指摘)
  *
@@ -53,7 +54,15 @@ jest.mock('@/lib/venue/queries', () => ({
   listVenueParams: () => mockListVenueParams(),
 }));
 
-async function importSitemap() {
+/**
+ * `indexable` で公開のスイッチ (`SITE_INDEXABLE`) を差し替えて読み込む。公開の前後の両方を検査し、
+ * 公開した時に記事や S2 が黙って漏れないようにする。今の値そのものは metadata-title.test.ts が固定する。
+ */
+async function importSitemap({ indexable }: { indexable: boolean }) {
+  jest.doMock('@/lib/metadata', () => ({
+    ...jest.requireActual<typeof import('@/lib/metadata')>('@/lib/metadata'),
+    SITE_INDEXABLE: indexable,
+  }));
   return (await import('@/app/sitemap')).default;
 }
 
@@ -86,36 +95,24 @@ async function importSentryMock() {
 
 const urls = (entries: { url: string }[]) => entries.map((e) => e.url);
 
-/**
- * S2 に属する URL かどうか (公開ポリシーの検査用)。
- *
- * サイトルートと記事 (`/articles`) 以外はすべて S2。企画・開催は `/{種別}/…` で
- * 第 1 階層が固定でない (2026-11-03) ため、S2 側を列挙せず否定で判定する。
- */
-const isS2 = (u: string) => {
-  const path = u.replace('https://example.com', '');
-  return path !== '' && !/^\/articles(\/|$)/.test(path);
-};
-
 describe('sitemap (公開ポリシー)', () => {
-  it('サイトルートは常に載る', async () => {
-    const sitemap = await importSitemap();
-    expect(urls(await sitemap())).toContain('https://example.com');
-  });
-
-  it('記事は getArticleUrl 経由で載る (URL 形式の真実源を 1 つに保つ)', async () => {
-    // sitemap が URL を自前で組み立てると getArticleUrl と乖離する。
-    mockGetAllArticles.mockReturnValue([{ slug: 'abc', date: '2026-01-01' }]);
-
-    const sitemap = await importSitemap();
-    expect(urls(await sitemap())).toContain('https://example.com/articles/abc');
-    expect(mockGetArticleUrl).toHaveBeenCalled();
-  });
-
-  it('🔴 noindex 期間中は S2 ルート群を一切載せない', async () => {
-    // noindex の URL を sitemap に載せるのは矛盾で、Search Console が
+  it('🔴 公開まで (SITE_INDEXABLE = false) は何も載せない', async () => {
+    // サイト全体が noindex の間に URL を送ると、Search Console が
     // 「送信された URL に noindex タグが追加されています」と警告する。
     // データが揃っていても載らないことを固定する。
+    mockGetAllArticles.mockReturnValue([{ slug: 'abc', date: '2026-01-01' }]);
+    mockListEventParams.mockResolvedValue([{ event_type: 'collabo-cafe', id: '2' }]);
+    mockListTitleParams.mockResolvedValue([{ slug: 'jujutsu-kaisen' }]);
+
+    const sitemap = await importSitemap({ indexable: false });
+
+    expect(await sitemap()).toEqual([]);
+    // 公開まではデータの取得もしない (ビルドで DB を叩かない)
+    expect(mockGetAllArticles).not.toHaveBeenCalled();
+    expect(mockListEventParams).not.toHaveBeenCalled();
+  });
+
+  it('公開した後は、ルート・一覧・記事・S2 をすべて載せる', async () => {
     mockGetAllArticles.mockReturnValue([{ slug: 'abc', date: '2026-01-01' }]);
     mockListEventParams.mockResolvedValue([{ event_type: 'collabo-cafe', id: '2' }]);
     mockListOccurrenceParams.mockResolvedValue([
@@ -124,12 +121,32 @@ describe('sitemap (公開ポリシー)', () => {
     mockListTitleParams.mockResolvedValue([{ slug: 'jujutsu-kaisen' }]);
     mockListVenueParams.mockResolvedValue([{ slug: 'box-cafe-and-space-gems-shibuya' }]);
 
-    const sitemap = await importSitemap();
+    const sitemap = await importSitemap({ indexable: true });
     const result = urls(await sitemap());
 
-    expect(result.filter(isS2)).toEqual([]);
-    // 記事とルートは残る = 「S2 を外す」であって「sitemap を空にする」ではない。
-    expect(result).toEqual(['https://example.com', 'https://example.com/articles/abc']);
+    expect(result).toEqual(
+      expect.arrayContaining([
+        'https://example.com',
+        'https://example.com/titles',
+        'https://example.com/events',
+        'https://example.com/venues',
+        'https://example.com/about',
+        'https://example.com/articles/abc',
+        'https://example.com/collabo-cafe/2',
+        'https://example.com/collabo-cafe/2/tokyo',
+        'https://example.com/titles/jujutsu-kaisen',
+        'https://example.com/venues/box-cafe-and-space-gems-shibuya',
+      ]),
+    );
+  });
+
+  it('記事は getArticleUrl 経由で載る (URL 形式の真実源を 1 つに保つ)', async () => {
+    // sitemap が URL を自前で組み立てると getArticleUrl と乖離する。
+    mockGetAllArticles.mockReturnValue([{ slug: 'abc', date: '2026-01-01' }]);
+
+    const sitemap = await importSitemap({ indexable: true });
+    expect(urls(await sitemap())).toContain('https://example.com/articles/abc');
+    expect(mockGetArticleUrl).toHaveBeenCalled();
   });
 
   /**
@@ -139,16 +156,17 @@ describe('sitemap (公開ポリシー)', () => {
    * Supabase の一時障害で列挙関数が throw すると**取得済みの記事一覧まで
    * sitemap から丸ごと消えていた**。
    */
-  it('記事の取得が throw しても root は残り、Sentry に届く', async () => {
+  it('記事の取得が throw しても他のページは残り、Sentry に届く', async () => {
     mockGetAllArticles.mockImplementation(() => {
       throw new Error('fs down');
     });
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    const sitemap = await importSitemap();
+    const sitemap = await importSitemap({ indexable: true });
     const result = urls(await sitemap());
 
-    expect(result).toEqual(['https://example.com']);
+    expect(result).toContain('https://example.com');
+    expect(result.some((u) => u.includes('/articles/'))).toBe(false);
     expect(error).toHaveBeenCalled();
     // sitemap からページが消えるのは SEO 事故。console だけでは誰も気づけない。
     const sentry = await importSentryMock();
