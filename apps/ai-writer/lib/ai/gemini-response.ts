@@ -111,3 +111,34 @@ export function readGeminiText(
 
   return response.text ?? '';
 }
+
+/** Finish reasons billed in full: a normal end, the token limit and a continuation */
+const BILLED_FINISH_REASONS = new Set(['STOP', 'FINISH_REASON_STOP', 'MAX_TOKENS', 'CONTINUATION']);
+
+interface BillableUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+/**
+ * The part of a (non-streamed) answer's usage that Gemini bills. `usageMetadata` is filled even when the
+ * request is not billed, so it is not the bill:
+ *
+ * - a prompt blocked before any candidate (`promptFeedback.blockReason`): nothing
+ * - `finishReason: SAFETY`: the input only
+ * - any other non-standard `finishReason` (`RECITATION`, `PROHIBITED_CONTENT`, `OTHER`, ...): nothing
+ *
+ * Source: https://ai.google.dev/gemini-api/docs/billing ("Am I charged for failed, blocked, or canceled requests?")
+ */
+export function billedUsage<T extends BillableUsage>(response: GenerateContentResponse, usage: T): T {
+  const finishReason = response.candidates?.[0]?.finishReason;
+  if (finishReason === undefined) {
+    return response.promptFeedback?.blockReason ? { ...usage, promptTokens: 0, completionTokens: 0, totalTokens: 0 } : usage;
+  }
+  if (BILLED_FINISH_REASONS.has(finishReason)) return usage;
+  if (finishReason === 'SAFETY') {
+    return { ...usage, completionTokens: 0, totalTokens: usage.promptTokens };
+  }
+  return { ...usage, promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+}

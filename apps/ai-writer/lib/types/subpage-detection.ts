@@ -177,6 +177,12 @@ export interface StoreUrlPatternsConfig {
   image_extraction: ImageExtractionConfig;
   /** Vision を呼ばない公式サイトのホスト (`www.` の有無と大文字・小文字は区別しない)。無ければ空と同じ */
   vision_skip_hosts?: string[];
+  /**
+   * 品目の画像を節で分けていない公式サイトのホスト (`www.` の有無と大文字・小文字は区別しない)。無ければ空と同じ。
+   * 下層ページからも節からも画像を取れなかったカテゴリに、トップページの本文ブロックの画像をすべて渡す
+   * (Vision の各カテゴリの読み取りが、自分のカテゴリの品目だけを拾う)
+   */
+  main_content_image_hosts?: string[];
 }
 
 // ===================================

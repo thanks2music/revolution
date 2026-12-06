@@ -148,7 +148,13 @@ Claude などが非対話で実行する場合、1Password のロック解除を
 **費用の記録**: AI を呼んだ実行は、どのモード (`--dry-run`・`--local` を含む) でも、その費用を Firestore (`ai_writer_run_costs` と月の累計 `ai_writer_cost_months`) に記録する。
 月の累計が段階を超えた時と、1 回の実行が警告の額を超えた時は、通知に行が付く (額は Templates の `config/cost-alerts.yaml`)。
 段階を通知済みにするのは Slack に届いた後なので、`pnpm debug:mdx:raw` で超えた段階は、次に通知を送る実行で知らされる。
-集計は `pnpm cost:report` (今月) / `pnpm cost:report --month YYYY-MM` / `pnpm cost:report --post-id <post_id>` (記事の費用。作成と更新だけを数える)。
+Vision の今月の累計が上限 (同じファイルの `monthly_vision_cap_jpy`。無ければ上限なし) に届くと、その月は Vision を呼ばず、画像と決まった文章で書く (本文の画像を振り分けずに渡すサイトは、その画像を使わない。品名が文字で読めなければ詳細未発表として後の回に回る)。通知にはそう書いた行が付く。翌月に `--update` で書き直せる。
+集計は `pnpm cost:report` (今月) / `pnpm cost:report --month YYYY-MM` / `pnpm cost:report --post-id <post_id>` (記事の費用。作成と更新だけを数え、実行ごとの行も出す) / `pnpm cost:report --url <URL>` (その URL を渡した実行の一覧。dry-run も含め、実行ごとの Vision の費用が分かる)。
+
+**本文の画像を振り分けずに渡すサイト**: 見出しの節が無いページ (Templates の `config/store-url-patterns.yaml` の `main_content_image_hosts`) は、本文の画像をメニュー・グッズ・ノベルティの Vision すべてに渡す。
+Templates の `image_label` があれば、各画像の前に番号の見出しを置き、Vision は品目を読んだ画像の番号を答える。記事の各節には、そのカテゴリの品目を読んだ画像だけを並べる (Vision を呼ばなかったカテゴリには並べない)。
+
+**Vision で読んだ品目の印**: Vision が読んだ品目・キャラクター名を記事に使った時は、記事 PR の本文の先頭と Slack の通知に、その数を書いた行が付く。Vision は字を読み違えることがあるので、公式サイトの画像と照らして確かめる。
 
 **コマンドライン引数**
 

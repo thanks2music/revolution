@@ -16,6 +16,13 @@ describe('parseCostAlerts', () => {
     });
   });
 
+  it('reads the monthly cap on Vision when there is one', () => {
+    expect(
+      parseCostAlerts('monthly_thresholds_jpy: [100]\nrun_warning_jpy: 50\nmonthly_vision_cap_jpy: 300\n').monthlyVisionCapJpy,
+    ).toBe(300);
+    expect(parseCostAlerts('monthly_thresholds_jpy: [100]\nrun_warning_jpy: 50\n')).not.toHaveProperty('monthlyVisionCapJpy');
+  });
+
   it('accepts an empty list (no monthly notice)', () => {
     expect(parseCostAlerts('monthly_thresholds_jpy: []\nrun_warning_jpy: 50\n').monthlyThresholdsJpy).toEqual([]);
   });
@@ -26,6 +33,7 @@ describe('parseCostAlerts', () => {
     ['a negative amount', 'monthly_thresholds_jpy: [100]\nrun_warning_jpy: -1\n'],
     ['an unknown key', 'monthly_thresholds_jpy: [100]\nrun_warning_jpy: 50\nextra: 1\n'],
     ['a string', 'monthly_thresholds_jpy: ["100"]\nrun_warning_jpy: 50\n'],
+    ['a Vision cap of zero', 'monthly_thresholds_jpy: [100]\nrun_warning_jpy: 50\nmonthly_vision_cap_jpy: 0\n'],
   ])('rejects %s', (_, yaml) => {
     expect(() => parseCostAlerts(yaml)).toThrow();
   });

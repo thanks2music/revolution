@@ -16,6 +16,7 @@
 
 import { MediaResolution, ThinkingLevel } from '@google/genai';
 import { GeminiVisionService } from '@/lib/services/vision-api/gemini-vision.service';
+import { visionUsageOf } from '@/lib/services/vision-api/vision-call-usage';
 
 const mockGenerateContent = jest.fn();
 
@@ -85,7 +86,7 @@ function lastRequest() {
 
 function callOptions(overrides: Record<string, unknown> = {}) {
   return {
-    images: [{ source: IMAGE_URL, data: 'aW1n', mimeType: 'image/jpeg' }],
+    images: [{ source: IMAGE_URL, url: IMAGE_URL, data: 'aW1n', mimeType: 'image/jpeg' }],
     prompt: 'メニューを抽出してください',
     category: 'menu' as const,
     maxRetries: 1,
@@ -152,8 +153,8 @@ describe('GeminiVisionService', () => {
       await service.extractFromImages(
         callOptions({
           images: [
-            { source: `${IMAGE_URL}#slice=1/2`, data: 'MQ==', mimeType: 'image/jpeg' },
-            { source: `${IMAGE_URL}#slice=2/2`, data: 'Mg==', mimeType: 'image/jpeg' },
+            { source: `${IMAGE_URL}#slice=1/2`, url: IMAGE_URL, data: 'MQ==', mimeType: 'image/jpeg' },
+            { source: `${IMAGE_URL}#slice=2/2`, url: IMAGE_URL, data: 'Mg==', mimeType: 'image/jpeg' },
           ],
         })
       );
@@ -162,6 +163,25 @@ describe('GeminiVisionService', () => {
         .contents[0].parts.filter((p) => 'inlineData' in p)
         .map((p) => (p.inlineData as { data: string }).data);
       expect(data).toEqual(['MQ==', 'Mg==']);
+    });
+
+    it('見出しのある画像は、見出しの文を画像の直前に置く (無い画像には置かない)', async () => {
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+      await service.extractFromImages(
+        callOptions({
+          images: [
+            { source: IMAGE_URL, url: IMAGE_URL, label: '画像1', data: 'MQ==', mimeType: 'image/jpeg' },
+            { source: IMAGE_URL, url: IMAGE_URL, data: 'Mg==', mimeType: 'image/jpeg' },
+          ],
+        })
+      );
+
+      expect(lastRequest().contents[0].parts).toEqual([
+        { text: 'メニューを抽出してください' },
+        { text: '画像1' },
+        { inlineData: { data: 'MQ==', mimeType: 'image/jpeg' } },
+        { inlineData: { data: 'Mg==', mimeType: 'image/jpeg' } },
+      ]);
     });
   });
 
@@ -300,6 +320,66 @@ describe('GeminiVisionService', () => {
 
       await expect(service.extractFromImages(callOptions({ maxRetries: 3 }))).rejects.toThrow();
       expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('答えを使えなかった呼び出しの費用 (請求されるため数える)', () => {
+    const ONE_ATTEMPT = { promptTokens: 2200, completionTokens: 120, totalTokens: 2320 };
+
+    it('切り詰めで終わった呼び出しは、使ったトークンを例外に付ける', async () => {
+      mockGenerateContent.mockResolvedValue(
+        buildResponse('{"menuItems":[{"name":"コラボ', { finishReason: 'MAX_TOKENS' })
+      );
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toEqual(ONE_ATTEMPT);
+    });
+
+    it('SAFETY で止まった呼び出しは、入力だけを例外に付ける (出力は請求されない)', async () => {
+      mockGenerateContent.mockResolvedValue(buildResponse('', { finishReason: 'SAFETY' }));
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toEqual({ promptTokens: 2200, completionTokens: 0, totalTokens: 2200 });
+    });
+
+    it('JSON でない答えでやり直した回のトークンも、成功した回に足す', async () => {
+      mockGenerateContent
+        .mockResolvedValueOnce(buildResponse('これは JSON ではない'))
+        .mockResolvedValueOnce(buildResponse(MENU_PAYLOAD));
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+      jest.spyOn(service as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep').mockResolvedValue();
+
+      const result = await service.extractFromImages(callOptions({ maxRetries: 2 }));
+
+      expect(result.visionExtraction.metadata?.tokensUsed).toEqual({
+        promptTokens: 4400,
+        completionTokens: 240,
+        totalTokens: 4640,
+      });
+    });
+
+    it('すべての回が失敗したら、全部の回のトークンを最後の例外に付ける', async () => {
+      mockGenerateContent.mockResolvedValue(buildResponse('これは JSON ではない'));
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+      jest.spyOn(service as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep').mockResolvedValue();
+
+      const error = await service.extractFromImages(callOptions({ maxRetries: 2 })).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(visionUsageOf(error)).toEqual({ promptTokens: 4400, completionTokens: 240, totalTokens: 4640 });
+    });
+
+    it('答えが来る前に失敗した呼び出しには、トークンを付けない', async () => {
+      mockGenerateContent.mockRejectedValue(new Error('503 Service Unavailable'));
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toBeUndefined();
     });
   });
 

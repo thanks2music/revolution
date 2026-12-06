@@ -2,7 +2,8 @@
  * Where the run costs are kept.
  *
  * - `ai_writer_run_costs`: one document per run (`RunCostRecord`, automatic id)
- * - `ai_writer_cost_months/{YYYY-MM}`: the month-to-date total and the thresholds already announced in Slack
+ * - `ai_writer_cost_months/{YYYY-MM}`: the month-to-date total (and Vision's part of it) and the thresholds already
+ *   announced in Slack
  *
  * Only the Admin SDK writes them (the job and the CLI). `firestore.rules` denies every client, which is the
  * default for a collection it does not list.
@@ -47,13 +48,14 @@ export class RunCostStore {
     const monthRef = this.db.collection(COST_MONTHS_COLLECTION).doc(record.month);
     const runRef = this.db.collection(RUN_COSTS_COLLECTION).doc();
     return this.db.runTransaction(async transaction => {
-      const { totalUsd: beforeUsd, runCount, notified } = readMonth((await transaction.get(monthRef)).data());
+      const { totalUsd: beforeUsd, visionUsd, runCount, notified } = readMonth((await transaction.get(monthRef)).data());
       const monthTotalUsd = beforeUsd + record.totalUsd;
       const crossedJpy = pendingThresholds(toJpy(monthTotalUsd), thresholdsJpy, notified);
 
       transaction.set(monthRef, {
         month: record.month,
         totalUsd: monthTotalUsd,
+        visionUsd: visionUsd + record.visionUsd,
         runCount: runCount + 1,
         notifiedThresholdsJpy: notified,
         updatedAt: Timestamp.fromDate(record.at),
@@ -75,6 +77,11 @@ export class RunCostStore {
     });
   }
 
+  /** Vision's month-to-date total (USD) of the month (`YYYY-MM`, Japan time). 0 for a month not started yet */
+  async monthVisionUsd(month: string): Promise<number> {
+    return readMonth((await this.db.collection(COST_MONTHS_COLLECTION).doc(month).get()).data()).visionUsd;
+  }
+
   /** The runs of a month (`YYYY-MM`, Japan time), oldest first */
   listMonth(month: string): Promise<RunCostRecord[]> {
     return this.listWhere('month', month);
@@ -85,17 +92,26 @@ export class RunCostStore {
     return this.listWhere('postId', postId);
   }
 
+  /** The runs of one source page (the URL the run was given), oldest first. Dry runs included, as above */
+  listSource(sourceUrl: string): Promise<RunCostRecord[]> {
+    return this.listWhere('sourceUrl', sourceUrl);
+  }
+
   /** One field equal to a value needs no composite index; the records are sorted here, oldest first */
-  private async listWhere(field: 'month' | 'postId', value: string): Promise<RunCostRecord[]> {
+  private async listWhere(field: 'month' | 'postId' | 'sourceUrl', value: string): Promise<RunCostRecord[]> {
     const snapshot = await this.db.collection(RUN_COSTS_COLLECTION).where(field, '==', value).get();
     return snapshot.docs.map(doc => fromFirestore(doc.data())).sort((a, b) => a.at.getTime() - b.at.getTime());
   }
 }
 
 /** The month document, with defaults for a month not started yet */
-function readMonth(data: Record<string, unknown> | undefined): { totalUsd: number; runCount: number; notified: number[] } {
+function readMonth(
+  data: Record<string, unknown> | undefined
+): { totalUsd: number; visionUsd: number; runCount: number; notified: number[] } {
   return {
     totalUsd: typeof data?.totalUsd === 'number' ? data.totalUsd : 0,
+    // Months written before Vision's total was kept start it at 0
+    visionUsd: typeof data?.visionUsd === 'number' ? data.visionUsd : 0,
     runCount: typeof data?.runCount === 'number' ? data.runCount : 0,
     notified: Array.isArray(data?.notifiedThresholdsJpy) ? (data.notifiedThresholdsJpy as number[]) : [],
   };

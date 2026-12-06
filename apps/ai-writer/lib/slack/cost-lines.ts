@@ -4,6 +4,7 @@
  * @module lib/slack/cost-lines
  */
 import type { RunCostReport } from '../ai/cost/run-cost-report';
+import { describeVisionReads, usedVisionReads } from '../services/vision-api/vision-reads';
 
 /** `¥0.42` / `¥12.3` / `¥1,234` (small amounts keep their decimals, so a cheap run does not read as free) */
 export function formatYen(jpy: number): string {
@@ -36,6 +37,25 @@ export function runWarningText(cost: Pick<RunCostReport, 'runJpy' | 'runWarning'
   return `⚠️ 1 回の実行の費用 ${formatYen(cost.runJpy)} が警告の額${limit}を超えました`;
 }
 
+/** Vision was not called because its month-to-date total reached the cap. Empty when it was not stopped */
+export function visionCappedText(cost: Pick<RunCostReport, 'visionCapped'>): string | undefined {
+  if (!cost.visionCapped) return undefined;
+  const { monthVisionJpy, capJpy } = cost.visionCapped;
+  return (
+    `🛑 Vision を予算の上限で止めました (今月の Vision ${formatYen(monthVisionJpy)} / 上限 ${formatYen(capJpy)})。` +
+    '画像の品名は読まずに書いています。翌月に --update で書き直せます'
+  );
+}
+
+/**
+ * The article used what Vision read from images: a person checks it against the images (Vision misreads
+ * characters at times). Not an alert: it does not call anyone on its own. Empty when nothing was used
+ */
+export function visionReadsText(cost: Pick<RunCostReport, 'visionReads'>): string | undefined {
+  if (!cost.visionReads || !usedVisionReads(cost.visionReads)) return undefined;
+  return `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
+}
+
 export const RECORD_FAILED_TEXT = '⚠️ 費用を記録できませんでした (今月の累計と段階の知らせが抜けます)';
 export const ALERTS_UNAVAILABLE_TEXT = '⚠️ 費用の段階の設定を読めませんでした (段階と 1 回の警告を判定していません)';
 
@@ -47,8 +67,12 @@ export function monthAlertLines(cost: RunCostReport): string[] {
   return lines.filter((line): line is string => line !== undefined);
 }
 
-/** Every line that should catch the eye: the month's lines and a run over the warning */
+/** The lines about this run alone: over the warning, Vision stopped by the cap */
+export function runAlertLines(cost: RunCostReport): string[] {
+  return [runWarningText(cost), visionCappedText(cost)].filter((line): line is string => line !== undefined);
+}
+
+/** Every line that should catch the eye: the month's lines and this run's */
 export function costAlertLines(cost: RunCostReport): string[] {
-  const warning = runWarningText(cost);
-  return warning ? [...monthAlertLines(cost), warning] : monthAlertLines(cost);
+  return [...monthAlertLines(cost), ...runAlertLines(cost)];
 }

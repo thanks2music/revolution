@@ -142,6 +142,7 @@ import {
   getCategoryImageExtractorService,
   type CategoryImages,
   type SubpageText,
+  narrowUnsortedImages,
 } from './category-image-extractor.service';
 import {
   getImagePlaceholderReplacerService,
@@ -173,16 +174,20 @@ import {
   type CostTrackerService,
 } from '@/lib/ai/cost';
 import { currentRuntime, recordRunCost } from '@/lib/ai/cost/run-cost';
+import type { VisionCap } from '@/lib/ai/cost/run-cost-report';
+import { visionCapReached } from '@/lib/ai/cost/vision-budget';
 import type { RunCostReport } from '@/lib/ai/cost/run-cost-report';
 import { runMode, runOutcome } from '@/lib/ai/cost/run-cost-record';
 import { buildCategories } from '@/lib/utils/category-builder';
 import { validateStoreName } from '@/lib/utils/store-name-validator';
 import { VisionApiServiceFactory } from './vision-api/vision-api-service.factory';
 import { callVisionApiForAllCategories } from './vision-api/multi-category-vision.service';
+import type { VisionExtractionCategory } from './vision-api/category-prompt-resolver';
 import { YamlTemplateLoaderService } from './yaml-template-loader.service';
 import { selectFallbackLevel, validateBusinessRules } from '@/lib/utils/vision-api-utils';
 import { determineVisionTargets, type VisionTargets } from './vision-api/vision-targets';
 import { menuItemsOf, mergeVisionIntoExtraction } from './vision-api/merge-vision-into-extraction';
+import { describeVisionReadsForPr, type VisionReadCounts } from './vision-api/vision-reads';
 import { deriveRedrawnWords, mentionsRedrawnIllustration, type RedrawnWord } from '@/lib/utils/redrawn-illustration';
 import {
   buildFactLines,
@@ -430,6 +435,14 @@ export interface MdxGenerationResult {
   };
 }
 
+/** What the run learned on the way that every result reports (the writing scope, the Vision cap) */
+interface RunJudgements {
+  writingScope?: WritingScopeVerdict;
+  visionCapped?: VisionCap;
+  /** 記事に使った、Vision が読んだ物の数 (Vision の結果を埋めた時だけ。数が 0 かは読む側が確かめる) */
+  visionReads?: VisionReadCounts;
+}
+
 /**
  * vision-api step の結果。Vision の結果を本文に使ったかは `merged` で分かる。
  */
@@ -443,10 +456,16 @@ interface VisionStepResult {
   fallbackLevel?: FallbackLevelType;
   /** Coming Soon の画像から品目を作ったカテゴリがあり、その結果を捨てたか */
   hallucinationDetected?: boolean;
+  /** Vision の月の予算の上限に届いたため、呼ばなかった */
+  budgetCapped?: VisionCap;
+  /** カテゴリごとの、Vision が品目を読んだ画像 (本文の画像を振り分けるのに使う。`narrowUnsortedImages`) */
+  itemImages?: Partial<Record<VisionExtractionCategory, string[]>>;
   /** Vision の結果で抽出結果を埋めたか (レベル A のときだけ) */
   merged: boolean;
   /** 埋めた内容 */
   mergeChanges?: string[];
+  /** 記事に使った、Vision が読んだ物の数 (埋めた時だけ) */
+  fromVision?: VisionReadCounts;
 }
 
 /** この記事のポイントの組み立てに使う値 (`runArticlePoints`) */
@@ -499,7 +518,7 @@ export class ArticleGenerationMdxService {
   async generateMdxFromRSS(request: MdxGenerationRequest): Promise<MdxGenerationResult> {
     // 書く対象の判定は途中で決まり、その後の返り値はどれも (スキップ・失敗・成功) 判定を持つ。
     // 返り値ごとに足す代わりに、ここで付ける
-    const judged: { writingScope?: WritingScopeVerdict } = {};
+    const judged: RunJudgements = {};
     // 費用は実行ごとに 1 つのトラッカーへ集め、結果が出た後に記録する (どの返り値でも同じ所で記録するため)
     const costTracker = createCostTracker(request.rssItem.link);
     const generated = await this.generate(request, judged, costTracker);
@@ -512,13 +531,15 @@ export class ArticleGenerationMdxService {
       sourceUrl: request.rssItem.link,
       postId: result.details?.postId ?? request.update?.fields.postId,
       workSlug: result.details?.workSlug,
+      visionCapped: judged.visionCapped,
+      visionReads: judged.visionReads,
     });
     return cost ? { ...result, cost } : result;
   }
 
   private async generate(
     request: MdxGenerationRequest,
-    judged: { writingScope?: WritingScopeVerdict },
+    judged: RunJudgements,
     costTracker: CostTrackerService
   ): Promise<MdxGenerationResult> {
     const { rssItem, dryRun = false, localOnly = false, update, sourceOverride } = request;
@@ -1012,17 +1033,36 @@ export class ArticleGenerationMdxService {
         );
         detailedExtraction = visionStep.extraction;
         visionApiResult = visionStep.result;
+        if (visionStep.result.budgetCapped) judged.visionCapped = visionStep.result.budgetCapped;
+        if (visionStep.result.fromVision) judged.visionReads = visionStep.result.fromVision;
+      }
+
+      // 本文の画像を振り分けずに渡したカテゴリは、Vision がそのカテゴリの品目を読んだ画像だけを並べる
+      // (キービジュアルやグッズの案内をメニューの節に並べない。Vision を呼ばなかったカテゴリは画像なし)
+      if (categoryImages?.unsortedCategories?.length) {
+        const unsorted = categoryImages;
+        categoryImages = narrowUnsortedImages(unsorted, visionApiResult.itemImages ?? {});
+        console.log(
+          `${getStepContext('vision-api')} 振り分けていない本文の画像を、Vision が品目を読んだ画像に絞った:`,
+          Object.fromEntries(
+            (unsorted.unsortedCategories ?? []).map((category) => [
+              category,
+              `${categoryImages![category].length}/${unsorted[category].length} 枚`,
+            ]),
+          ),
+        );
       }
 
       // ノベルティ名が書けないときは、画像があってもノベルティの節を書かせない。本文の LLM は画像の数で
       // 節を書くかを決めるため、名前の無いまま「来店特典のノベルティー」のような根拠の無い文を書いた
       // (2026-10-12、ヒロアカで AI が利用ガイドのページをノベルティのページと判定したとき)。
-      // ただし Vision を呼ばないサイトは、品目が画像の中にしか無いので、名前の無いまま画像だけの節を書く
-      // (品名も特典の内容も書かない書き方。2026-11-24 BOSS 決定)
+      // ただし Vision を呼ばないサイトと、Vision を予算の上限で止めた時は、品目が画像の中にしか無いので、名前の無いまま
+      // 画像だけの節を書く (品名も特典の内容も書かない書き方。2026-11-24 BOSS 決定)
       if (
         categoryImages &&
         categoryImages.novelty.length > 0 &&
         isEmptyList(detailedExtraction?.ノベルティ名) &&
+        !visionApiResult.budgetCapped &&
         !skipsVision(
           selectionResult.primary_official_url,
           (await getConfigLoaderService().loadStoreUrlPatterns()).vision_skip_hosts,
@@ -2318,7 +2358,7 @@ export class ArticleGenerationMdxService {
           filePath: update.article.path,
           sha: update.article.sha,
           title: updatePrTitle(eventType, update.fields.postId),
-          body: mastersDraftSection + this.generateUpdatePrBody({
+          body: describeVisionReadsForPr(judged.visionReads) + mastersDraftSection + this.generateUpdatePrBody({
             path: update.article.path,
             fields: update.fields,
             updated: mdxArticle.frontmatter.updated ?? '',
@@ -2342,7 +2382,7 @@ export class ArticleGenerationMdxService {
         const branchName = `ai-writer/mdx-${eventType}-${eventRecord.postId}`;
         const prTitle = `✨ Generate MDX (AI Writer): ${eventType}/${eventRecord.postId}`;
         const mastersDraftSection = describeMastersDraftForArticlePr(await draftUnknownMasters(eventRecord.postId));
-        const prBody = mastersDraftSection + this.generatePrBody({
+        const prBody = describeVisionReadsForPr(judged.visionReads) + mastersDraftSection + this.generatePrBody({
           rssItem,
           extraction,
           metadata: { categories, excerpt }, // 決定論的に構築した categories を使用
@@ -2735,6 +2775,15 @@ export class ArticleGenerationMdxService {
       console.log(`${ctx} Vision を呼ばないサイトのため、Vision API をスキップ (${officialUrl})`);
       return unchanged;
     }
+    // 月の予算の上限 (Templates の cost-alerts.yaml)。届いていたら、Vision を呼ばないサイトと同じく画像と決まった文章で書く
+    const cap = await visionCapReached();
+    if (cap) {
+      console.warn(
+        `${ctx} 🛑 Vision の今月の累計 ¥${cap.monthVisionJpy.toFixed(0)} が上限 ¥${cap.capJpy} に届いたため、Vision API をスキップ`
+      );
+      result.budgetCapped = cap;
+      return unchanged;
+    }
 
     result.called = true;
     try {
@@ -2742,13 +2791,14 @@ export class ArticleGenerationMdxService {
       const visionTemplate = await new YamlTemplateLoaderService().loadVisionApiTemplate('collabo-cafe');
 
       console.log(`${ctx} Vision API 並列呼び出し開始 (${withImages.join('/')})...`);
-      const { result: visionExtraction, perCategory, calls } = await callVisionApiForAllCategories(
+      const { result: visionExtraction, perCategory, calls, itemImages } = await callVisionApiForAllCategories(
         visionService,
         visionTemplate,
         { menu: categoryImages.menu, goods: categoryImages.goods, novelty: categoryImages.novelty },
         { maxRetries: 3, timeout: VISION_TIMEOUT_MS, categories: targets.categories },
       );
 
+      result.itemImages = itemImages;
       console.log(`${ctx} 並列呼び出し完了:`, {
         confidence: visionExtraction.visionExtraction.confidence,
         menuItems: visionExtraction.visionExtraction.menuItems.length,
@@ -2820,6 +2870,7 @@ export class ArticleGenerationMdxService {
 
       result.merged = true;
       result.mergeChanges = merged.changes;
+      result.fromVision = merged.fromVision;
       console.log(`${ctx} ✅ Fallback レベル A → 抽出結果を埋めた:`, { hasRedrawnIllustrations, changes: merged.changes });
       return { extraction: merged.extraction, result };
     } catch (visionError) {

@@ -11,6 +11,7 @@
 
 import type { GenerateContentResponse } from '@google/genai';
 import {
+  billedUsage,
   GeminiBlockedResponseError,
   GeminiTruncatedResponseError,
   readGeminiText,
@@ -111,5 +112,30 @@ describe('readGeminiText', () => {
         GeminiBlockedResponseError
       );
     });
+  });
+});
+
+describe('billedUsage (the part Gemini bills)', () => {
+  const usage = { promptTokens: 1000, completionTokens: 200, totalTokens: 1200 };
+  const withFinish = (finishReason?: string, blockReason?: string) =>
+    ({
+      candidates: finishReason ? [{ finishReason }] : undefined,
+      promptFeedback: blockReason ? { blockReason } : undefined,
+    }) as unknown as GenerateContentResponse;
+
+  it.each(['STOP', 'MAX_TOKENS', 'CONTINUATION', undefined])('bills %s in full', finishReason => {
+    expect(billedUsage(withFinish(finishReason), usage)).toEqual(usage);
+  });
+
+  it('bills only the input of a SAFETY stop', () => {
+    expect(billedUsage(withFinish('SAFETY'), usage)).toEqual({ promptTokens: 1000, completionTokens: 0, totalTokens: 1000 });
+  });
+
+  it.each(['RECITATION', 'PROHIBITED_CONTENT', 'OTHER'])('bills nothing for %s', finishReason => {
+    expect(billedUsage(withFinish(finishReason), usage)).toEqual({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+  });
+
+  it('bills nothing for a prompt blocked before any candidate', () => {
+    expect(billedUsage(withFinish(undefined, 'SAFETY'), usage)).toEqual({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
   });
 });

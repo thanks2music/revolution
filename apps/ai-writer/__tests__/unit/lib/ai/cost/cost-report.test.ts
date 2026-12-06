@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from '@jest/globals';
 
-import { formatCostReport, summarizeRunCosts } from '@/lib/ai/cost/cost-report';
+import { formatCostReport, formatRunLines, summarizeRunCosts } from '@/lib/ai/cost/cost-report';
 import { USD_TO_JPY_RATE } from '@/lib/ai/cost/model-pricing';
 import type { RunCostRecord } from '@/lib/ai/cost/run-cost-record';
 
@@ -73,6 +73,13 @@ describe('formatCostReport', () => {
     expect(text).toContain('- 記事の作成: 3 回');
     expect(text).toContain('- vision-api:menu: 1 回 · ¥10.0');
     expect(text).toContain('- post-1 (work-a): 2 回 · ¥45.0');
+  });
+
+  it('prints one line per run with its Vision share, and marks the runs not counted in an article', () => {
+    expect(formatRunLines([records[0], records[3]])).toEqual([
+      '- 2026-12-06T03:00:00.000Z create pr post-1: ¥30.0 · うち Vision ¥10.0',
+      '- 2026-12-06T03:00:00.000Z dry-run pr dry-run-1: ¥5.0 · うち Vision ¥0.0 (記事の費用に含めない)',
+    ]);
   });
 
   it('prints only the total line when nothing ran', () => {

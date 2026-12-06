@@ -29,4 +29,18 @@ describe('imageSource', () => {
 
     expect(imageSource($('img').first())).toBe('img/real.jpg');
   });
+
+  it('src が画像ファイルのダミー (遅延読み込みのプラグイン) でも、data-src を使う', () => {
+    const $ = cheerio.load(
+      '<img src="//example.com/plugins/lazy-load/lazy_placeholder.gif" data-src="https://example.com/uploads/menu.jpg">',
+    );
+
+    expect(imageSource($('img').first())).toBe('https://example.com/uploads/menu.jpg');
+  });
+
+  it('data-src が無ければ src を使う', () => {
+    const $ = cheerio.load('<img src="img/a.jpg">');
+
+    expect(imageSource($('img').first())).toBe('img/a.jpg');
+  });
 });

@@ -1,0 +1,45 @@
+/**
+ * 記事に使った、Vision が読んだ物の数と、その知らせの文 (Layer 1)。
+ *
+ * Vision は画像の文字を読み違えることがある (2026-12-07、キャラクター名を別のキャラクターにした実例)。
+ * 画像から読んだ品目のある記事を PR 本文と Slack で見分けられるようにし、人が画像と照らして確かめる
+ */
+
+/**
+ * 記事に使った、Vision が読んだ物の数。メニューは Vision の品目を使った数か、HTML の品目の空欄を埋めた数。
+ * キャラクター名は、Vision の名前を記事の一覧に加えた人数
+ */
+export interface VisionReadCounts {
+  menu: number;
+  goods: number;
+  novelty: number;
+  characters: number;
+}
+
+/** 何も使わなかった時の数 */
+export const NO_VISION_READS: VisionReadCounts = { menu: 0, goods: 0, novelty: 0, characters: 0 };
+
+/** Vision が読んだ物を 1 つでも記事に使ったか */
+export function usedVisionReads(counts: VisionReadCounts): boolean {
+  return counts.menu + counts.goods + counts.novelty + counts.characters > 0;
+}
+
+/** 「メニュー 11 品・グッズ 6 件・キャラクター名 11 人」(0 の物は書かない) */
+export function describeVisionReads(counts: VisionReadCounts): string {
+  const parts = [
+    counts.menu > 0 ? `メニュー ${counts.menu} 品` : undefined,
+    counts.goods > 0 ? `グッズ ${counts.goods} 件` : undefined,
+    counts.novelty > 0 ? `ノベルティ ${counts.novelty} 件` : undefined,
+    counts.characters > 0 ? `キャラクター名 ${counts.characters} 人` : undefined,
+  ];
+  return parts.filter((part): part is string => part !== undefined).join('・');
+}
+
+/** 記事 PR の本文の先頭に置く注意。Vision の物を使っていなければ空 */
+export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): string {
+  if (!counts || !usedVisionReads(counts)) return '';
+  return (
+    `> 👁️ **画像から読んだ品目があります** (Vision: ${describeVisionReads(counts)})。` +
+    '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n\n'
+  );
+}

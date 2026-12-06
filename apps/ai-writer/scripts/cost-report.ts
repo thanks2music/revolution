@@ -5,6 +5,7 @@
  *   pnpm cost:report                    # this month (Japan time)
  *   pnpm cost:report --month 2026-12    # a month
  *   pnpm cost:report --post-id <id>     # one article: its creation and updates (dry runs are listed, not counted)
+ *   pnpm cost:report --url <URL>        # one source page: every run given this URL, the same way
  *
  * Reads Firestore only.
  */
@@ -16,8 +17,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // Local runs read .env.local (no override, so inline env wins)
 config({ path: resolve(__dirname, '../.env.local') });
 
-import { formatCostReport, summarizeRunCosts } from '../lib/ai/cost/cost-report';
-import { countsTowardsArticle, jstMonthKey, toJpy } from '../lib/ai/cost/run-cost-record';
+import { formatCostReport, formatRunLines, summarizeRunCosts } from '../lib/ai/cost/cost-report';
+import { countsTowardsArticle, jstMonthKey, type RunCostRecord } from '../lib/ai/cost/run-cost-record';
 import { RunCostStore } from '../lib/ai/cost/run-cost-store';
 import { getAdminDb } from '../lib/firebase/admin';
 
@@ -30,19 +31,29 @@ function argValue(name: string): string | undefined {
   return value;
 }
 
+/** The article's total (creation and updates only) and every run, dry runs included */
+function printRuns(title: string, records: readonly RunCostRecord[]): void {
+  if (records.length === 0) {
+    console.log(`${title}: 記録がありません (URL は実行に渡した形のまま、末尾の / や http・https も同じに書く)`);
+    return;
+  }
+  console.log(formatCostReport(title, summarizeRunCosts(records.filter(countsTowardsArticle))).join('\n'));
+  console.log('\n### 実行ごと');
+  console.log(formatRunLines(records).join('\n'));
+}
+
 async function main(): Promise<void> {
   const store = new RunCostStore(getAdminDb());
   const postId = argValue('--post-id');
+  const url = argValue('--url');
+  if (postId && url) throw new Error('--post-id と --url は一緒に指定できません');
 
   if (postId) {
-    const records = await store.listPost(postId);
-    const counted = records.filter(countsTowardsArticle);
-    console.log(formatCostReport(`記事 ${postId} の費用 (見積り)`, summarizeRunCosts(counted)).join('\n'));
-    console.log('\n### 実行ごと');
-    for (const r of records) {
-      const note = countsTowardsArticle(r) ? '' : ' (記事の費用に含めない)';
-      console.log(`- ${r.at.toISOString()} ${r.mode} ${r.outcome}: ¥${toJpy(r.totalUsd).toFixed(1)}${note}`);
-    }
+    printRuns(`記事 ${postId} の費用 (見積り)`, await store.listPost(postId));
+    return;
+  }
+  if (url) {
+    printRuns(`${url} の費用 (見積り。合計は作成と更新だけ)`, await store.listSource(url));
     return;
   }
 

@@ -21,7 +21,10 @@ function fakeFirestore() {
     collection: (name: string) => {
       expect([RUN_COSTS_COLLECTION, COST_MONTHS_COLLECTION]).toContain(name);
       return {
-        doc: (id?: string) => ({ collection: name, id: id ?? `auto-${++autoId}` }),
+        doc: (id?: string) => {
+          const ref = { collection: name, id: id ?? `auto-${++autoId}` };
+          return { ...ref, get: async () => ({ data: () => docsOf(name).get(ref.id) }) };
+        },
         where: (field: string, op: string, value: unknown) => {
           expect(op).toBe('==');
           return {
@@ -103,6 +106,29 @@ describe('RunCostStore.record', () => {
   });
 });
 
+describe('RunCostStore.monthVisionUsd', () => {
+  it("keeps Vision's part of the month and reads it back", async () => {
+    const { db, docsOf } = fakeFirestore();
+    const store = new RunCostStore(db);
+    await store.record(record(30, { visionUsd: yenToUsd(10) }), []);
+    await store.record(record(20, { visionUsd: yenToUsd(5) }), []);
+
+    expect((await store.monthVisionUsd('2026-12')) * USD_TO_JPY_RATE).toBeCloseTo(15);
+    expect((docsOf(COST_MONTHS_COLLECTION).get('2026-12')?.visionUsd as number) * USD_TO_JPY_RATE).toBeCloseTo(15);
+  });
+
+  it('reads 0 for a month not started, and for a month written before Vision was kept apart', async () => {
+    const { db, docsOf } = fakeFirestore();
+    const store = new RunCostStore(db);
+    expect(await store.monthVisionUsd('2027-01')).toBe(0);
+
+    docsOf(COST_MONTHS_COLLECTION).set('2026-11', { month: '2026-11', totalUsd: 1, runCount: 3, notifiedThresholdsJpy: [] });
+    expect(await store.monthVisionUsd('2026-11')).toBe(0);
+    await store.record(record(30, { month: '2026-11', visionUsd: yenToUsd(10) }), []);
+    expect((await store.monthVisionUsd('2026-11')) * USD_TO_JPY_RATE).toBeCloseTo(10);
+  });
+});
+
 describe('RunCostStore.markNotified', () => {
   it('adds the thresholds to the month and keeps its total', async () => {
     const { db, docsOf } = fakeFirestore();
@@ -140,5 +166,9 @@ describe('RunCostStore lists', () => {
     const post = await store.listPost('post-1');
     expect(post.map(r => r.mode)).toEqual(['dry-run', 'create']);
     expect(post[1].at).toBeInstanceOf(Date);
+
+    await store.record(record(50, { sourceUrl: 'https://example.com/other' }), []);
+    const source = await store.listSource('https://example.com/other');
+    expect(source.map(r => r.sourceUrl)).toEqual(['https://example.com/other']);
   });
 });

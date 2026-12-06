@@ -21,10 +21,10 @@
 import * as cheerio from 'cheerio';
 import type { CategoryUrls } from '@/lib/types/subpage-detection';
 import { expandInertiaPayload } from '@/lib/utils/inertia-payload';
-import { selectMainContent } from '@/lib/utils/html-extractor';
+import { IMAGE_FILE_PATH, selectMainContent } from '@/lib/utils/html-extractor';
 import { compactHtmlForLlm, truncateForLlm } from '@/lib/utils/compact-html';
 import { pageRedrawnWords, type PageRedrawnWords } from '@/lib/utils/redrawn-illustration';
-import { pageUrlKey } from '@/lib/utils/url';
+import { listsHost, pageUrlKey } from '@/lib/utils/url';
 import { fetchPageSafely } from '@/lib/utils/safe-image-fetch';
 import { imageSource } from '@/lib/utils/image-source';
 import { getConfigLoaderService, ConfigLoaderService } from './config-loader.service';
@@ -90,6 +90,65 @@ export interface CategoryImages {
   venueNoveltyImages: VenueNoveltyImages[];
   /** 画像の URL → 代替テキスト (下層ページの画像。品目ごとの画像の照合に使う。空の代替テキストは入れない) */
   imageAlts: Record<string, string>;
+  /**
+   * 本文の画像を振り分けずに渡したカテゴリ (2.8)。どの画像がそのカテゴリの品目かは Vision だけが決められるので、
+   * Vision が品目を読んだ画像だけを残す (`narrowUnsortedImages`)
+   */
+  unsortedCategories?: Array<'menu' | 'novelty' | 'goods'>;
+}
+
+/**
+ * 本文の画像を振り分けずに渡したカテゴリ (2.8) の画像を、Vision がそのカテゴリの品目を読んだ画像だけに絞る
+ * (`readImages`。`callVisionApiForAllCategories` の `itemImages`)。キービジュアルや注意書きのように品目の無い画像は、
+ * どの節にも並べない (2026-12-07 BOSS 決定)。
+ *
+ * Vision がそのカテゴリを読まなかった時 (文字で書けたので呼ばなかった・失敗した・予算の上限で止めた) は、
+ * そのカテゴリの画像は空になる。上限で止めて品名が文字で読めなければ、記事は詳細未発表として後の回に回る
+ */
+export function narrowUnsortedImages(
+  images: CategoryImages,
+  readImages: Partial<Record<'menu' | 'novelty' | 'goods', readonly string[]>>,
+): CategoryImages {
+  const unsorted = images.unsortedCategories ?? [];
+  if (unsorted.length === 0) return images;
+  const result: CategoryImages = { ...images, sources: { ...images.sources } };
+  for (const category of unsorted) {
+    const read = new Set(readImages[category] ?? []);
+    result[category] = images[category].filter((url) => read.has(url));
+    if (result[category].length === 0) delete result.sources[category];
+  }
+  const used = new Set((['menu', 'novelty', 'goods'] as const).flatMap((category) => result[category]));
+  const unsortedImages = new Set(unsorted.flatMap((category) => images[category]));
+  result.all = images.all.filter((url) => used.has(url) || !unsortedImages.has(url));
+  delete result.unsortedCategories;
+  return result;
+}
+
+const withoutTrailingSlash = (path: string) => path.replace(/\/+$/, '');
+
+
+/**
+ * 同じサイトの他のページへのリンクに入った画像を除いた HTML。本文ブロックに並ぶ他のイベントの一覧や関連記事の画像を、
+ * このイベントの品目の画像として渡さないため。拡大の画像へのリンク (`<a href="a.jpg"><img></a>`)、同じページの中への
+ * リンク、他のサイト (通販の商品ページなど) へのリンク、`javascript:` などのリンクは残す
+ */
+export function withoutLinkedPageImages(html: string, pageUrl: string): string {
+  const $ = cheerio.load(html);
+  const page = new URL(pageUrl);
+  $('a[href]').each((_, link) => {
+    const $link = $(link);
+    if ($link.find('img').length === 0) return;
+    let target: URL;
+    try {
+      target = new URL($link.attr('href') ?? '', page);
+    } catch {
+      return;
+    }
+    if (target.origin !== page.origin || IMAGE_FILE_PATH.test(target.pathname)) return;
+    if (withoutTrailingSlash(target.pathname) === withoutTrailingSlash(page.pathname)) return;
+    $link.find('img').remove();
+  });
+  return $('body').html() ?? '';
 }
 
 /** 会場の案内ページ 1 つのノベルティの画像の候補 */
@@ -298,10 +357,12 @@ export class CategoryImageExtractorService {
     // 2.7 下層ページから画像を取れなかったカテゴリは、トップページの中の節から拾う (1 ページ構成のサイト。2026-11-23)。
     //     渡されるトップページ (topPageHtml) は圧縮後で <img> が残らないため、圧縮前の HTML を使う。
     //     ノベルティは、会場のページに候補があれば拾わない (ノベルティ名が読めた会場のページの画像を後で選ぶ。pickNoveltyImages)
-    const missingCategories = categories.filter(
-      (category) =>
-        result[category].length === 0 && !(category === 'novelty' && result.venueNoveltyImages.length > 0)
-    );
+    const categoriesWithoutImages = () =>
+      categories.filter(
+        (category) =>
+          result[category].length === 0 && !(category === 'novelty' && result.venueNoveltyImages.length > 0)
+      );
+    const missingCategories = categoriesWithoutImages();
     if (rawTopPageHtml && missingCategories.length > 0) {
       if (!imageConfig.same_page_sections) {
         // Templates の設定 (store-url-patterns.yaml) が古いと、1 ページ構成のサイトの画像を黙って拾わなくなる
@@ -320,6 +381,28 @@ export class CategoryImageExtractorService {
         Object.assign(result.imageAlts, pageResult.alts);
         pageResult.images.forEach((img) => allImages.add(img));
         console.log(`[CategoryImageExtractor] ${category}: トップページの節から ${pageResult.images.length}枚の画像を抽出`);
+      }
+    }
+
+    // 2.8 品目の画像を節で分けていないサイト (Templates の main_content_image_hosts) は、まだ画像の無いカテゴリに
+    //     トップページの本文ブロックの画像をすべて渡す。見出しの文字やファイル名では振り分けない (記事ごとに変わるため)。
+    //     Vision の各カテゴリの読み取りが、自分のカテゴリの品目だけを拾う (2026-12-06 BOSS 決定)
+    const stillMissing = categoriesWithoutImages();
+    if (rawTopPageHtml && stillMissing.length > 0 && listsHost(topPageUrl, config.main_content_image_hosts)) {
+      // 本文ブロックに並ぶ、他のページへのリンクの画像 (他のイベントの一覧など) は、このイベントの品目ではない
+      const mainHtml = withoutLinkedPageImages(selectMainContent(cheerio.load(rawTopPageHtml)).html, topPageUrl);
+      const pageResult = this.extractImagesFromHtml(mainHtml, topPageUrl, imageConfig);
+      if (pageResult.images.length > 0) {
+        for (const category of stillMissing) {
+          result[category] = pageResult.images;
+          result.sources[category] = topPageUrl;
+        }
+        result.unsortedCategories = stillMissing;
+        Object.assign(result.imageAlts, pageResult.alts);
+        pageResult.images.forEach((img) => allImages.add(img));
+        console.log(
+          `[CategoryImageExtractor] ${stillMissing.join('/')}: トップページの本文ブロックの ${pageResult.images.length}枚を渡す (本文の画像を使うサイト)`
+        );
       }
     }
 

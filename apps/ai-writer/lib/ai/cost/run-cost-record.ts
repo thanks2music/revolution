@@ -51,6 +51,8 @@ export interface RunCostRecord {
   workSlug?: string;
   totalUsd: number;
   visionUsd: number;
+  /** Vision was not called because its month-to-date total had reached the cap */
+  visionCapped?: true;
   /** The JPY rate the record was written with */
   usdToJpy: number;
   steps: RunCostStep[];
@@ -99,6 +101,8 @@ export interface RunCostInput {
   sourceUrl: string;
   postId?: string;
   workSlug?: string;
+  /** Vision was stopped by the monthly cap */
+  visionCapped?: boolean;
   steps: StepUsage[];
 }
 
@@ -119,6 +123,7 @@ export function buildRunCostRecord(input: RunCostInput): RunCostRecord {
   };
   if (input.postId) record.postId = input.postId;
   if (input.workSlug) record.workSlug = input.workSlug;
+  if (input.visionCapped) record.visionCapped = true;
   return record;
 }
 

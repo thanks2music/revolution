@@ -214,6 +214,41 @@ describe('the cost of a scheduled run', () => {
     expect(text(message)).toContain('費用の段階の設定を読めませんでした');
     expect(attention).toBe(true);
   });
+  it('a URL whose Vision was stopped by the monthly cap needs a person and is marked on its line', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({
+        items: [
+          { url: 'u', registered: false, outcome: 'pr', cost: { ...cost, visionCapped: { monthVisionJpy: 300, capJpy: 300 } } },
+        ],
+      }),
+      CLOUD,
+    );
+    expect(attention).toBe(true);
+    expect(text(message)).toContain('Vision を予算の上限で止めました (今月の Vision ¥300 / 上限 ¥300)');
+  });
+});
+
+describe('what an article took from the images', () => {
+  const cost = { runJpy: 20, visionJpy: 5, monthJpy: 530, crossedJpy: [], runWarning: false, runWarningJpy: 100 };
+  const read = { ...cost, visionReads: { menu: 3, goods: 0, novelty: 0, characters: 0 } };
+
+  it('marks the line of a URL that made a PR, and does not call a person for it', () => {
+    const { message } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'pr', prUrl: 'https://github.com/x/y/pull/1', cost: read }] }),
+      CLOUD,
+    );
+    expect(text(message)).toContain('👁️ 画像から読んだ品目 (Vision): メニュー 3 品');
+    expect(message.text).not.toContain('画像から読んだ');
+  });
+
+  it('says nothing about the images for a URL that made no article', () => {
+    const { message, attention } = buildScheduledRunMessage(
+      summary({ items: [{ url: 'u', registered: false, outcome: 'unannounced', cost: read }] }),
+      CLOUD,
+    );
+    expect(attention).toBe(false);
+    expect(text(message)).not.toContain('画像から読んだ');
+  });
 });
 
 describe('links to the next step', () => {

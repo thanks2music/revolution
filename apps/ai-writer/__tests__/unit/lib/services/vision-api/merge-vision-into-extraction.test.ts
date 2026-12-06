@@ -70,7 +70,7 @@ describe('mentionsRedrawnIllustration', () => {
 
 describe('mergeVisionIntoExtraction: メニュー', () => {
   it('HTML に品目が無ければ Vision の一覧を全品使う (価格の無い品目も載せる)', () => {
-    const { extraction: merged, changes } = mergeVisionIntoExtraction(
+    const { extraction: merged, changes, fromVision } = mergeVisionIntoExtraction(
       extraction(),
       vision({
         menuItems: [
@@ -87,6 +87,7 @@ describe('mergeVisionIntoExtraction: メニュー', () => {
     ]);
     expect(merged.具体的なメニュー名リスト).toEqual(['パフェ', 'ドリンク']);
     expect(changes[0]).toContain('Vision の 2 品');
+    expect(fromVision).toEqual({ menu: 2, goods: 0, novelty: 0, characters: 2 });
   });
 
   it('HTML に品目があれば HTML の一覧だけを使い、名前が一致した品目の空欄だけを埋める', () => {
@@ -97,7 +98,7 @@ describe('mergeVisionIntoExtraction: メニュー', () => {
       ],
     });
 
-    const { extraction: merged } = mergeVisionIntoExtraction(
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
       html,
       vision({
         menuItems: [
@@ -114,6 +115,8 @@ describe('mergeVisionIntoExtraction: メニュー', () => {
       // HTML に値がある欄は上書きしない
       { character: '江戸川コナン', name: 'ショートケーキ', price: '1,590円(税込)', imageUrl: null, copyright: null },
     ]);
+    // メニューで数えるのは、空欄を埋めた品目だけ
+    expect(fromVision.menu).toBe(1);
   });
 
   it('Vision がキャラクター名を含めて読んだ品目も、HTML の名前を含んでいれば照合する', () => {
@@ -181,7 +184,7 @@ describe('mergeVisionIntoExtraction: メニュー', () => {
 
 describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
   it('HTML が空のときだけ Vision の名前を使う (重複を除く)', () => {
-    const { extraction: merged } = mergeVisionIntoExtraction(
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
       extraction({ グッズ名: ['アクリルスタンド'] }),
       vision({
         goodsItems: [{ name: '缶バッジ', characterName: [], isRandomSale: true }],
@@ -195,6 +198,7 @@ describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
 
     expect(merged.グッズ名).toEqual(['アクリルスタンド']);
     expect(merged.ノベルティ名).toEqual(['ステッカー']);
+    expect(fromVision).toEqual({ menu: 0, goods: 0, novelty: 1, characters: 0 });
   });
 });
 
@@ -205,13 +209,15 @@ describe('mergeVisionIntoExtraction: キャラクター名', () => {
   });
 
   it('描き下ろしの記載があれば Vision と HTML を合わせる (Vision を先、重複を除く)', () => {
-    const { extraction: merged } = mergeVisionIntoExtraction(
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
       extraction({ キャラクター名: ['オールマイト', 'デク'] }),
       withCharacters,
       { hasRedrawnIllustrations: true }
     );
 
     expect(merged.キャラクター名).toEqual(['デク', '爆豪', '轟', 'オールマイト']);
+    // 数えるのは Vision で加えた人数 (HTML の 2 人に 2 人を足した)
+    expect(fromVision.characters).toBe(2);
   });
 
   it('描き下ろしで合わせるとき、同じ人物の表記ゆれは HTML (公式) の表記にまとめる', () => {
@@ -235,9 +241,10 @@ describe('mergeVisionIntoExtraction: キャラクター名', () => {
   });
 
   it('描き下ろしの記載が無くても、HTML が空なら Vision を使う', () => {
-    const { extraction: merged } = mergeVisionIntoExtraction(extraction(), withCharacters, noRedrawn);
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(extraction(), withCharacters, noRedrawn);
 
     expect(merged.キャラクター名).toEqual(['デク', '爆豪', '轟']);
+    expect(fromVision.characters).toBe(3);
   });
 });
 
@@ -249,5 +256,6 @@ describe('mergeVisionIntoExtraction: 何も埋めないとき', () => {
 
     expect(result.extraction).toBe(input);
     expect(result.changes).toEqual([]);
+    expect(result.fromVision).toEqual({ menu: 0, goods: 0, novelty: 0, characters: 0 });
   });
 });

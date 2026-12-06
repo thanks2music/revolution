@@ -16,6 +16,7 @@ import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response
 import type { ExtractionResult } from '@/lib/services/extraction.service';
 import type { MenuItem, PriceTaxType, VisionExtractionResult } from '@revolution/schemas/vision-api-extraction';
 import { isEmptyList } from '@/lib/utils/llm-values';
+import { NO_VISION_READS, type VisionReadCounts } from './vision-reads';
 
 type VisionExtraction = VisionExtractionResult['visionExtraction'];
 
@@ -28,6 +29,8 @@ export interface VisionMergeResult {
   extraction: ExtractionResult;
   /** 何を埋めたか (ログ用)。空なら何も変えていない */
   changes: string[];
+  /** 記事に使った、Vision が読んだ物の数 (人が画像と照らして確かめる目安。PR 本文と Slack に出す) */
+  fromVision: VisionReadCounts;
 }
 
 /**
@@ -125,26 +128,29 @@ function mergeMenu(
   extraction: ExtractionResult,
   visionMenu: MenuItem[],
   changes: string[]
-): Pick<ExtractionResult, 'メニュー詳細リスト' | '具体的なメニュー名リスト'> {
+): { menu: Pick<ExtractionResult, 'メニュー詳細リスト' | '具体的なメニュー名リスト'>; count: number } {
   const current = {
     メニュー詳細リスト: extraction.メニュー詳細リスト,
     具体的なメニュー名リスト: extraction.具体的なメニュー名リスト,
   };
-  if (visionMenu.length === 0) return current;
+  if (visionMenu.length === 0) return { menu: current, count: 0 };
 
   const htmlItems = menuItemsOf(extraction);
 
   if (htmlItems.length === 0) {
     changes.push(`メニュー: HTML に品目が無いため Vision の ${visionMenu.length} 品を使う`);
     return {
-      メニュー詳細リスト: visionMenu.map((item) => ({
-        character: visionCharacter(item),
-        name: item.name,
-        price: visionPrice(item),
-        imageUrl: null,
-        copyright: null,
-      })),
-      具体的なメニュー名リスト: visionMenu.map((item) => item.name),
+      count: visionMenu.length,
+      menu: {
+        メニュー詳細リスト: visionMenu.map((item) => ({
+          character: visionCharacter(item),
+          name: item.name,
+          price: visionPrice(item),
+          imageUrl: null,
+          copyright: null,
+        })),
+        具体的なメニュー名リスト: visionMenu.map((item) => item.name),
+      },
     };
   }
 
@@ -159,9 +165,9 @@ function mergeMenu(
     return { ...htmlItem, price, character };
   });
 
-  if (filled === 0) return current;
+  if (filled === 0) return { menu: current, count: 0 };
   changes.push(`メニュー: HTML の ${htmlItems.length} 品のうち ${filled} 品の空欄を Vision で埋めた`);
-  return { メニュー詳細リスト: merged, 具体的なメニュー名リスト: current.具体的なメニュー名リスト };
+  return { menu: { メニュー詳細リスト: merged, 具体的なメニュー名リスト: current.具体的なメニュー名リスト }, count: filled };
 }
 
 /** HTML が空のときだけ Vision の名前を使う (重複を除く) */
@@ -183,12 +189,13 @@ export function mergeVisionIntoExtraction(
   options: VisionMergeOptions
 ): VisionMergeResult {
   const changes: string[] = [];
-  const menu = mergeMenu(extraction, vision.menuItems, changes);
+  const { menu, count: menuCount } = mergeMenu(extraction, vision.menuItems, changes);
 
   const グッズ名 = fillNamesIfEmpty('グッズ名', extraction.グッズ名, vision.goodsItems, changes);
   const ノベルティ名 = fillNamesIfEmpty('ノベルティ名', extraction.ノベルティ名, vision.noveltyItems, changes);
 
   let キャラクター名 = extraction.キャラクター名;
+  let characterCount = 0;
   const visionCharacters = unique(
     [...vision.menuItems, ...vision.goodsItems, ...vision.noveltyItems].flatMap((item) => item.characterName)
   );
@@ -197,17 +204,25 @@ export function mergeVisionIntoExtraction(
       const combined = combineCharacters(visionCharacters, キャラクター名 ?? []);
       if (combined.length !== (キャラクター名?.length ?? 0)) {
         changes.push(`キャラクター名: 描き下ろしの記載があるため Vision と HTML を合わせた (${combined.length} 人)`);
+        characterCount = combined.length - (キャラクター名?.length ?? 0);
         キャラクター名 = combined;
       }
     } else if (isEmptyList(キャラクター名)) {
       changes.push(`キャラクター名: HTML に無いため Vision の ${visionCharacters.length} 人を使う`);
+      characterCount = visionCharacters.length;
       キャラクター名 = visionCharacters;
     }
   }
 
-  if (changes.length === 0) return { extraction, changes };
+  if (changes.length === 0) return { extraction, changes, fromVision: NO_VISION_READS };
   return {
     extraction: { ...extraction, ...menu, グッズ名, ノベルティ名, キャラクター名 },
     changes,
+    fromVision: {
+      menu: menuCount,
+      goods: グッズ名 === extraction.グッズ名 ? 0 : グッズ名?.length ?? 0,
+      novelty: ノベルティ名 === extraction.ノベルティ名 ? 0 : ノベルティ名?.length ?? 0,
+      characters: characterCount,
+    },
   };
 }

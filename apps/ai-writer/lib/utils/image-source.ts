@@ -13,11 +13,12 @@ export function repairImageSrc(src: string): string {
 }
 
 /**
- * img の画像の URL。遅延読み込みのサイトは src に 1×1 のダミー (`data:image/gif;base64,…`) を置き、
- * 本物を data-src / data-lazy-src に持つので、data: でないものを使う (conan-cafe.jp)。data: しか無ければ画像として扱わない
+ * img の画像の URL。遅延読み込みのサイトは src にダミーを置き、本物を data-src / data-lazy-src に持つ。ダミーは
+ * `data:image/gif;base64,…` のこともあれば、遅延読み込みのプラグインの画像ファイル (全部の img で同じ URL) のこともある
+ * ので、data-src / data-lazy-src があればそちらを先に使う。data: は画像として扱わない (conan-cafe.jp)
  */
 export function imageSource(element: { attr(name: string): string | undefined }): string | undefined {
-  const candidates = [element.attr('src'), element.attr('data-src'), element.attr('data-lazy-src')]
+  const candidates = [element.attr('data-src'), element.attr('data-lazy-src'), element.attr('src')]
     .map((value) => (value === undefined ? undefined : repairImageSrc(value.trim())))
     .filter((value): value is string => !!value);
   return candidates.find((value) => !/^data:/i.test(value));

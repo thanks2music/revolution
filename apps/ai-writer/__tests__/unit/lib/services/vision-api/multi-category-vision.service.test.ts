@@ -11,6 +11,7 @@ import {
   type MultiCategoryImageMap,
   type MultiCategoryVisionOptions,
 } from '@/lib/services/vision-api/multi-category-vision.service';
+import { withVisionUsage } from '@/lib/services/vision-api/vision-call-usage';
 import type {
   IVisionApiService,
   VisionApiCallOptions,
@@ -22,7 +23,7 @@ import type {
 
 /** 画像の取得・分割を差し替える (ネットワークに出ない)。URL 1 つを 1 片にする */
 const prepareImages: NonNullable<MultiCategoryVisionOptions['prepareImages']> = async (urls) =>
-  urls.map((source) => ({ source, data: 'aW1n', mimeType: 'image/jpeg' }));
+  urls.map((source) => ({ source, url: source, data: 'aW1n', mimeType: 'image/jpeg' }));
 
 function buildTemplate(): VisionApiTemplate {
   return {
@@ -68,6 +69,7 @@ function buildResult(
 
 interface FakeServiceCall {
   imageSources: string[];
+  labels: Array<string | undefined>;
   category: VisionApiCallOptions['category'];
   prompt: string;
   maxRetries?: number;
@@ -94,6 +96,7 @@ class FakeVisionService implements IVisionApiService {
   ): Promise<VisionExtractionResult> {
     this.calls.push({
       imageSources: options.images.map((image) => image.source),
+      labels: options.images.map((image) => image.label),
       category: options.category,
       prompt: options.prompt,
       maxRetries: options.maxRetries,
@@ -279,6 +282,37 @@ describe('callVisionApiForAllCategories', () => {
     ]);
   });
 
+  it('counts a failed call when its provider said what it spent, and leaves out one that did not', async () => {
+    const spent = { promptTokens: 2200, completionTokens: 4000, totalTokens: 6200 };
+    const service = new FakeVisionService({
+      responses: {
+        menu: { kind: 'failure', error: withVisionUsage(new Error('truncated'), spent) },
+        goods: { kind: 'failure', error: new Error('network down') },
+      },
+    });
+
+    const { calls, perCategory } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
+      prepareImages,
+      categories: ['menu', 'goods'],
+    });
+
+    expect(perCategory.menu).toEqual({ ok: false, error: 'truncated' });
+    expect(perCategory.goods).toEqual({ ok: false, error: 'network down' });
+    expect(calls).toEqual([{ category: 'menu', usage: spent, imageCount: 1, partCount: 1 }]);
+  });
+
+  it('reports a call that threw without a reason as failed, not as a success', async () => {
+    const service = new FakeVisionService({ responses: { menu: { kind: 'failure', error: undefined } } });
+
+    const { perCategory, calls } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
+      prepareImages,
+      categories: ['menu'],
+    });
+
+    expect(perCategory.menu.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it('records a call without usage when the provider reported none', async () => {
     const service = new FakeVisionService();
     const { calls } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
@@ -306,7 +340,7 @@ describe('callVisionApiForAllCategories', () => {
     const service = new FakeVisionService();
     const sliceOrNothing: MultiCategoryVisionOptions['prepareImages'] = async (urls) =>
       urls[0].includes('menu')
-        ? [1, 2].map((n) => ({ source: `${urls[0]}#slice=${n}/2`, data: 'aW1n', mimeType: 'image/jpeg' }))
+        ? [1, 2].map((n) => ({ source: `${urls[0]}#slice=${n}/2`, url: urls[0], data: 'aW1n', mimeType: 'image/jpeg' }))
         : [];
 
     const { perCategory } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
@@ -334,7 +368,7 @@ describe('callVisionApiForAllCategories', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       running--;
       if (urls[0].includes('goods')) throw new Error('fetch failed');
-      return urls.map((source) => ({ source, data: 'aW1n', mimeType: 'image/jpeg' }));
+      return urls.map((source) => ({ source, url: source, data: 'aW1n', mimeType: 'image/jpeg' }));
     };
 
     const { perCategory } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
@@ -345,6 +379,70 @@ describe('callVisionApiForAllCategories', () => {
     expect(order).toHaveLength(3);
     expect(perCategory.goods).toEqual({ ok: false, error: 'fetch failed' });
     expect(service.calls.map((c) => c.category).sort()).toEqual(['menu', 'novelty']);
+  });
+
+  describe('image labels (Templates image_label)', () => {
+    const A = 'https://example.com/a.webp';
+    const B = 'https://example.com/b.webp';
+    const C = 'https://example.com/c.webp';
+    const labelledTemplate = () => ({ ...buildTemplate(), image_label: '画像{{番号}}' }) as VisionApiTemplate;
+    /** A だけ 2 片に切り分ける */
+    const sliceA: MultiCategoryVisionOptions['prepareImages'] = async (urls) =>
+      urls.flatMap((url) =>
+        url === A
+          ? [1, 2].map((n) => ({ source: `${A}#slice=${n}/2`, url: A, data: 'aW1n', mimeType: 'image/jpeg' as const }))
+          : [{ source: url, url, data: 'aW1n', mimeType: 'image/jpeg' as const }],
+      );
+    const answering = (category: 'menu' | 'goods' | 'novelty', imagesWithItems: number[]) => {
+      const result = buildResult(category);
+      result.visionExtraction.metadata = { ...result.visionExtraction.metadata!, imagesWithItems };
+      return { kind: 'success' as const, result };
+    };
+
+    it('puts a numbered label before each image (slices share the number of their image) and maps the numbers back to URLs', async () => {
+      const service = new FakeVisionService({
+        responses: { menu: answering('menu', [1, 3, 9]), goods: answering('goods', []) },
+      });
+
+      const { itemImages } = await callVisionApiForAllCategories(
+        service,
+        labelledTemplate(),
+        { menu: [A, B, C], goods: [B], novelty: [] },
+        { prepareImages: sliceA },
+      );
+
+      const menuCall = service.calls.find((call) => call.category === 'menu');
+      expect(menuCall?.labels).toEqual(['画像1', '画像1', '画像2', '画像3']);
+      expect(itemImages).toEqual({ menu: [A, C], goods: [] });
+    });
+
+    it('leaves out a category whose result was discarded or whose call failed', async () => {
+      const comingSoon = answering('goods', [1]);
+      comingSoon.result.visionExtraction.metadata!.hasComingSoonNotice = true;
+      const service = new FakeVisionService({
+        responses: {
+          menu: { kind: 'failure', error: new Error('boom') },
+          goods: comingSoon,
+          novelty: answering('novelty', [1]),
+        },
+      });
+
+      const { itemImages, perCategory } = await callVisionApiForAllCategories(service, labelledTemplate(), TRIPLE_IMAGES, {
+        prepareImages,
+      });
+
+      expect(perCategory.goods.discarded).toBeDefined();
+      expect(itemImages).toEqual({ novelty: ['https://example.com/novelty.webp'] });
+    });
+
+    it('sends no labels and reports no item images when the template has no image_label', async () => {
+      const service = new FakeVisionService({ responses: { menu: answering('menu', [1]) } });
+
+      const { itemImages } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, { prepareImages });
+
+      expect(service.calls.every((call) => call.labels.every((label) => label === undefined))).toBe(true);
+      expect(itemImages).toEqual({});
+    });
   });
 
   it('forwards maxRetries and timeout options to the underlying service', async () => {

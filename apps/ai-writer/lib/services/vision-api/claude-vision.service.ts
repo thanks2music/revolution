@@ -235,6 +235,8 @@ export class ClaudeVisionService implements IVisionApiService {
 
     // Add all images after the cached prompt block
     for (const image of images) {
+      // 見出し (「画像3」など) を画像の直前に置く。Vision は品目を読んだ画像をこの番号で答える
+      if (image.label) content.push({ type: 'text', text: image.label });
       content.push({
         type: 'image',
         source: {

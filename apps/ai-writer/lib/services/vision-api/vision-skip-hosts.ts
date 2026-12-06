@@ -6,18 +6,9 @@
  * `vision_skip_hosts` (公式サイトのホスト)
  */
 
-import { normalizeHost } from '@/lib/utils/url';
-
+import { listsHost } from '@/lib/utils/url';
 
 /** 公式サイトの URL のホストが一覧にあるか。URL として読めなければ false */
 export function skipsVision(officialUrl: string | null | undefined, hosts: unknown): boolean {
-  // YAML の書き損じ (配列でない) で記事の生成を止めない。その時は一覧が無いのと同じ (Vision を呼ぶ)
-  if (!officialUrl || !Array.isArray(hosts) || hosts.length === 0) return false;
-  let host: string;
-  try {
-    host = normalizeHost(new URL(officialUrl).hostname);
-  } catch {
-    return false;
-  }
-  return hosts.some((entry) => typeof entry === 'string' && normalizeHost(entry) === host);
+  return listsHost(officialUrl, hosts);
 }

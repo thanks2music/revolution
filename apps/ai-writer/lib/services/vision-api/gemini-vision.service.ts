@@ -37,7 +37,10 @@ import type {
   VisionProvider,
   TokenCalculationResult,
 } from '@/lib/types/vision-api';
+import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
 import { normalizeVisionResponse } from './normalize-vision-response';
+import { withVisionUsage } from './vision-call-usage';
+import { sumUsage } from '@/lib/utils/token-usage';
 import { calculateCost, formatCost, type CostResult } from '@/lib/ai/cost';
 import {
   DEFAULT_GEMINI_MEDIA_RESOLUTION,
@@ -46,6 +49,7 @@ import {
   resolveMaxOutputTokens,
 } from '@/lib/config/gemini-models';
 import {
+  billedUsage,
   GeminiBlockedResponseError,
   GeminiTruncatedResponseError,
   readGeminiText,
@@ -208,6 +212,11 @@ export class GeminiVisionService implements IVisionApiService {
     );
 
     let lastError: Error | null = null;
+    // Every attempt the model answered is billed, including the ones whose answer was unusable
+    let spent: TokenUsage | undefined;
+    const addSpent = (usage: TokenUsage) => {
+      spent = sumUsage([spent, usage]);
+    };
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       try {
@@ -215,17 +224,18 @@ export class GeminiVisionService implements IVisionApiService {
           `[GeminiVisionService] Attempt ${attempt + 1}/${maxRetries} for category: ${category}`
         );
 
-        const { raw: rawResponse, usage } = await this.callVisionApiWithTimeout(
+        const { raw: rawResponse } = await this.callVisionApiWithTimeout(
           images,
           prompt,
           category,
-          timeout
+          timeout,
+          addSpent
         );
 
         const result = normalizeVisionResponse(rawResponse, {
           provider: 'google',
           totalImagesAnalyzed: images.length,
-          tokensUsed: usage,
+          tokensUsed: spent,
         });
 
         console.log(
@@ -252,7 +262,7 @@ export class GeminiVisionService implements IVisionApiService {
           error instanceof GeminiTruncatedResponseError ||
           error instanceof GeminiBlockedResponseError
         ) {
-          throw error;
+          throw withVisionUsage(error, spent);
         }
         lastError = error as Error;
         console.error(
@@ -268,7 +278,7 @@ export class GeminiVisionService implements IVisionApiService {
     }
 
     if (lastError) {
-      throw lastError;
+      throw withVisionUsage(lastError, spent);
     }
 
     throw new Error(
@@ -283,11 +293,9 @@ export class GeminiVisionService implements IVisionApiService {
     images: VisionImage[],
     prompt: string,
     category: string,
-    timeout: number
-  ): Promise<{
-    raw: unknown;
-    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
-  }> {
+    timeout: number,
+    onUsage: (usage: TokenUsage) => void
+  ): Promise<{ raw: unknown }> {
     let timerId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
       timerId = setTimeout(
@@ -297,7 +305,7 @@ export class GeminiVisionService implements IVisionApiService {
     });
     try {
       return await Promise.race([
-        this.callVisionApi(images, prompt, category),
+        this.callVisionApi(images, prompt, category, onUsage),
         timeoutPromise,
       ]);
     } finally {
@@ -311,17 +319,17 @@ export class GeminiVisionService implements IVisionApiService {
   private async callVisionApi(
     images: VisionImage[],
     prompt: string,
-    category: string
-  ): Promise<{
-    raw: unknown;
-    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
-  }> {
+    category: string,
+    onUsage: (usage: TokenUsage) => void
+  ): Promise<{ raw: unknown }> {
     const startTime = Date.now();
 
     // Use the caller-provided prompt as-is (per IVisionApiService contract).
     // The prompt itself lives in the Templates YAML — never hardcode it here.
     const parts: Part[] = [{ text: prompt }];
     for (const image of images) {
+      // 見出し (「画像3」など) を画像の直前に置く。Vision は品目を読んだ画像をこの番号で答える
+      if (image.label) parts.push({ text: image.label });
       parts.push({ inlineData: { data: image.data, mimeType: image.mimeType } });
     }
 
@@ -343,8 +351,11 @@ export class GeminiVisionService implements IVisionApiService {
     });
 
     const elapsedTime = Date.now() - startTime;
+    // Count the tokens before reading the answer: a truncated or malformed answer is billed too, a blocked one
+    // in part or not at all (`billedUsage`)
+    const usage = billedUsage(response, this.toUsage(response));
+    onUsage(usage);
     const rawContent = this.readText(response) || '{}';
-    const usage = this.toUsage(response);
 
     // Calculate and display cost
     const cost = calculateCost(this.modelName, usage);
@@ -374,7 +385,7 @@ export class GeminiVisionService implements IVisionApiService {
       throw new Error(`Invalid JSON response from Gemini Vision API: ${rawContent}`);
     }
 
-    return { raw: parsed, usage };
+    return { raw: parsed };
   }
 
   /**

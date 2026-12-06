@@ -10,8 +10,11 @@ import {
   formatYen,
   monthAlertLines,
   monthCostText,
+  runAlertLines,
   runCostText,
   runWarningText,
+  visionCappedText,
+  visionReadsText,
 } from '@/lib/slack/cost-lines';
 
 const cost = (overrides: Partial<RunCostReport> = {}): RunCostReport => ({
@@ -58,6 +61,32 @@ describe('cost texts', () => {
     const all = cost({ crossedJpy: [100], runWarning: true, recordFailed: true, alertsUnavailable: true });
     expect(monthAlertLines(all)).toHaveLength(3);
     expect(monthAlertLines(all).join('\n')).not.toContain('1 回の実行の費用');
+  });
+
+  it('says when Vision was stopped by the monthly cap, with the month and the cap', () => {
+    expect(visionCappedText(cost())).toBeUndefined();
+    const text = visionCappedText(cost({ visionCapped: { monthVisionJpy: 312.4, capJpy: 300 } }));
+    expect(text).toContain('Vision を予算の上限で止めました');
+    expect(text).toContain('今月の Vision ¥312 / 上限 ¥300');
+  });
+
+  it("lists the run's own lines: the warning, then Vision stopped", () => {
+    expect(runAlertLines(cost())).toEqual([]);
+    const lines = runAlertLines(cost({ runJpy: 60, runWarning: true, visionCapped: { monthVisionJpy: 300, capJpy: 300 } }));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('予算の上限');
+    expect(costAlertLines(cost({ visionCapped: { monthVisionJpy: 300, capJpy: 300 } }))).toHaveLength(1);
+  });
+
+  it('says what the article took from the images, without making it an alert', () => {
+    expect(visionReadsText(cost())).toBeUndefined();
+    expect(visionReadsText(cost({ visionReads: { menu: 0, goods: 0, novelty: 0, characters: 0 } }))).toBeUndefined();
+    const reads = cost({ visionReads: { menu: 11, goods: 6, novelty: 0, characters: 2 } });
+    expect(visionReadsText(reads)).toBe(
+      '👁️ 画像から読んだ品目 (Vision): メニュー 11 品・グッズ 6 件・キャラクター名 2 人。画像と照らして確かめてください',
+    );
+    expect(costAlertLines(reads)).toEqual([]);
+    expect(runAlertLines(reads)).toEqual([]);
   });
 
   it('lists the alerts: thresholds, warning, failed record, unread alert amounts', () => {

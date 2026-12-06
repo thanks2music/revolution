@@ -23,6 +23,8 @@ description: ai-writer の記事パイプラインをローカルで実行し (p
 
 確かめるだけなら `--dry-run` を付ける。外すと本実行になり、本物の記事 PR が作られ、Firestore と R2 にも書き込む。本実行は、作業に要る時だけ行う (記事 PR はマージするまで公開されない)。
 `--dry-run` でも、AI の費用だけは Firestore (`ai_writer_run_costs`・`ai_writer_cost_months`) に記録する (月の累計に数えるため)。
+dry-run の Vision も Vision の月の上限 (Templates の `cost-alerts.yaml` の `monthly_vision_cap_jpy`) に数える。上限に届いた月は、Vision を確かめる dry-run でも Vision を呼ばない。
+1 つの URL の実行ごとの費用 (Vision の分を含む) は `pnpm cost:report --url <URL>` で見る。
 
 ## 動かす価値のある流れ
 

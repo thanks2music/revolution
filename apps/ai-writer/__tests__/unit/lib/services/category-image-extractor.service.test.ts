@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 
-import { CategoryImageExtractorService, findImagesByAlt } from '@/lib/services/category-image-extractor.service';
+import {
+  CategoryImageExtractorService,
+  findImagesByAlt,
+  narrowUnsortedImages,
+} from '@/lib/services/category-image-extractor.service';
 
 // ページの取得は SSRF ガード (DNS で内部アドレスを弾く) を通る。テストではネットワークに出ず、公開アドレスに解決させる
 jest.mock('node:dns/promises', () => ({
@@ -368,6 +372,107 @@ describe('CategoryImageExtractorService.extractCategoryImages (トップペー�
     const result = await service.extractCategoryImages(TOP, null, {}, []);
 
     expect(result.all).toEqual([]);
+  });
+});
+
+describe('CategoryImageExtractorService.extractCategoryImages (本文ブロックの画像を使うサイト)', () => {
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const TOP = 'https://www.example.com/collaboration/event1';
+  const loaderWith = (hosts: unknown) =>
+    ({
+      loadStoreUrlPatterns: async () => ({ image_extraction: IMAGE_CONFIG, main_content_image_hosts: hosts }),
+    }) as unknown as ConfigLoaderService;
+  /** 見出しの段落と画像が平らに並び、節に分かれていないページ (ヘッダーとフッターの画像は本文ブロックの外) */
+  const RAW_TOP = `<html><body>
+    <header><img src="/img/site-header.jpg"></header>
+    <div class="contents"><article>
+      <p>${'イベントの説明。'.repeat(40)}</p>
+      <ul class="other-events">
+        <li><a href="/collaboration/other"><img src="/img/other-event.jpg"></a></li>
+        <li><a href="/collaboration/other2/"><span><img src="/img/other-event2.jpg"></span></a></li>
+      </ul>
+      <p>■コラボメニュー・ノベルティ</p><p><img src="/img/menu1.jpg"></p>
+      <p><a href="/img/menu2.jpg"><img src="/img/plugins/lazy_placeholder.gif" data-src="/img/menu2.jpg"></a></p>
+      <p>■コラボグッズ・ノベルティ</p><p><a href="/collaboration/event1/#goods"><img src="/img/goods.jpg"></a></p>
+      <p><a href="https://shop.example.net/item/1"><img src="/img/goods-shop.jpg"></a></p>
+      <p><a href="javascript:void(0)"><img src="/img/goods-zoom.jpg"></a></p>
+    </article></div>
+    <footer><img src="/img/site-footer.jpg"></footer>
+  </body></html>`;
+  const BODY_IMAGES = ['menu1', 'menu2', 'goods', 'goods-shop', 'goods-zoom'].map((name) => `https://www.example.com/img/${name}.jpg`);
+
+  it('一覧にあるホストでは、画像の無いカテゴリすべてに本文ブロックの画像を渡す (見出しの文字では振り分けない。他のページへのリンクの画像は除く)', async () => {
+    const service = new CategoryImageExtractorService(loaderWith(['Example.com']));
+
+    const result = await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP);
+
+    expect(result.menu).toEqual(BODY_IMAGES);
+    expect(result.goods).toEqual(BODY_IMAGES);
+    expect(result.novelty).toEqual(BODY_IMAGES);
+    expect(result.sources).toEqual({ menu: TOP, goods: TOP, novelty: TOP });
+    expect(result.all).toEqual(BODY_IMAGES);
+    expect(result.unsortedCategories).toEqual(['menu', 'novelty', 'goods']);
+  });
+
+  it('下層ページから画像を取れたカテゴリは置き換えない', async () => {
+    const MENU = 'https://www.example.com/collaboration/event1/menu';
+    global.fetch = jest.fn(async () => new Response('<html><body><main><img src="/img/sub-menu.jpg"></main></body></html>', { status: 200 })) as unknown as typeof global.fetch;
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+
+    const result = await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP);
+
+    expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result.goods).toEqual(BODY_IMAGES);
+    expect(result.unsortedCategories).toEqual(['novelty', 'goods']);
+  });
+
+  it('振り分けていないカテゴリには、Vision がそのカテゴリの品目を読んだ画像だけを残す (読んだ画像の無いカテゴリは外す)', async () => {
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+    const [menu1, menu2, goods] = BODY_IMAGES;
+
+    const result = narrowUnsortedImages(await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP), {
+      menu: [menu1, menu2],
+      goods: [goods, 'https://www.example.com/img/not-on-page.jpg'],
+    });
+
+    expect(result.menu).toEqual([menu1, menu2]);
+    expect(result.goods).toEqual([goods]);
+    expect(result.novelty).toEqual([]);
+    expect(result.sources).toEqual({ menu: TOP, goods: TOP });
+    expect(result.all).toEqual([menu1, menu2, goods]);
+    expect(result).not.toHaveProperty('unsortedCategories');
+  });
+
+  it('Vision を呼ばなかった時 (読んだ画像が無い) は、振り分けていないカテゴリの画像を外し、下層ページの画像は残す', async () => {
+    const MENU = 'https://www.example.com/collaboration/event1/menu';
+    global.fetch = jest.fn(async () => new Response('<html><body><main><img src="/img/sub-menu.jpg"></main></body></html>', { status: 200 })) as unknown as typeof global.fetch;
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+
+    const result = narrowUnsortedImages(await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP), {});
+
+    expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result.goods).toEqual([]);
+    expect(result.novelty).toEqual([]);
+    expect(result.sources).toEqual({ menu: MENU });
+    expect(result.all).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result).not.toHaveProperty('unsortedCategories');
+  });
+
+  it.each([
+    ['一覧に無いホスト', ['other.example.com']],
+    ['一覧が無い', undefined],
+    ['一覧が配列でない (YAML の書き損じ)', 'www.example.com'],
+  ])('%s なら、本文ブロックの画像を渡さない (これまでどおり)', async (_label, hosts) => {
+    const service = new CategoryImageExtractorService(loaderWith(hosts));
+
+    const result = await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP);
+
+    expect(result.all).toEqual([]);
+    expect(result).not.toHaveProperty('unsortedCategories');
+    expect(narrowUnsortedImages(result, {})).toBe(result);
   });
 });
 
