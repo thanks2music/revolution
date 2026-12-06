@@ -62,3 +62,18 @@ export function pageUrlKey(url: string): string {
 export function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/^www\./, '');
 }
+
+/**
+ * URL のホストが一覧 (Templates のホストの一覧) にあるか。`www.` の有無と大文字・小文字は区別しない。
+ * URL として読めない時や、一覧が配列でない時 (YAML の書き損じ) は false (記事の生成を止めない)
+ */
+export function listsHost(url: string | null | undefined, hosts: unknown): boolean {
+  if (!url || !Array.isArray(hosts) || hosts.length === 0) return false;
+  let host: string;
+  try {
+    host = normalizeHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+  return hosts.some((entry) => typeof entry === 'string' && normalizeHost(entry) === host);
+}

@@ -371,6 +371,64 @@ describe('CategoryImageExtractorService.extractCategoryImages (トップペー�
   });
 });
 
+describe('CategoryImageExtractorService.extractCategoryImages (本文ブロックの画像を使うサイト)', () => {
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const TOP = 'https://www.example.com/collaboration/event1';
+  const loaderWith = (hosts: unknown) =>
+    ({
+      loadStoreUrlPatterns: async () => ({ image_extraction: IMAGE_CONFIG, main_content_image_hosts: hosts }),
+    }) as unknown as ConfigLoaderService;
+  /** 見出しの段落と画像が平らに並び、節に分かれていないページ (ヘッダーとフッターの画像は本文ブロックの外) */
+  const RAW_TOP = `<html><body>
+    <header><img src="/img/site-header.jpg"></header>
+    <div class="contents"><article>
+      <p>${'イベントの説明。'.repeat(40)}</p>
+      <p>■コラボメニュー・ノベルティ</p><p><img src="/img/menu1.jpg"></p><p><img src="/img/menu2.jpg"></p>
+      <p>■コラボグッズ・ノベルティ</p><p><img src="/img/goods.jpg"></p>
+    </article></div>
+    <footer><img src="/img/site-footer.jpg"></footer>
+  </body></html>`;
+  const BODY_IMAGES = ['menu1', 'menu2', 'goods'].map((name) => `https://www.example.com/img/${name}.jpg`);
+
+  it('一覧にあるホストでは、画像の無いカテゴリすべてに本文ブロックの画像を渡す (見出しの文字では振り分けない)', async () => {
+    const service = new CategoryImageExtractorService(loaderWith(['Example.com']));
+
+    const result = await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP);
+
+    expect(result.menu).toEqual(BODY_IMAGES);
+    expect(result.goods).toEqual(BODY_IMAGES);
+    expect(result.novelty).toEqual(BODY_IMAGES);
+    expect(result.sources).toEqual({ menu: TOP, goods: TOP, novelty: TOP });
+    expect(result.all).toEqual(BODY_IMAGES);
+  });
+
+  it('下層ページから画像を取れたカテゴリは置き換えない', async () => {
+    const MENU = 'https://www.example.com/collaboration/event1/menu';
+    global.fetch = jest.fn(async () => new Response('<html><body><main><img src="/img/sub-menu.jpg"></main></body></html>', { status: 200 })) as unknown as typeof global.fetch;
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+
+    const result = await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP);
+
+    expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
+    expect(result.goods).toEqual(BODY_IMAGES);
+  });
+
+  it.each([
+    ['一覧に無いホスト', ['other.example.com']],
+    ['一覧が無い', undefined],
+    ['一覧が配列でない (YAML の書き損じ)', 'www.example.com'],
+  ])('%s なら、本文ブロックの画像を渡さない (これまでどおり)', async (_label, hosts) => {
+    const service = new CategoryImageExtractorService(loaderWith(hosts));
+
+    const result = await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP);
+
+    expect(result.all).toEqual([]);
+  });
+});
+
 describe('findImagesByAlt', () => {
   it('代替テキストが語を含む画像の絶対 URL を、重複を除いて返す (大文字・小文字は区別しない)', () => {
     const html =

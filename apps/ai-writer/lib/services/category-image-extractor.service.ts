@@ -24,7 +24,7 @@ import { expandInertiaPayload } from '@/lib/utils/inertia-payload';
 import { selectMainContent } from '@/lib/utils/html-extractor';
 import { compactHtmlForLlm, truncateForLlm } from '@/lib/utils/compact-html';
 import { pageRedrawnWords, type PageRedrawnWords } from '@/lib/utils/redrawn-illustration';
-import { pageUrlKey } from '@/lib/utils/url';
+import { listsHost, pageUrlKey } from '@/lib/utils/url';
 import { fetchPageSafely } from '@/lib/utils/safe-image-fetch';
 import { imageSource } from '@/lib/utils/image-source';
 import { getConfigLoaderService, ConfigLoaderService } from './config-loader.service';
@@ -298,10 +298,12 @@ export class CategoryImageExtractorService {
     // 2.7 下層ページから画像を取れなかったカテゴリは、トップページの中の節から拾う (1 ページ構成のサイト。2026-11-23)。
     //     渡されるトップページ (topPageHtml) は圧縮後で <img> が残らないため、圧縮前の HTML を使う。
     //     ノベルティは、会場のページに候補があれば拾わない (ノベルティ名が読めた会場のページの画像を後で選ぶ。pickNoveltyImages)
-    const missingCategories = categories.filter(
-      (category) =>
-        result[category].length === 0 && !(category === 'novelty' && result.venueNoveltyImages.length > 0)
-    );
+    const categoriesWithoutImages = () =>
+      categories.filter(
+        (category) =>
+          result[category].length === 0 && !(category === 'novelty' && result.venueNoveltyImages.length > 0)
+      );
+    const missingCategories = categoriesWithoutImages();
     if (rawTopPageHtml && missingCategories.length > 0) {
       if (!imageConfig.same_page_sections) {
         // Templates の設定 (store-url-patterns.yaml) が古いと、1 ページ構成のサイトの画像を黙って拾わなくなる
@@ -320,6 +322,26 @@ export class CategoryImageExtractorService {
         Object.assign(result.imageAlts, pageResult.alts);
         pageResult.images.forEach((img) => allImages.add(img));
         console.log(`[CategoryImageExtractor] ${category}: トップページの節から ${pageResult.images.length}枚の画像を抽出`);
+      }
+    }
+
+    // 2.8 品目の画像を節で分けていないサイト (Templates の main_content_image_hosts) は、まだ画像の無いカテゴリに
+    //     トップページの本文ブロックの画像をすべて渡す。見出しの文字やファイル名では振り分けない (記事ごとに変わるため)。
+    //     Vision の各カテゴリの読み取りが、自分のカテゴリの品目だけを拾う (2026-12-06 BOSS 決定)
+    const stillMissing = categoriesWithoutImages();
+    if (rawTopPageHtml && stillMissing.length > 0 && listsHost(topPageUrl, config.main_content_image_hosts)) {
+      const mainHtml = selectMainContent(cheerio.load(rawTopPageHtml)).html;
+      const pageResult = this.extractImagesFromHtml(mainHtml, topPageUrl, imageConfig);
+      if (pageResult.images.length > 0) {
+        for (const category of stillMissing) {
+          result[category] = pageResult.images;
+          result.sources[category] = topPageUrl;
+        }
+        Object.assign(result.imageAlts, pageResult.alts);
+        pageResult.images.forEach((img) => allImages.add(img));
+        console.log(
+          `[CategoryImageExtractor] ${stillMissing.join('/')}: トップページの本文ブロックの ${pageResult.images.length}枚を渡す (本文の画像を使うサイト)`
+        );
       }
     }
 
