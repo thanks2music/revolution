@@ -218,7 +218,7 @@ export function EventReviewBar({ ongoingCount }: { ongoingCount: number }) {
  * 残りの日数の文。会場が 2 つ以上なら、いちばん早く終わる会場の話だと分かるように書く
  * (「あと 3 日で終了」だけだと、企画全体が 3 日で終わるように読める)
  */
-function endingText(ongoingCount: number, daysLeft: number): string {
+export function endingText(ongoingCount: number, daysLeft: number): string {
   const when = daysLeft === 0 ? '今日で終了します。' : `あと${daysLeft}日で終了します。`;
   return ongoingCount > 1 ? `いちばん早く終わる会場は、${when}` : when;
 }
