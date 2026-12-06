@@ -54,7 +54,7 @@ import { createPublicClient } from '@/lib/supabase/public';
  * |---|---|
  * | 評価サマリ (平均 / 件数 / 分布) | `reviews` 0 件。**S4** の範囲 |
  * | 全会場共通情報タブ | **`event_attributes` テーブルが存在しない**。private な `.jarvis/product/mvp-definition.md` §A-3-a が migration 必須項目として挙げているが未作成 |
- * | この企画の記事 | `article-index.json` に企画を特定する項目が無い (`event_slug` も `event_id` も持たない)。紐付けは canonicalKey 再設計を伴う **S3** の範囲 |
+ * | この企画の記事 | ✅ 2026-12-07 に出した。記事の `event_data.event_slug` (= `events.slug`) で結び付ける (`lib/event/articles.ts`) |
  *
  * データ源の形が決まる前に空状態の器や feature flag を置くと、デザイン確定時に
  * 捨てるコードになる (YAGNI)。依存が揃った時点で足す。

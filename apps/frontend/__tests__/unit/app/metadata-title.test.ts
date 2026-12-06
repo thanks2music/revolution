@@ -37,6 +37,13 @@ jest.mock('@/lib/category/queries', () => ({
   listCategoryParams: () => Promise.resolve([]),
 }));
 
+// 企画のページはアイキャッチを記事から選ぶ (`eventEyecatch`)。記事の一覧 (`article-index.json`) は
+// コミットしておらず、CI の Test では生成しないので、空の一覧を返す。
+jest.mock('@/lib/mdx/articles', () => ({
+  ...jest.requireActual<object>('@/lib/mdx/articles'),
+  getAllArticles: () => [],
+}));
+
 jest.mock('@/lib/env', () => ({
   env: {
     NEXT_PUBLIC_SITE_NAME: 'テストサイト名',

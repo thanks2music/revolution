@@ -362,6 +362,8 @@ apps/ai-writer/config/
 ## AI Documents
 CLAUDE.md
 GEMINI.md
+# next dev (16.3+) が作る、版に合った Next.js の docs への案内。LLM 向けのファイルは public に置かない
+apps/*/AGENTS.md
 
 # Claude Code設定（settings.json以外を無視）
 .claude/*

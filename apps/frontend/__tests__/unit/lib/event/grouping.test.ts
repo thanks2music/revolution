@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { OCCURRENCE_STATUS_VALUES } from '@revolution/schemas/occurrence';
 
-import { groupOccurrencesByStatus } from '@/lib/event/grouping';
+import { groupOccurrencesByStatus, soonestOngoingDaysLeft } from '@/lib/event/grouping';
 import type { Occurrence } from '@/lib/occurrence/queries';
 
 const make = (over: Partial<Occurrence>): Occurrence => ({
@@ -123,5 +123,34 @@ describe('groupOccurrencesByStatus', () => {
 
     expect(grouped).toHaveLength(items.length);
     expect(new Set(grouped.map((i) => i.id))).toEqual(new Set(items.map((i) => i.id)));
+  });
+});
+
+describe('soonestOngoingDaysLeft', () => {
+  // 2026-08-10 12:00 JST
+  const now = new Date('2026-08-10T03:00:00Z');
+
+  it('returns the days left of the ongoing occurrence that ends first', () => {
+    const days = soonestOngoingDaysLeft(
+      [
+        make({ id: 1, status: 'ongoing', endsOn: '2026-08-30' }),
+        make({ id: 2, status: 'ongoing', endsOn: '2026-08-20' }),
+        // 終わりが近くても、開催中でない会場は数えない
+        make({ id: 3, status: 'scheduled', endsOn: '2026-08-12' }),
+      ],
+      now,
+    );
+
+    expect(days).toBe(10);
+  });
+
+  it('is null when no occurrence is ongoing or the ongoing ones have no end date', () => {
+    expect(soonestOngoingDaysLeft([make({ status: 'ended', endsOn: '2026-08-01' })], now)).toBeNull();
+    expect(soonestOngoingDaysLeft([make({ status: 'ongoing', endsOn: null })], now)).toBeNull();
+    expect(soonestOngoingDaysLeft([], now)).toBeNull();
+  });
+
+  it('counts the last day as 0 (ends today)', () => {
+    expect(soonestOngoingDaysLeft([make({ status: 'ongoing', endsOn: '2026-08-10' })], now)).toBe(0);
   });
 });

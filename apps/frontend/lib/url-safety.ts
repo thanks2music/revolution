@@ -48,5 +48,8 @@
  */
 export function isSafeHttpUrl(url: string | null | undefined): url is string {
   if (!url) return false;
-  return /^https?:\/\//i.test(url.trim());
+  const trimmed = url.trim();
+  // スキームだけでなく、URL としてパースできることも確かめる (`https://` だけの値などを通さない。
+  // 通すと、ホスト名を取り出す側の `new URL()` が例外になり、ページごと描けなくなる)
+  return /^https?:\/\//i.test(trimmed) && URL.canParse(trimmed);
 }

@@ -14,6 +14,8 @@ interface ArticleImageViewProps {
   /** 寸法が分からない画像は null (記事の幅いっぱいで出す) */
   dimensions: ImageDimensions | null;
   priority: boolean;
+  /** 省くと記事の列の幅から決める (`articleImageSizes`) */
+  sizes?: string;
 }
 
 /**
@@ -21,7 +23,7 @@ interface ArticleImageViewProps {
  * 極端に縦長の画像は、変換後の高さが WebP / AVIF の上限を超えない幅までしか変換版を要求しない
  * (超えると元の 7 MB の JPEG がそのまま返る)
  */
-export function ArticleImageView({ src, alt, dimensions, priority }: ArticleImageViewProps) {
+export function ArticleImageView({ src, alt, dimensions, priority, sizes }: ArticleImageViewProps) {
   const maxWidth = dimensions && maxOptimizableWidth(dimensions.width, dimensions.height);
   const loader = maxWidth
     ? ({ width: requested }: ImageLoaderProps) => nextImageUrl(src, Math.min(requested, maxWidth))
@@ -33,7 +35,7 @@ export function ArticleImageView({ src, alt, dimensions, priority }: ArticleImag
       alt={alt}
       width={dimensions?.width ?? 0}
       height={dimensions?.height ?? 0}
-      sizes={articleImageSizes(dimensions?.width)}
+      sizes={sizes ?? articleImageSizes(dimensions?.width)}
       // Next.js 16 で priority は非推奨 (preload を使う)。冒頭の画像は LCP になるので eager で読む
       preload={priority}
       loading={priority ? 'eager' : undefined}
