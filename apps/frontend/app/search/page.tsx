@@ -62,7 +62,9 @@ export async function generateMetadata(props: PageProps<Record<string, never>>):
     }),
     // 検索の結果のページは、条件ごとに中身の薄いページになるので載せない (回遊は辿らせる)。
     // 絞り込みは組み合わせが無限にあるので、クローラーには辿らせない: 条件を変えるリンクは
-    // rel="nofollow"、robots.txt で /search を disallow (app/robots.ts)
+    // rel="nofollow"、robots.txt で /search を disallow (app/robots.ts)。
+    // robots.txt で止めているので、この noindex は Google には読まれない (保険として残す)。
+    // 外からリンクされると URL だけが検索に出ることはあるが、クロールを止めるほうを優先した
     robots: { index: false, follow: true },
   };
 }

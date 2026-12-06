@@ -40,7 +40,8 @@ export const EDITORIAL_AUTHOR = `${siteConfig.name}編集部`;
  * `follow` は残す (クロールは続けてもらい、公開した時に早く反映させる)。robots.txt で止めるのは
  * URL が無限にある `/search` だけ (`app/robots.ts`)。
  *
- * ログイン・マイページ・404 などは、公開した後も各ページの robots で noindex のまま。
+ * ログイン・マイページ・404・検索 (`/search`)・エリア (仮のページ。本実装で外す) は、
+ * 公開した後も各ページの robots で noindex のまま。
  *
  * 型注釈を付けているのは、リテラル型に絞られると分岐が dead code 扱いになるため。
  */

@@ -222,11 +222,12 @@ describe('公開のスイッチ (サイト全体の noindex)', () => {
     const { join } = await import('node:path');
     const { SITE_INDEXABLE } = await import('@/lib/metadata');
 
-    const config = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as {
+    // 他のテストと同じく、このファイルの場所から辿る (jest を実行する場所に左右されない)
+    const config = JSON.parse(readFileSync(join(__dirname, '../../../vercel.json'), 'utf8')) as {
       headers: { source: string; headers: { key: string; value: string }[] }[];
     };
+    // source を絞らずに集める (別の source に足した X-Robots-Tag も見落とさない)
     const values = config.headers
-      .filter((h) => h.source === '/(.*)')
       .flatMap((h) => h.headers)
       .filter((h) => h.key.toLowerCase() === 'x-robots-tag')
       .map((h) => h.value);
