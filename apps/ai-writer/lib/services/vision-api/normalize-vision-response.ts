@@ -126,6 +126,14 @@ export function averageItemConfidence(items: Array<{ confidence?: number }>): nu
   return values.reduce((sum, c) => sum + c, 0) / values.length;
 }
 
+/** 品目を読んだ画像の番号。正の整数でない物 (文字の数字は数に直す) を捨て、重複を除いて小さい順に並べる */
+export function toImageNumbers(values: unknown[]): number[] {
+  const numbers = values
+    .map((value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value))
+    .filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0);
+  return [...new Set(numbers)].sort((a, b) => a - b);
+}
+
 /**
  * Vision の生の応答を、3 社共通の型付きの結果にする。
  *
@@ -187,6 +195,9 @@ export function normalizeVisionResponse(
       noveltyItems,
       metadata: {
         hasComingSoonNotice: toBoolean(metadata.hasComingSoonNotice),
+        ...(Array.isArray(metadata.imagesWithItems)
+          ? { imagesWithItems: toImageNumbers(metadata.imagesWithItems) }
+          : {}),
         totalImagesAnalyzed: context.totalImagesAnalyzed,
         ...(context.tokensUsed ? { tokensUsed: context.tokensUsed } : {}),
       },

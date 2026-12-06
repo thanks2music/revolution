@@ -92,31 +92,34 @@ export interface CategoryImages {
   imageAlts: Record<string, string>;
   /**
    * 本文の画像を振り分けずに渡したカテゴリ (2.8)。どの画像がそのカテゴリの品目かは Vision だけが決められるので、
-   * Vision を呼ばない時はこれらの画像を使わない (`withoutUnsortedImages`)
+   * Vision が品目を読んだ画像だけを残す (`narrowUnsortedImages`)
    */
   unsortedCategories?: Array<'menu' | 'novelty' | 'goods'>;
 }
 
 /**
- * 本文の画像を振り分けずに渡したカテゴリ (2.8) の画像を外す。Vision を予算の上限で止めた時に使い、同じ画像が
- * メニュー・グッズ・ノベルティの節に並ぶ記事を作らない。品名が文字で読めなければ、記事は詳細未発表として
- * 後の回に回る (2026-12-07 BOSS 決定)
+ * 本文の画像を振り分けずに渡したカテゴリ (2.8) の画像を、Vision がそのカテゴリの品目を読んだ画像だけに絞る
+ * (`readImages`。`callVisionApiForAllCategories` の `itemImages`)。キービジュアルや注意書きのように品目の無い画像は、
+ * どの節にも並べない (2026-12-07 BOSS 決定)。
+ *
+ * Vision がそのカテゴリを読まなかった時 (文字で書けたので呼ばなかった・失敗した・予算の上限で止めた) は、
+ * そのカテゴリの画像は空になる。上限で止めて品名が文字で読めなければ、記事は詳細未発表として後の回に回る
  */
-export function withoutUnsortedImages(images: CategoryImages): CategoryImages {
+export function narrowUnsortedImages(
+  images: CategoryImages,
+  readImages: Partial<Record<'menu' | 'novelty' | 'goods', readonly string[]>>,
+): CategoryImages {
   const unsorted = images.unsortedCategories ?? [];
   if (unsorted.length === 0) return images;
-  const sorted = (['menu', 'novelty', 'goods'] as const).filter((category) => !unsorted.includes(category));
-  const kept = new Set(sorted.flatMap((category) => images[category]));
-  const dropped = new Set(unsorted.flatMap((category) => images[category]));
-  const result: CategoryImages = {
-    ...images,
-    sources: { ...images.sources },
-    all: images.all.filter((url) => kept.has(url) || !dropped.has(url)),
-  };
+  const result: CategoryImages = { ...images, sources: { ...images.sources } };
   for (const category of unsorted) {
-    result[category] = [];
-    delete result.sources[category];
+    const read = new Set(readImages[category] ?? []);
+    result[category] = images[category].filter((url) => read.has(url));
+    if (result[category].length === 0) delete result.sources[category];
   }
+  const used = new Set((['menu', 'novelty', 'goods'] as const).flatMap((category) => result[category]));
+  const unsortedImages = new Set(unsorted.flatMap((category) => images[category]));
+  result.all = images.all.filter((url) => used.has(url) || !unsortedImages.has(url));
   delete result.unsortedCategories;
   return result;
 }

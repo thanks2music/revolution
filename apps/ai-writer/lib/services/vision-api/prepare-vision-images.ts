@@ -106,12 +106,12 @@ export async function splitImage(buffer: Buffer, source: string): Promise<Vision
 
   const slices = planSlices(width, height);
   if (slices.length === 1) {
-    return [{ source, data: await toJpeg(load()), mimeType: 'image/jpeg' }];
+    return [{ source, url: source, data: await toJpeg(load()), mimeType: 'image/jpeg' }];
   }
   const images: VisionImage[] = [];
   for (const [index, slice] of slices.entries()) {
     const data = await toJpeg(load().extract({ left: 0, top: slice.top, width, height: slice.height }));
-    images.push({ source: `${source}#slice=${index + 1}/${slices.length}`, data, mimeType: 'image/jpeg' });
+    images.push({ source: `${source}#slice=${index + 1}/${slices.length}`, url: source, data, mimeType: 'image/jpeg' });
   }
   return images;
 }

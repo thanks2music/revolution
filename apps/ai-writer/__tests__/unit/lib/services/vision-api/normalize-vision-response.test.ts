@@ -235,6 +235,21 @@ describe('normalizeVisionResponse', () => {
     });
   });
 
+  it('品目を読んだ画像の番号を、正の整数に直して重複を除き、小さい順にして載せる', () => {
+    const result = normalizeVisionResponse(
+      { menuItems: [], metadata: { imagesWithItems: [3, '1', 3, 0, -2, 1.5, 'x', '', null] } },
+      context
+    );
+
+    expect(result.visionExtraction.metadata?.imagesWithItems).toEqual([1, 3]);
+  });
+
+  it('画像の番号が配列でなければ載せない (見出しを付けていない呼び出し)', () => {
+    const result = normalizeVisionResponse({ metadata: { imagesWithItems: '2' } }, context);
+
+    expect(result.visionExtraction.metadata).not.toHaveProperty('imagesWithItems');
+  });
+
   it('応答がオブジェクトでなければ空の結果にする', () => {
     const result = normalizeVisionResponse(['unexpected'], context);
 

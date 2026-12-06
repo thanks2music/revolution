@@ -14,8 +14,8 @@ import { ClaudeVisionService } from '@/lib/services/vision-api/claude-vision.ser
 import type { VisionImage } from '@/lib/types/vision-api';
 
 /** prepareVisionImages の出力を模した 1 枚 (中身は使わない) */
-function testImage(source: string): VisionImage {
-  return { source, data: 'aW1n', mimeType: 'image/jpeg' };
+function testImage(source: string, label?: string): VisionImage {
+  return { source, url: source, ...(label ? { label } : {}), data: 'aW1n', mimeType: 'image/jpeg' };
 }
 
 // 認証 (ID フェデレーション / プロファイル) は anthropic-client.test.ts で固定する。ここでは差し替える
@@ -354,6 +354,21 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
       expect(params.output_config.effort).toBe('low');
       expect(params.output_config.format.type).toBe('json_schema');
       expect(params.output_config.format.schema.required).toEqual([itemsKey, 'metadata']);
+    });
+
+    it('見出しのある画像は、見出しの text ブロックを画像の直前に置く', async () => {
+      mockMessagesCreate.mockResolvedValueOnce(buildClaudeMessage({ menuItems: [] }));
+
+      await service.extractFromImages({
+        images: [testImage('https://example.com/img1.webp', '画像1'), testImage('https://example.com/img2.webp')],
+        prompt: 'extract',
+        category: 'menu',
+        maxRetries: 1,
+      });
+
+      const content = (mockMessagesCreate.mock.calls[0][0] as { messages: Array<{ content: Array<{ type: string; text?: string }> }> })
+        .messages[0].content;
+      expect(content.slice(1).map((block) => block.text ?? block.type)).toEqual(['画像1', 'image', 'image']);
     });
 
     it('拒否はリトライせず 1 回で諦める (同じ入力で再送しても変わらない)', async () => {

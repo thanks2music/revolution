@@ -82,6 +82,8 @@ export { TokenUsageSchema as TokensUsedSchema };
 
 export const VisionExtractionMetadataSchema = z.object({
   hasComingSoonNotice: z.boolean().optional(),
+  /** Numbers of the images (from the label put before each image) the items were read from. Ascending, unique */
+  imagesWithItems: z.array(z.number().int().positive()).optional(),
   totalImagesAnalyzed: z.number().int().nonnegative().optional(),
   tokensUsed: TokenUsageSchema.optional(),
 });

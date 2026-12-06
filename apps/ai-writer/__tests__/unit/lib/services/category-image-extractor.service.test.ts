@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
   CategoryImageExtractorService,
   findImagesByAlt,
-  withoutUnsortedImages,
+  narrowUnsortedImages,
 } from '@/lib/services/category-image-extractor.service';
 
 // ページの取得は SSRF ガード (DNS で内部アドレスを弾く) を通る。テストではネットワークに出ず、公開アドレスに解決させる
@@ -429,12 +429,29 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
     expect(result.unsortedCategories).toEqual(['novelty', 'goods']);
   });
 
-  it('Vision を止めた時は、振り分けていないカテゴリの画像を外し、下層ページの画像は残す', async () => {
+  it('振り分けていないカテゴリには、Vision がそのカテゴリの品目を読んだ画像だけを残す (読んだ画像の無いカテゴリは外す)', async () => {
+    const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
+    const [menu1, menu2, goods] = BODY_IMAGES;
+
+    const result = narrowUnsortedImages(await service.extractCategoryImages(TOP, null, {}, [], RAW_TOP), {
+      menu: [menu1, menu2],
+      goods: [goods, 'https://www.example.com/img/not-on-page.jpg'],
+    });
+
+    expect(result.menu).toEqual([menu1, menu2]);
+    expect(result.goods).toEqual([goods]);
+    expect(result.novelty).toEqual([]);
+    expect(result.sources).toEqual({ menu: TOP, goods: TOP });
+    expect(result.all).toEqual([menu1, menu2, goods]);
+    expect(result).not.toHaveProperty('unsortedCategories');
+  });
+
+  it('Vision を呼ばなかった時 (読んだ画像が無い) は、振り分けていないカテゴリの画像を外し、下層ページの画像は残す', async () => {
     const MENU = 'https://www.example.com/collaboration/event1/menu';
     global.fetch = jest.fn(async () => new Response('<html><body><main><img src="/img/sub-menu.jpg"></main></body></html>', { status: 200 })) as unknown as typeof global.fetch;
     const service = new CategoryImageExtractorService(loaderWith(['www.example.com']));
 
-    const result = withoutUnsortedImages(await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP));
+    const result = narrowUnsortedImages(await service.extractCategoryImages(TOP, null, { menu: [MENU] }, [], RAW_TOP), {});
 
     expect(result.menu).toEqual(['https://www.example.com/img/sub-menu.jpg']);
     expect(result.goods).toEqual([]);
@@ -455,7 +472,7 @@ describe('CategoryImageExtractorService.extractCategoryImages (本文ブロッ�
 
     expect(result.all).toEqual([]);
     expect(result).not.toHaveProperty('unsortedCategories');
-    expect(withoutUnsortedImages(result)).toBe(result);
+    expect(narrowUnsortedImages(result, {})).toBe(result);
   });
 });
 

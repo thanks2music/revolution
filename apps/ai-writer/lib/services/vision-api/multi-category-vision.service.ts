@@ -23,6 +23,7 @@ import { detectHallucination } from '@/lib/utils/vision-api-utils';
 import { prepareVisionImages } from './prepare-vision-images';
 import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
 import { visionUsageOf } from './vision-call-usage';
+import { imageUrlsOfNumbers, labelVisionImages } from './image-label';
 
 /**
  * Per-category image map. Designed as a structural subset of both
@@ -62,6 +63,11 @@ export interface MultiCategoryVisionResult {
   perCategory: Record<VisionExtractionCategory, PerCategoryStatus>;
   /** The calls the model answered, in category order. A failed call counts when its provider said what it spent */
   calls: VisionCallRecord[];
+  /**
+   * カテゴリごとの、Vision が品目を読んだ画像の URL (渡した順ではなく番号の順)。結果を使ったカテゴリ
+   * (失敗・捨てた結果は除く) で、Templates に `image_label` がある時だけ入る
+   */
+  itemImages: Partial<Record<VisionExtractionCategory, string[]>>;
 }
 
 export interface MultiCategoryVisionOptions {
@@ -116,11 +122,12 @@ export async function callVisionApiForAllCategories(
   };
   const successful: CategoryResults = {};
   const calls: VisionCallRecord[] = [];
+  const itemImages: MultiCategoryVisionResult['itemImages'] = {};
 
   settled.forEach((entry, idx) => {
     const category = VISION_CATEGORIES[idx];
     if (entry.status === 'fulfilled') {
-      const { result, skipped, failed, imageCount, partCount } = entry.value;
+      const { result, skipped, failed, imageCount, partCount, imageUrls } = entry.value;
       if (failed) {
         perCategory[category] = { ok: false, error: errorMessage(failed.error) };
         const usage = visionUsageOf(failed.error);
@@ -136,6 +143,9 @@ export async function callVisionApiForAllCategories(
           perCategory[category] = { ok: true, discarded: hallucination.reason };
         } else {
           successful[category] = result;
+          if (imageUrls) {
+            itemImages[category] = imageUrlsOfNumbers(result.visionExtraction.metadata?.imagesWithItems ?? [], imageUrls);
+          }
         }
       }
     } else {
@@ -144,7 +154,7 @@ export async function callVisionApiForAllCategories(
   });
 
   const result = mergeVisionResults(successful, service.getProviderName());
-  return { result, perCategory, calls };
+  return { result, perCategory, calls, itemImages };
 }
 
 interface CategoryCallResult {
@@ -154,6 +164,8 @@ interface CategoryCallResult {
   failed?: { error: unknown };
   imageCount?: number;
   partCount?: number;
+  /** 見出しの番号 n の画像の URL は `imageUrls[n - 1]` (見出しを付けた時だけ) */
+  imageUrls?: string[];
 }
 
 async function callOneCategory(
@@ -167,12 +179,19 @@ async function callOneCategory(
   if (imageUrls.length === 0) {
     return { skipped: 'no images' };
   }
-  const images = await prepareImages(imageUrls);
-  if (images.length === 0) {
+  const prepared = await prepareImages(imageUrls);
+  if (prepared.length === 0) {
     return { skipped: 'images could not be fetched' };
   }
+  // 番号は取得できた画像だけに振る (取得できなかった画像は Vision に見えないため)
+  const labeled = template.image_label ? labelVisionImages(prepared, template.image_label) : undefined;
+  const images = labeled?.images ?? prepared;
   const prompt = resolveVisionPrompt(template, category);
-  const counts = { imageCount: imageUrls.length, partCount: images.length };
+  const counts = {
+    imageCount: imageUrls.length,
+    partCount: images.length,
+    ...(labeled ? { imageUrls: labeled.urls } : {}),
+  };
   try {
     const result = await service.extractFromImages({
       images,

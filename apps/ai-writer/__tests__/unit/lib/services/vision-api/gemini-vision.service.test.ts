@@ -86,7 +86,7 @@ function lastRequest() {
 
 function callOptions(overrides: Record<string, unknown> = {}) {
   return {
-    images: [{ source: IMAGE_URL, data: 'aW1n', mimeType: 'image/jpeg' }],
+    images: [{ source: IMAGE_URL, url: IMAGE_URL, data: 'aW1n', mimeType: 'image/jpeg' }],
     prompt: 'メニューを抽出してください',
     category: 'menu' as const,
     maxRetries: 1,
@@ -153,8 +153,8 @@ describe('GeminiVisionService', () => {
       await service.extractFromImages(
         callOptions({
           images: [
-            { source: `${IMAGE_URL}#slice=1/2`, data: 'MQ==', mimeType: 'image/jpeg' },
-            { source: `${IMAGE_URL}#slice=2/2`, data: 'Mg==', mimeType: 'image/jpeg' },
+            { source: `${IMAGE_URL}#slice=1/2`, url: IMAGE_URL, data: 'MQ==', mimeType: 'image/jpeg' },
+            { source: `${IMAGE_URL}#slice=2/2`, url: IMAGE_URL, data: 'Mg==', mimeType: 'image/jpeg' },
           ],
         })
       );
@@ -163,6 +163,25 @@ describe('GeminiVisionService', () => {
         .contents[0].parts.filter((p) => 'inlineData' in p)
         .map((p) => (p.inlineData as { data: string }).data);
       expect(data).toEqual(['MQ==', 'Mg==']);
+    });
+
+    it('見出しのある画像は、見出しの文を画像の直前に置く (無い画像には置かない)', async () => {
+      const service = new GeminiVisionService({ apiKey: DUMMY_API_KEY });
+      await service.extractFromImages(
+        callOptions({
+          images: [
+            { source: IMAGE_URL, url: IMAGE_URL, label: '画像1', data: 'MQ==', mimeType: 'image/jpeg' },
+            { source: IMAGE_URL, url: IMAGE_URL, data: 'Mg==', mimeType: 'image/jpeg' },
+          ],
+        })
+      );
+
+      expect(lastRequest().contents[0].parts).toEqual([
+        { text: 'メニューを抽出してください' },
+        { text: '画像1' },
+        { inlineData: { data: 'MQ==', mimeType: 'image/jpeg' } },
+        { inlineData: { data: 'Mg==', mimeType: 'image/jpeg' } },
+      ]);
     });
   });
 

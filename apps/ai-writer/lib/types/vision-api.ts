@@ -40,6 +40,13 @@ export interface VisionApiTemplate {
     };
   };
 
+  /**
+   * 各画像の前に置く見出しの書式 (`{{番号}}` を画像の番号 1, 2, … に置き換える)。Vision は品目を読んだ画像を
+   * この番号で答える (`metadata.imagesWithItems`)。無いと見出しを置かず、どの画像から読んだかも分からない
+   * (その時は、振り分けていない本文の画像をどの節にも並べない)
+   */
+  image_label?: string;
+
   /** AI prompts for each category */
   prompts: {
     menu_extraction: VisionPrompt;
@@ -428,6 +435,13 @@ export interface IVisionApiService {
 export interface VisionImage {
   /** 元の画像の URL。分割したものは `#slice=2/10` を付ける (ログ用) */
   source: string;
+  /** 元の画像の URL (分割した片も、分割の前の画像の URL) */
+  url: string;
+  /**
+   * 画像の前に置く見出し (例: 「画像3」)。Vision が品目を読んだ画像を番号で答えるために使う。
+   * 文言は Templates の `image_label` (`multi-category-vision.service.ts` が付ける)。無ければ見出しを置かない
+   */
+  label?: string;
   /** base64 */
   data: string;
   /** `prepareVisionImages` は JPEG に再エンコードする */

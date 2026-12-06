@@ -802,6 +802,23 @@ business_rules:
       expect(visionExtractionSchema.required).toContain('noveltyItems');
     });
 
+    it('reads image_label when it has the number placeholder', async () => {
+      mockReadFile.mockResolvedValue(`${mockVisionApiYaml}\nimage_label: "画像{{番号}}"\n` as any);
+
+      const result = await service.loadVisionApiTemplate('collabo-cafe');
+
+      expect(result.image_label).toBe('画像{{番号}}');
+    });
+
+    it.each([
+      ['has no number placeholder', 'image_label: "画像"'],
+      ['is not a string', 'image_label: 3'],
+    ])('rejects image_label that %s (every image would get the same label)', async (_label, line) => {
+      mockReadFile.mockResolvedValue(`${mockVisionApiYaml}\n${line}\n` as any);
+
+      await expect(service.loadVisionApiTemplate('collabo-cafe')).rejects.toThrow(/image_label/);
+    });
+
     it('should throw error when Vision API template is missing', async () => {
       mockReadFile.mockImplementation(() =>
         Promise.reject(new Error('ENOENT: file not found'))

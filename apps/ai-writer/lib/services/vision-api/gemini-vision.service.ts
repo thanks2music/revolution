@@ -327,6 +327,8 @@ export class GeminiVisionService implements IVisionApiService {
     // The prompt itself lives in the Templates YAML — never hardcode it here.
     const parts: Part[] = [{ text: prompt }];
     for (const image of images) {
+      // 見出し (「画像3」など) を画像の直前に置く。Vision は品目を読んだ画像をこの番号で答える
+      if (image.label) parts.push({ text: image.label });
       parts.push({ inlineData: { data: image.data, mimeType: image.mimeType } });
     }
 

@@ -15,7 +15,7 @@ import { escapeSlackText, truncate } from '@revolution/slack/text';
 import type { CreateMdxPrResult } from '../github/create-mdx-pr';
 import type { MdxGenerationResult } from '../services/article-generation-mdx.service';
 import type { SlackConfig } from './config';
-import { costAlertLines, monthCostText, runCostText } from './cost-lines';
+import { costAlertLines, monthCostText, runCostText, visionReadsText } from './cost-lines';
 
 export type PipelineOutcome = 'success' | 'skipped' | 'failure';
 export type PipelineEntrypoint = 'cli' | 'cron';
@@ -160,6 +160,10 @@ export function buildPipelineMessage(
   }
   if (costAlerts.length > 0) {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: costAlerts.join('\n') } });
+  }
+  const visionReads = notification.cost ? visionReadsText(notification.cost) : undefined;
+  if (visionReads) {
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: visionReads } });
   }
 
   const contextItems: string[] = [];

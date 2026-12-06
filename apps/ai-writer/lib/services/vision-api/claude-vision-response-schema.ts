@@ -31,6 +31,7 @@ const RawMenuResponseSchema = z.object({
   metadata: z.object({
     imageQuality: z.string(),
     hasComingSoonNotice: z.boolean(),
+    imagesWithItems: z.array(z.number()),
     extractionDifficulty: z.string(),
   }),
 });
@@ -50,6 +51,7 @@ const RawGoodsResponseSchema = z.object({
   metadata: z.object({
     imageQuality: z.string(),
     hasComingSoonNotice: z.boolean(),
+    imagesWithItems: z.array(z.number()),
   }),
 });
 
@@ -67,6 +69,7 @@ const RawNoveltyResponseSchema = z.object({
   metadata: z.object({
     imageQuality: z.string(),
     hasComingSoonNotice: z.boolean(),
+    imagesWithItems: z.array(z.number()),
   }),
 });
 

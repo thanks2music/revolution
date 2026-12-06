@@ -4,6 +4,7 @@
  * @module lib/slack/cost-lines
  */
 import type { RunCostReport } from '../ai/cost/run-cost-report';
+import { describeVisionReads, usedVisionReads } from '../services/vision-api/vision-reads';
 
 /** `¥0.42` / `¥12.3` / `¥1,234` (small amounts keep their decimals, so a cheap run does not read as free) */
 export function formatYen(jpy: number): string {
@@ -44,6 +45,15 @@ export function visionCappedText(cost: Pick<RunCostReport, 'visionCapped'>): str
     `🛑 Vision を予算の上限で止めました (今月の Vision ${formatYen(monthVisionJpy)} / 上限 ${formatYen(capJpy)})。` +
     '画像の品名は読まずに書いています。翌月に --update で書き直せます'
   );
+}
+
+/**
+ * The article used what Vision read from images: a person checks it against the images (Vision misreads
+ * characters at times). Not an alert: it does not call anyone on its own. Empty when nothing was used
+ */
+export function visionReadsText(cost: Pick<RunCostReport, 'visionReads'>): string | undefined {
+  if (!cost.visionReads || !usedVisionReads(cost.visionReads)) return undefined;
+  return `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
 }
 
 export const RECORD_FAILED_TEXT = '⚠️ 費用を記録できませんでした (今月の累計と段階の知らせが抜けます)';

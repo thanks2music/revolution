@@ -91,6 +91,16 @@ describe('recordRunCost', () => {
     expect(report?.visionCapped).toEqual(visionCapped);
   });
 
+  it('reports what the article took from the images (for the notice to check them)', async () => {
+    const visionReads = { menu: 11, goods: 6, novelty: 3, characters: 0 };
+    const report = await recordRunCost(
+      trackerWithUsage(),
+      { ...input, visionReads },
+      { loadAlerts: () => ({ monthlyThresholdsJpy: [], runWarningJpy: 1_000 }), record: async () => ({ monthTotalUsd: 1, crossedJpy: [] }) },
+    );
+    expect(report?.visionReads).toEqual(visionReads);
+  });
+
   it('warns when the run cost more than the warning amount', async () => {
     const report = await recordRunCost(trackerWithUsage(), input, {
       loadAlerts: () => ({ monthlyThresholdsJpy: [], runWarningJpy: 0.0001 }),
@@ -225,6 +235,12 @@ describe('mergeRunCosts', () => {
     expect(mergeRunCosts([{ ...first, visionCapped: early }, second])?.visionCapped).toEqual(early);
     expect(mergeRunCosts([{ ...first, visionCapped: early }, { ...second, visionCapped: late }])?.visionCapped).toEqual(late);
     expect(mergeRunCosts([first, second])).not.toHaveProperty('visionCapped');
+  });
+
+  it('keeps what the articles took from the images, the later run winning', () => {
+    const reads = { menu: 2, goods: 0, novelty: 0, characters: 0 };
+    expect(mergeRunCosts([{ ...first, visionReads: reads }, second])?.visionReads).toEqual(reads);
+    expect(mergeRunCosts([first, second])).not.toHaveProperty('visionReads');
   });
 
   it('keeps the month the costs were added to', () => {

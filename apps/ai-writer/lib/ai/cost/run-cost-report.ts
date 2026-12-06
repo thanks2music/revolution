@@ -3,6 +3,7 @@
  *
  * @module lib/ai/cost/run-cost-report
  */
+import type { VisionReadCounts } from '@/lib/services/vision-api/vision-reads';
 
 /** What the run's notification shows about cost (JPY, estimated) */
 export interface RunCostReport {
@@ -27,6 +28,8 @@ export interface RunCostReport {
   alertsUnavailable?: boolean;
   /** Vision was not called because its month-to-date total had reached the cap */
   visionCapped?: VisionCap;
+  /** What the article used from Vision (absent when nothing): a person checks it against the images */
+  visionReads?: VisionReadCounts;
 }
 
 /** Why Vision was stopped: its month-to-date total (JPY, before the run) and the cap */
@@ -48,6 +51,8 @@ function mergeTwo(first: RunCostReport, second: RunCostReport): RunCostReport {
   const alertsUnavailable = first.alertsUnavailable || second.alertsUnavailable;
   const month = second.month ?? first.month;
   const visionCapped = second.visionCapped ?? first.visionCapped;
+  // The article is the later run's (the first of the two runs of a request built again from its archive failed)
+  const visionReads = second.visionReads ?? first.visionReads;
   // Across midnight at a month's end, the earlier run's thresholds belong to the month that ended: they are
   // dropped rather than shown and marked as announced in the new month
   const firstCrossed = first.month && second.month && first.month !== second.month ? [] : first.crossedJpy;
@@ -63,5 +68,6 @@ function mergeTwo(first: RunCostReport, second: RunCostReport): RunCostReport {
     ...(recordFailed ? { recordFailed } : {}),
     ...(alertsUnavailable ? { alertsUnavailable } : {}),
     ...(visionCapped ? { visionCapped } : {}),
+    ...(visionReads ? { visionReads } : {}),
   };
 }

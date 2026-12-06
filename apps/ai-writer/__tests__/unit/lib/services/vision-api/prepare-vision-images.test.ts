@@ -90,6 +90,8 @@ describe('splitImage', () => {
 
     expect(images.length).toBe(planSlices(1000, 6000).length);
     expect(images[0].source).toBe(`https://example.com/menu.jpg#slice=1/${images.length}`);
+    // 片も元の画像の URL を持つ (Vision の画像の番号を、元の画像に戻すため)
+    expect(new Set(images.map((image) => image.url))).toEqual(new Set(['https://example.com/menu.jpg']));
     for (const image of images) {
       expect(image.mimeType).toBe('image/jpeg');
       const { width, height } = await sharp(Buffer.from(image.data, 'base64')).metadata();
@@ -128,6 +130,7 @@ describe('splitImage', () => {
 
     expect(images).toHaveLength(1);
     expect(images[0].source).toBe('https://example.com/goods.png');
+    expect(images[0].url).toBe('https://example.com/goods.png');
     const { width } = await sharp(Buffer.from(images[0].data, 'base64')).metadata();
     expect(width).toBe(800); // 小さい画像は拡大しない
   });

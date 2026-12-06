@@ -12,8 +12,8 @@ import { OpenAiVisionService } from '@/lib/services/vision-api/openai-vision.ser
 import type { VisionImage } from '@/lib/types/vision-api';
 
 /** prepareVisionImages の出力を模した 1 枚 (中身は使わない) */
-function testImage(source: string): VisionImage {
-  return { source, data: 'aW1n', mimeType: 'image/jpeg' };
+function testImage(source: string, label?: string): VisionImage {
+  return { source, url: source, ...(label ? { label } : {}), data: 'aW1n', mimeType: 'image/jpeg' };
 }
 
 jest.mock('openai');
@@ -315,6 +315,24 @@ describe('OpenAiVisionService — Layer 2 contract (Templates v1.2 fields)', () 
 
       expect(result.visionExtraction.menuItems).toEqual([]);
       expect(mockChatCompletionsCreate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('image labels', () => {
+    it('見出しのある画像は、見出しの text を画像の直前に置く', async () => {
+      mockChatCompletionsCreate.mockResolvedValue(buildOpenAiCompletion({ menuItems: [] }));
+
+      await service.extractFromImages({
+        images: [testImage('https://example.com/img1.webp', '画像1'), testImage('https://example.com/img2.webp')],
+        prompt: 'menu prompt',
+        category: 'menu',
+        maxRetries: 1,
+      });
+
+      const content = (mockChatCompletionsCreate.mock.calls[0][0] as {
+        messages: Array<{ content: Array<{ type: string; text?: string }> }>;
+      }).messages.find((message) => Array.isArray(message.content))!.content;
+      expect(content.map((part) => part.text ?? part.type)).toEqual(['menu prompt', '画像1', 'image_url', 'image_url']);
     });
   });
 });

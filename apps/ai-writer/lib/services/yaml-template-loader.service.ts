@@ -12,6 +12,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import yaml from 'js-yaml';
+import { VISION_IMAGE_NUMBER } from './vision-api/image-label';
 import type {
   MetaConfig,
   MergedModularTemplate,
@@ -493,6 +494,14 @@ export class YamlTemplateLoaderService {
 
       if (!content.fallback) {
         throw new Error('Invalid Vision API template: missing fallback');
+      }
+
+      // 任意。書くなら番号の置き場所が要る (無いと、どの画像も同じ見出しになり番号で答えられない)
+      if (
+        content.image_label !== undefined &&
+        (typeof content.image_label !== 'string' || !content.image_label.includes(VISION_IMAGE_NUMBER))
+      ) {
+        throw new Error(`Invalid Vision API template: image_label must be a string with ${VISION_IMAGE_NUMBER}`);
       }
 
       console.log(`[YamlTemplateLoader] Vision API template loaded: ${content.name} (v${content.version})`);

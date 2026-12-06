@@ -315,6 +315,15 @@ describe('buildPipelineMessage の費用', () => {
     expect(text).toContain('費用を記録できませんでした');
   });
 
+  it('Vision で読んだ品目を記事に使った時は、その旨を載せる (メンションはしない)', () => {
+    const message = buildPipelineMessage(
+      { ...success, cost: { ...cost, visionReads: { menu: 0, goods: 4, novelty: 1, characters: 0 } } },
+      CLOUD_RUN
+    );
+    expect(blocksText(message)).toContain('👁️ 画像から読んだ品目 (Vision): グッズ 4 件・ノベルティ 1 件');
+    expect(message.text).not.toContain('<@');
+  });
+
   it('AI を呼ばなかった実行には費用の欄を出さない', () => {
     expect(blocksText(buildPipelineMessage(success, LOCAL))).not.toContain('費用');
   });

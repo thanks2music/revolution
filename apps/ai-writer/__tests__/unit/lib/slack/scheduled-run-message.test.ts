@@ -228,6 +228,27 @@ describe('the cost of a scheduled run', () => {
   });
 });
 
+describe('what an article took from the images', () => {
+  it('marks the URL line, and does not call a person for it', () => {
+    const cost = { runJpy: 20, visionJpy: 5, monthJpy: 530, crossedJpy: [], runWarning: false, runWarningJpy: 100 };
+    const { message, attention } = buildScheduledRunMessage(
+      summary({
+        items: [
+          {
+            url: 'u',
+            registered: false,
+            outcome: 'unannounced',
+            cost: { ...cost, visionReads: { menu: 3, goods: 0, novelty: 0, characters: 0 } },
+          },
+        ],
+      }),
+      CLOUD,
+    );
+    expect(attention).toBe(false);
+    expect(text(message)).toContain('👁️ 画像から読んだ品目 (Vision): メニュー 3 品');
+  });
+});
+
 describe('links to the next step', () => {
   it('ends the message with the open article PRs and the registered-URL page', () => {
     const { message } = buildScheduledRunMessage(summary(), CLOUD, {

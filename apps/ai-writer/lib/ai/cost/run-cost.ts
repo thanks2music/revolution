@@ -13,6 +13,7 @@ import { loadCostAlerts, type CostAlerts } from './cost-alerts';
 import type { CostTrackerService } from './cost-tracker.service';
 import { buildRunCostRecord, toJpy, type RunCostInput, type RunCostRecord } from './run-cost-record';
 import type { RunCostReport, VisionCap } from './run-cost-report';
+import type { VisionReadCounts } from '@/lib/services/vision-api/vision-reads';
 import { RunCostStore, type MonthAfterRun } from './run-cost-store';
 
 export interface RunCostDeps {
@@ -40,7 +41,11 @@ export function currentRuntime(env: NodeJS.ProcessEnv = process.env): RunCostRec
  */
 export async function recordRunCost(
   tracker: CostTrackerService,
-  { visionCapped, ...input }: Omit<RunCostInput, 'steps' | 'visionCapped'> & { visionCapped?: VisionCap },
+  {
+    visionCapped,
+    visionReads,
+    ...input
+  }: Omit<RunCostInput, 'steps' | 'visionCapped'> & { visionCapped?: VisionCap; visionReads?: VisionReadCounts },
   deps: RunCostDeps = firestoreDeps
 ): Promise<RunCostReport | undefined> {
   if (!tracker.hasUsage()) return undefined;
@@ -51,6 +56,7 @@ export async function recordRunCost(
     crossedJpy: [],
     runWarning: false,
     ...(visionCapped ? { visionCapped } : {}),
+    ...(visionReads ? { visionReads } : {}),
   };
 
   const where = { mode: record.mode, month: record.month };
