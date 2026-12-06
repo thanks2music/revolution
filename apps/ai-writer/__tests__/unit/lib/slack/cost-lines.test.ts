@@ -89,6 +89,16 @@ describe('cost texts', () => {
     expect(runAlertLines(reads)).toEqual([]);
   });
 
+  it('adds the unconfirmed character names on a second line, escaped', () => {
+    const reads = cost({
+      visionReads: { menu: 1, goods: 0, novelty: 0, characters: 2, unconfirmedCharacters: ['人物<X>', '人物&Y'] },
+    });
+    expect(visionReadsText(reads)).toBe(
+      '👁️ 画像から読んだ品目 (Vision): メニュー 1 品・キャラクター名 2 人。画像と照らして確かめてください\n' +
+        '⚠️ 名前の辞書にも公式の文章にも無いキャラクター名: 人物&lt;X&gt;、人物&amp;Y',
+    );
+  });
+
   it('lists the alerts: thresholds, warning, failed record, unread alert amounts', () => {
     expect(costAlertLines(cost())).toEqual([]);
     expect(

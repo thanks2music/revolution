@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   NO_VISION_READS,
   describeVisionReads,
+  describeUnconfirmedCharacters,
   describeVisionReadsForPr,
   usedVisionReads,
 } from '@/lib/services/vision-api/vision-reads';
@@ -27,5 +28,18 @@ describe('vision-reads', () => {
     expect(note.endsWith('\n\n')).toBe(true);
     expect(describeVisionReadsForPr(NO_VISION_READS)).toBe('');
     expect(describeVisionReadsForPr(undefined)).toBe('');
+  });
+
+  it('describeVisionReadsForPr: 未確認の名前があれば、名前を挙げた行を足す', () => {
+    const note = describeVisionReadsForPr({ ...NO_VISION_READS, characters: 2, unconfirmedCharacters: ['人物X', '人物Y'] });
+
+    expect(note).toContain('>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: 人物X、人物Y。');
+    expect(note.endsWith('\n\n')).toBe(true);
+  });
+
+  it('describeUnconfirmedCharacters: 無ければ undefined', () => {
+    expect(describeUnconfirmedCharacters({})).toBeUndefined();
+    expect(describeUnconfirmedCharacters({ unconfirmedCharacters: [] })).toBeUndefined();
+    expect(describeUnconfirmedCharacters({ unconfirmedCharacters: ['人物X'] })).toBe('人物X');
   });
 });
