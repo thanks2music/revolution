@@ -177,56 +177,60 @@ describe('metadata の title 合成', () => {
 });
 
 /**
- * 🔴 S2 ルート群の noindex を固定する (2026-08-25、BOSS 確定)。
+ * 🔴 公開のスイッチ (`SITE_INDEXABLE`) を固定する。公開まではサイト全体を noindex にする
+ * (one-more-time の ADR-0002。2026-12-06 に、S2 だけだった noindex をサイト全体へ広げた)。
  *
  * ## なぜこのテストが要るか (mutation test で発覚)
  *
- * noindex 実装後に `robots` ブロックを削除する変異を入れたところ、**既存テストは
- * 全て通ってしまった**。本 PR の中核である「S2 を noindex にする」が**無検査**で、
- * 誰かが誤って消しても気づけない状態だった。
- *
- * これは `animate-[…]` が存在しない `@keyframes` を参照してもビルドが通り、
- * 全ページでドットが静止していた 2026-08-22 の事故と同型の失敗モードで、
- * tsc / eslint のいずれも捕まえられない。
+ * S2 の noindex を入れた時 (2026-08-25)、`robots` ブロックを削除する変異を入れても
+ * **既存テストは全て通ってしまった**。tsc / eslint のどれも捕まえられないので、テストで固定する。
  *
  * ## 何を守るか
  *
- * - S2 は `noindex, follow` — `follow` は回遊のため残す
- * - **記事は巻き込まない** — 既に公開・インデックス済み
- *
- * ## 🔴 解除時
- *
- * A-1-b (記事品質ゲート) 合格で noindex を外す際、本 describe は**反転させる**
- * (`index: false` を期待しない形へ)。`app/sitemap.ts` の `INCLUDE_S2_ROUTES` を
- * `true` へ戻すのとセット。
+ * - 今は公開の前 (`SITE_INDEXABLE = false`)。公開する時は、このテストを意図して書き換える
+ * - layout・記事・コンテンツのページが、どれも同じ `noindex, follow` を返す (`follow` は回遊のため残す)
+ * - `vercel.json` の `X-Robots-Tag` ヘッダーがスイッチと食い違わない (JSON はコードから値を読めないため)
  */
-describe('S2 ルート群の noindex', () => {
-  it('generateContentMetadata は noindex, follow を返す', async () => {
-    const { generateContentMetadata } = await import('@/lib/metadata');
+describe('公開のスイッチ (サイト全体の noindex)', () => {
+  it('今は公開の前 (SITE_INDEXABLE = false)', async () => {
+    const { SITE_INDEXABLE, SITE_ROBOTS } = await import('@/lib/metadata');
 
-    const meta = generateContentMetadata({
-      title: '作品から探す',
-      description: 'テスト',
-      path: '/titles',
-    });
-
-    expect(meta.robots).toEqual({ index: false, follow: true });
+    expect(SITE_INDEXABLE).toBe(false);
+    expect(SITE_ROBOTS).toEqual({ index: false, follow: true });
   });
 
-  it('記事のメタデータは noindex にしない (巻き込み防止)', async () => {
-    // /articles は既に公開・インデックス済みのため現状維持。
-    // 別関数を使っているので影響しないことを固定する。
-    const { generateArticleMetadata } = await import('@/lib/metadata');
+  it('layout・記事・コンテンツのページが、どれも同じ robots を返す', async () => {
+    const { SITE_ROBOTS, generateArticleMetadata, generateBasicMetadata, generateContentMetadata } =
+      await import('@/lib/metadata');
 
-    const meta = generateArticleMetadata({
-      title: '記事タイトル',
-      description: 'テスト',
-      publishedTime: '2026-01-01',
-      slug: 'test-article',
-    });
+    expect(generateBasicMetadata().robots).toEqual(SITE_ROBOTS);
+    expect(
+      generateArticleMetadata({
+        title: '記事タイトル',
+        description: 'テスト',
+        publishedTime: '2026-01-01',
+        slug: 'test-article',
+      }).robots,
+    ).toEqual(SITE_ROBOTS);
+    expect(
+      generateContentMetadata({ title: '作品から探す', description: 'テスト', path: '/titles' }).robots,
+    ).toEqual(SITE_ROBOTS);
+  });
 
-    // index: false を持たない (未指定 = 既定の index, follow、または明示的な index: true)。
-    const robots = meta.robots as { index?: boolean } | undefined;
-    expect(robots?.index).not.toBe(false);
+  it('vercel.json の X-Robots-Tag がスイッチと揃っている', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { SITE_INDEXABLE } = await import('@/lib/metadata');
+
+    const config = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as {
+      headers: { source: string; headers: { key: string; value: string }[] }[];
+    };
+    const values = config.headers
+      .filter((h) => h.source === '/(.*)')
+      .flatMap((h) => h.headers)
+      .filter((h) => h.key.toLowerCase() === 'x-robots-tag')
+      .map((h) => h.value);
+
+    expect(values).toEqual([SITE_INDEXABLE ? 'index, follow' : 'noindex, follow']);
   });
 });
