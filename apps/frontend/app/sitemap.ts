@@ -185,28 +185,9 @@ async function buildVenuePages(baseUrl: string): Promise<MetadataRoute.Sitemap> 
   }
 }
 
-/*
- * 🔴 sitemap は公開のスイッチ (`lib/metadata.ts` の `SITE_INDEXABLE`) に従う。**公開までは空**。
- *
- * **noindex の URL を sitemap に載せるのは矛盾**で、Search Console が
- * 「送信された URL に noindex タグが追加されています」と警告を出す。公開までは何も載せない。
- * 2026-08-25 からは S2 のルート群だけを外していた (`INCLUDE_S2_ROUTES`) が、
- * 公開の条件がサイト全体で 1 つになった (one-more-time の ADR-0002) ので、まとめた。
- *
- * ## 🔴 公開した後
- *
- * **`app/sitemap.ts` はビルド時固定** (`revalidate` 未指定 = 無期限キャッシュ、
- * build manifest で `initialRevalidateSeconds=false` を実測) である点に注意。
- * 公開後に新しい URL を載せ続けるには `export const revalidate` の追加が要る。
- */
-
 /**
  * S2 ルート群 (`/titles` `/venues` `/{種別}` の配下) のエントリを列挙する。
- *
- * **`SITE_INDEXABLE` から切り離して export している**のは、noindex 期間中も
- * **列挙ロジック自体の回帰テストを生かし続ける**ため。ここが壊れていることに
- * 気づかないまま noindex を解除すると、PR #303 で直した「S2 ページが sitemap から
- * 黙って漏れる」バグが**そのまま再発**する。テストは本関数を直接叩く。
+ * テストから直接呼ぶために export している (PR #303 で直した「S2 ページが sitemap から黙って漏れる」の回帰テスト)。
  */
 export async function buildS2Pages(baseUrl: string): Promise<MetadataRoute.Sitemap> {
   return [
@@ -216,6 +197,13 @@ export async function buildS2Pages(baseUrl: string): Promise<MetadataRoute.Sitem
   ];
 }
 
+/**
+ * 🔴 sitemap は公開のスイッチ (`lib/metadata.ts` の `SITE_INDEXABLE`) に従う。**公開までは空**。
+ * noindex の URL を sitemap に載せると、Search Console が「送信された URL に noindex タグが追加されています」と警告する。
+ *
+ * 公開した後の注意: **`app/sitemap.ts` はビルド時固定** (`revalidate` 未指定 = 無期限キャッシュ、
+ * build manifest で `initialRevalidateSeconds=false` を実測)。新しい URL を載せ続けるには `export const revalidate` が要る。
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!SITE_INDEXABLE) return [];
 
