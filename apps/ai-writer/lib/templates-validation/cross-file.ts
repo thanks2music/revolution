@@ -9,6 +9,7 @@ import { EVENT_TYPE_SLUGS } from '@revolution/schemas/category';
 import { TITLE_SLUG_REGEX } from '@revolution/schemas/title';
 import { mergeTitleMappings } from '@/lib/config/yaml-loader';
 import type { BrandSlugsConfig, EventTypeSlugsConfig, PrefectureConfig, TitleRomajiMapping } from '@/lib/config/types';
+import { CHARACTER_MASTER_FILE, type CharacterMaster } from '@/lib/services/character-master';
 import { configDocPath, formatPath } from './dictionaries';
 import type { TemplateIssue } from './issues';
 import type { TemplatesLayout } from './layout';
@@ -28,6 +29,7 @@ export function checkCrossFile(layout: TemplatesLayout, valid: ValidDictionaries
     ...checkVenues(layout, valid),
     ...checkPrefectures(layout, valid),
     ...checkBrandHosts(layout, valid),
+    ...checkCharacterMaster(layout, valid),
   ];
 }
 
@@ -216,4 +218,29 @@ function checkPrefectures(layout: TemplatesLayout, valid: ValidDictionaries): Te
     }
   }
   return issues;
+}
+
+/**
+ * A work of the character master is looked up by the article's work slug: a slug that is not in the title
+ * dictionary never matches, so the names of that work would silently stay as the AI wrote them
+ */
+function checkCharacterMaster(layout: TemplatesLayout, valid: ValidDictionaries): TemplateIssue[] {
+  const master = validDoc<CharacterMaster>(valid, CHARACTER_MASTER_FILE);
+  const hand = validDoc<TitleRomajiMapping>(valid, 'title-romaji-mapping.yaml');
+  if (!master || !hand) return [];
+  const generated = validDoc<TitleRomajiMapping>(valid, 'title-romaji-mapping.generated.yaml');
+  const slugs = new Set(
+    Object.values(mergeTitleMappings(hand, generated).titles).map((value) => (typeof value === 'string' ? value : value.slug))
+  );
+  const file = configDocPath(layout, CHARACTER_MASTER_FILE);
+  return master.works.flatMap((work, i) =>
+    work.slugs
+      .filter((slug) => !slugs.has(slug))
+      .map((slug) => ({
+        rule: 'character/unknown-work',
+        file,
+        at: formatPath(['works', i, 'slugs']),
+        message: `"${slug}" is not a slug in the title dictionary`,
+      }))
+  );
 }

@@ -53,6 +53,9 @@ function validDocs(): Record<string, unknown> {
     'slug-registry.yaml': { categories: EVENT_TYPE_SLUGS.map((slug) => ({ slug, name: `種別 ${slug}` })) },
     'title-sheet-overrides.yaml': { overrides: { id1: { slug: 'work-b' }, id2: { skip: true }, id3: { same_as: '作品A' } } },
     'taxonomy.yaml': { axes: {}, category_rules: {} },
+    'character-master.yaml': {
+      works: [{ slugs: ['work-a', 'work-c'], characters: [{ name: '人物A', aliases: ['A'] }, { name: '人物B' }] }],
+    },
   };
 }
 
@@ -122,6 +125,19 @@ describe('checkDictionaries (layer B)', () => {
       expect.objectContaining({ rule: 'schema/missing-file', file: 'ai-writer/config/brand-slugs.yaml' }),
       expect.objectContaining({ rule: 'schema/missing-file', file: 'ai-writer/config/slug-registry.yaml' }),
     ]);
+  });
+
+  it('checks the character master: title slugs, at least one character, non-empty names', () => {
+    const files = validDocs();
+    files['character-master.yaml'] = {
+      works: [
+        { slugs: ['Work-A'], characters: [{ name: '人物A' }] },
+        { slugs: ['work-b'], characters: [] },
+        { slugs: ['work-c'], characters: [{ name: '人物C', aliases: [''] }] },
+      ],
+    };
+    const { issues } = checkDictionaries(layout, toDocs(files), new Set());
+    expect(issues.map((issue) => issue.at)).toEqual(['works[0].slugs[0]', 'works[1].characters', 'works[2].characters[0].aliases[0]']);
   });
 
   it('skips a file the syntax layer already reported', () => {
@@ -231,6 +247,15 @@ describe('checkCrossFile (layer C)', () => {
     files['jp-prefecture.yaml'] = { prefectures: { 県A: 'pref-a' }, regions: { 地方A: { slug: 'region-a', prefectures: ['pref-z'] } } };
     files['venue-master.yaml'] = { venues: {} };
     expect(rulesOf(crossFile(files))).toEqual(['prefecture/unknown-region-member']);
+  });
+
+  it('reports a character master work whose slug is not in the title dictionary', () => {
+    const files = validDocs();
+    files['character-master.yaml'] = { works: [{ slugs: ['work-b', 'work-z'], characters: [{ name: '人物A' }] }] };
+    const issues = crossFile(files).filter((issue) => issue.rule === 'character/unknown-work');
+    expect(issues.map((issue) => [issue.at, issue.message])).toEqual([
+      ['works[0].slugs', '"work-z" is not a slug in the title dictionary'],
+    ]);
   });
 
   it('does not run on a dictionary that failed its schema (layer B reports it)', () => {
