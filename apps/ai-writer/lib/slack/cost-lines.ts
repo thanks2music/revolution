@@ -4,7 +4,7 @@
  * @module lib/slack/cost-lines
  */
 import type { RunCostReport } from '../ai/cost/run-cost-report';
-import { escapeSlackText, truncate } from '@revolution/slack/text';
+import { escapeAndTruncate } from '@revolution/slack/text';
 import { describeUnconfirmedCharacters, describeVisionReads, usedVisionReads } from '../services/vision-api/vision-reads';
 
 /** `¥0.42` / `¥12.3` / `¥1,234` (small amounts keep their decimals, so a cheap run does not read as free) */
@@ -60,9 +60,9 @@ export function visionReadsText(cost: Pick<RunCostReport, 'visionReads'>): strin
   const line = `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
   const unconfirmed = describeUnconfirmedCharacters(cost.visionReads);
   if (!unconfirmed) return line;
-  // the names come from images: escape them, cut first so that an entity is not cut in half. No redaction
-  // (redactSecrets lives in messages.ts, which imports this file): a name read from an image carries no secret
-  return `${line}\n⚠️ 名前の辞書にも公式の文章にも無いキャラクター名: ${escapeSlackText(truncate(unconfirmed, UNCONFIRMED_MAX))}`;
+  // the names come from images: escape them without cutting an entity in half. No redaction (redactSecrets
+  // lives in messages.ts, which imports this file): a name read from an image carries no secret
+  return `${line}\n⚠️ 名前の辞書にも公式の文章にも無いキャラクター名: ${escapeAndTruncate(unconfirmed, UNCONFIRMED_MAX)}`;
 }
 
 export const RECORD_FAILED_TEXT = '⚠️ 費用を記録できませんでした (今月の累計と段階の知らせが抜けます)';

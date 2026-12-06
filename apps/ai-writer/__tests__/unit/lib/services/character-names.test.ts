@@ -6,6 +6,7 @@ import { describe, expect, it } from '@jest/globals';
 import { characterNameKey } from '@/lib/services/character-master';
 import {
   addedCharacterNames,
+  characterNamesForArticle,
   characterNamesIn,
   findUnconfirmedNames,
   normalizeCharacterNames,
@@ -86,6 +87,29 @@ describe('normalizeCharacterNames (null の一覧)', () => {
     const { extraction } = normalizeCharacterNames({ キャラクター名: ['太郎'], メニュー詳細リスト: null }, names);
     expect(extraction.キャラクター名).toEqual(['山田太郎']);
     expect(extraction.メニュー詳細リスト).toBeNull();
+  });
+});
+
+describe('characterNamesForArticle', () => {
+  const master = new Map([['work-a', names]]);
+  const work = (title: string) => ({ title, is_primary: false }) as never;
+
+  it('作品の辞書を引く', () => {
+    expect(characterNamesForArticle(master, 'work-a', {})).toEqual({ names });
+  });
+
+  it('辞書に無い作品は理由を返す', () => {
+    expect(characterNamesForArticle(master, 'work-z', {})).toEqual({ skipped: '作品 work-z は名前の辞書にありません' });
+  });
+
+  it('複数作品のコラボではそろえない', () => {
+    const result = characterNamesForArticle(master, 'work-a', { works: [work('作品A'), work('作品B')] });
+    expect(result.names).toBeUndefined();
+    expect(result.skipped).toContain('複数作品');
+  });
+
+  it('辞書のファイルが無ければ何も返さない', () => {
+    expect(characterNamesForArticle(null, 'work-a', {})).toEqual({});
   });
 });
 

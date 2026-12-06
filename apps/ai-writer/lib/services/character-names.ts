@@ -9,7 +9,7 @@ import * as cheerio from 'cheerio';
 
 import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response';
 import type { ExtractionResult } from '@/lib/services/extraction.service';
-import { characterNameKey } from './character-master';
+import { characterNameKey, type CharacterIndex } from './character-master';
 
 /** 名前の一覧 (`character` の値) の区切り。Vision の名前は「、」でつないで入れる (`merge-vision-into-extraction.ts`) */
 const NAME_SEPARATOR = '、';
@@ -55,6 +55,12 @@ export interface NormalizedCharacters<T extends CharacterFields> {
   replaced: Array<{ from: string; to: string }>;
 }
 
+/** 「、」でつないだ名前の一覧を 1 つずつ置き換え、重複を除いてつなぎ直す。名前が無ければ元の値 */
+function canonicalList<V extends string | null | undefined>(value: V, canonical: (name: string) => string): V | string {
+  const list = splitNames(value);
+  return list.length === 0 ? value : uniqueByKey(list.map(canonical)).join(NAME_SEPARATOR);
+}
+
 /**
  * 辞書にある名前を正しい表記に置き換え、同じ人物の重複を除く。辞書が無い (作品が辞書に無い) 時は何もしない
  *
@@ -72,22 +78,13 @@ export function normalizeCharacterNames<T extends CharacterFields>(
     replaced.set(name, to);
     return to;
   };
-
-  let changed = false;
-  const キャラクター名 = extraction.キャラクター名 ? uniqueByKey(extraction.キャラクター名.map(canonical)) : extraction.キャラクター名;
-  if (キャラクター名?.length !== extraction.キャラクター名?.length) changed = true;
-  const メニュー詳細リスト = extraction.メニュー詳細リスト && extraction.メニュー詳細リスト.map((item): ExtractionMenuItem => {
-    const itemNames = splitNames(item.character);
-    if (itemNames.length === 0) return item;
-    const character = uniqueByKey(itemNames.map(canonical)).join(NAME_SEPARATOR);
-    if (character === item.character) return item;
-    changed = true;
-    return { ...item, character };
-  });
-
-  if (!changed && replaced.size === 0) return { extraction, replaced: [] };
+  const menu = extraction.メニュー詳細リスト;
   return {
-    extraction: { ...extraction, キャラクター名, メニュー詳細リスト },
+    extraction: {
+      ...extraction,
+      キャラクター名: extraction.キャラクター名 && uniqueByKey(extraction.キャラクター名.map(canonical)),
+      メニュー詳細リスト: menu && menu.map((item): ExtractionMenuItem => ({ ...item, character: canonicalList(item.character, canonical) })),
+    },
     replaced: [...replaced].map(([from, to]) => ({ from, to })),
   };
 }
@@ -102,14 +99,27 @@ export function normalizeItemCharacters<K extends string, I extends { character:
   names: ReadonlyMap<string, string> | undefined
 ): Record<K, I[]> {
   if (!names || names.size === 0) return items;
-  const canonical = (value: string | null): string | null => {
-    const list = splitNames(value);
-    if (list.length === 0) return value;
-    return uniqueByKey(list.map((name) => names.get(characterNameKey(name)) ?? name)).join(NAME_SEPARATOR);
-  };
+  const canonical = (name: string): string => names.get(characterNameKey(name)) ?? name;
   return Object.fromEntries(
-    (Object.entries(items) as Array<[K, I[]]>).map(([key, list]) => [key, list.map((item) => ({ ...item, character: canonical(item.character) }))])
+    (Object.entries(items) as Array<[K, I[]]>).map(([key, list]) => [key, list.map((item) => ({ ...item, character: canonicalList(item.character, canonical) }))])
   ) as Record<K, I[]>;
+}
+
+/**
+ * 記事の作品の名前の辞書を引く。引けない時は、ログに出す理由を返す
+ *
+ * @param workSlug 正規の作品 slug (`resolveCanonicalTitleSlug` を通した物)
+ */
+export function characterNamesForArticle(
+  master: CharacterIndex | null,
+  workSlug: string,
+  extraction: Pick<ExtractionResult, 'works'>
+): { names?: ReadonlyMap<string, string>; skipped?: string } {
+  if (!master) return {};
+  // 複数作品のコラボではそろえない: 引けるのは主作品の辞書だけで、その短い別名が他の作品の人物に当たりうる
+  if ((extraction.works?.length ?? 0) > 1) return { skipped: '複数作品のコラボのため、名前の辞書でそろえません' };
+  const names = master.get(workSlug);
+  return names ? { names } : { skipped: `作品 ${workSlug} は名前の辞書にありません` };
 }
 
 /**
@@ -117,6 +127,7 @@ export function normalizeItemCharacters<K extends string, I extends { character:
  * ルビの読み (`rt`・`rp`) とスクリプトは除く。タグの無い文字列はそのまま返る
  */
 function plainText(html: string): string {
+  if (!/[<&]/.test(html)) return html;
   const $ = cheerio.load(html);
   $('rt, rp, script, style, noscript').remove();
   return $.root().text();
@@ -132,14 +143,15 @@ export function findUnconfirmedNames(
   names: ReadonlyMap<string, string> | undefined,
   texts: ReadonlyArray<string | null | undefined>
 ): string[] {
+  // 辞書で確かめられない名前が残った時だけ、文章を読む (HTML の解析は重い)
+  const rest = visionNames.filter((name) => {
+    const key = characterNameKey(name);
+    return key.length > 0 && !names?.has(key);
+  });
+  if (rest.length === 0) return [];
   const textKey = texts
     .filter((text): text is string => typeof text === 'string' && text.length > 0)
     .map((text) => characterNameKey(plainText(text)))
     .join('\n');
-  return uniqueByKey(
-    visionNames.filter((name) => {
-      const key = characterNameKey(name);
-      return key.length > 0 && !names?.has(key) && !textKey.includes(key);
-    })
-  );
+  return uniqueByKey(rest.filter((name) => !textKey.includes(characterNameKey(name))));
 }
