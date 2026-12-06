@@ -11,6 +11,7 @@ import {
   type MultiCategoryImageMap,
   type MultiCategoryVisionOptions,
 } from '@/lib/services/vision-api/multi-category-vision.service';
+import { withVisionUsage } from '@/lib/services/vision-api/vision-call-usage';
 import type {
   IVisionApiService,
   VisionApiCallOptions,
@@ -277,6 +278,25 @@ describe('callVisionApiForAllCategories', () => {
       { category: 'menu', usage, imageCount: 2, partCount: 3 },
       { category: 'novelty', usage, imageCount: 1, partCount: 1 },
     ]);
+  });
+
+  it('counts a failed call when its provider said what it spent, and leaves out one that did not', async () => {
+    const spent = { promptTokens: 2200, completionTokens: 4000, totalTokens: 6200 };
+    const service = new FakeVisionService({
+      responses: {
+        menu: { kind: 'failure', error: withVisionUsage(new Error('truncated'), spent) },
+        goods: { kind: 'failure', error: new Error('network down') },
+      },
+    });
+
+    const { calls, perCategory } = await callVisionApiForAllCategories(service, buildTemplate(), TRIPLE_IMAGES, {
+      prepareImages,
+      categories: ['menu', 'goods'],
+    });
+
+    expect(perCategory.menu).toEqual({ ok: false, error: 'truncated' });
+    expect(perCategory.goods).toEqual({ ok: false, error: 'network down' });
+    expect(calls).toEqual([{ category: 'menu', usage: spent, imageCount: 1, partCount: 1 }]);
   });
 
   it('records a call without usage when the provider reported none', async () => {
