@@ -25,6 +25,44 @@ export const siteConfig = {
 export const EDITORIAL_AUTHOR = `${siteConfig.name}編集部`;
 
 /**
+ * 🔴 サイトを検索エンジンに載せるか (公開のスイッチ)。**現在 `false` = サイト全体を noindex**。
+ *
+ * 公開 (noindex の解除) の条件は one-more-time の ADR-0002 (全画面の機能とデザインがそろい、
+ * 記事の品質ゲートに合格してから)。それまでは記事も含めて、どのページも検索に載せない。
+ *
+ * 次の 3 つがこの値に揃う。公開する時は、ここを `true` にし、`vercel.json` の
+ * `X-Robots-Tag` を `index, follow` に変える (テストが食い違いを止める):
+ *
+ * - 既定 (layout)・記事・コンテンツのページの robots メタ (`SITE_ROBOTS`)
+ * - sitemap (`app/sitemap.ts`。公開までは空)
+ * - 全レスポンスの `X-Robots-Tag` ヘッダー (`vercel.json`。JSON なので値を直書きしている)
+ *
+ * `follow` は残す (クロールは続けてもらい、公開した時に早く反映させる)。robots.txt で止めるのは
+ * URL が無限にある `/search` だけ (`app/robots.ts`)。
+ *
+ * ログイン・マイページ・404・検索 (`/search`)・エリア (仮のページ。本実装で外す) は、
+ * 公開した後も各ページの robots で noindex のまま。
+ *
+ * 型注釈を付けているのは、リテラル型に絞られると分岐が dead code 扱いになるため。
+ */
+export const SITE_INDEXABLE: boolean = false;
+
+/** 公開の前後で変わる robots。layout・記事・コンテンツのページで共通に使う */
+export const SITE_ROBOTS: NonNullable<Metadata['robots']> = SITE_INDEXABLE
+  ? {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
+    }
+  : { index: false, follow: true };
+
+/**
  * 基本メタデータを生成
  */
 export function generateBasicMetadata(): Metadata {
@@ -68,17 +106,7 @@ export function generateBasicMetadata(): Metadata {
       description: siteConfig.description,
       images: [siteConfig.ogImage],
     },
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-video-preview': -1,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-      },
-    },
+    robots: SITE_ROBOTS,
     verification: {
       // Google Search Console検証用（必要に応じて環境変数化）
       // google: 'your-google-verification-code',
@@ -119,6 +147,8 @@ export function generateArticleMetadata({
     description,
     keywords: tags,
     authors: authors?.map((name) => ({ name })),
+    // layout から継がれるが、記事も公開のスイッチに従うことを明示する
+    robots: SITE_ROBOTS,
     openGraph: {
       type: 'article',
       locale: 'ja_JP',
@@ -184,30 +214,10 @@ export function generateContentMetadata({
     title,
     description,
     alternates: { canonical: url },
-    /*
-     * 🔴 **S2 ルート群は暫定的に noindex** (BOSS 確定 2026-08-25)。
-     *
-     * production Supabase へデータを投入するが、**A-1-b (記事品質ゲート) が未達**の
-     * まま公開すると、名寄せ修正で `occurrences.slug` が変わったときに
-     * **インデックス済み URL が死ぬ**。データは入れつつ、**公開 URL の確定だけ遅らせる**。
-     *
-     * - `follow: true` は残す — 回遊は辿らせたいため
-     * - `robots.txt` の disallow は**使わない**。クロール自体を止めると解除しても
-     *   再発見が遅れる。noindex メタタグならクロールは続き、解除が速く反映される
-     *
-     * ## 対象がここで過不足なく決まる理由
-     *
-     * 本関数の呼び出し元は **S2 のルート群** (作品・企画・開催・会場とそれぞれの一覧) と、
-     * 公開と一緒に載せるページ (`/about` など)。
-     * 記事詳細は `generateArticleMetadata` を使うため**影響しない**。
-     * よって 1 箇所で正しい範囲を覆える。
-     *
-     * ## 🔴 解除条件
-     *
-     * **A-1-b (記事品質ゲート) 合格** が公開のスイッチ。解除時は本ブロックを削除し、
-     * `app/sitemap.ts` の `INCLUDE_S2_ROUTES` も `true` へ戻すこと (セットで必要)。
-     */
-    robots: { index: false, follow: true },
+    // 公開まではサイト全体と同じく noindex (`SITE_INDEXABLE`)。
+    // 2026-08-25 から S2 のルート群だけを noindex にしていたが、公開の条件が
+    // サイト全体で 1 つになった (ADR-0002) ので、記事と同じスイッチにまとめた
+    robots: SITE_ROBOTS,
     openGraph: {
       type: 'website',
       locale: 'ja_JP',

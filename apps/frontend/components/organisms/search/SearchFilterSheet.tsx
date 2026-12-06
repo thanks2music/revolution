@@ -1,11 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
 import type { FacetKey } from '@/lib/search/params';
 
 import { FacetOptionList, type FacetGroup } from './SearchFilters';
+import { SearchLink } from './SearchLink';
 
 /** SP の欄の並び (Figma の 2. 検索結果: 作品 ▾・種別 ▾・状態 ▾・エリア ▾) */
 const BUTTON_ORDER: { key: FacetKey; label: string }[] = [
@@ -92,9 +92,9 @@ export function SearchFilterSheet({
               絞り込み
             </h2>
             {clearHref && (
-              <Link href={clearHref} scroll={false} className="text-[13px] text-primary-700 hover:underline">
+              <SearchLink href={clearHref} scroll={false} className="text-[13px] text-primary-700 hover:underline">
                 すべてクリア
-              </Link>
+              </SearchLink>
             )}
           </div>
           <div className="flex flex-col gap-4 overflow-y-auto px-4 py-4">

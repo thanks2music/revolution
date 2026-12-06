@@ -21,6 +21,7 @@ import {
   type FacetGroup,
 } from '@/components/organisms/search/SearchFilters';
 import { SearchFilterSheet } from '@/components/organisms/search/SearchFilterSheet';
+import { SearchLink } from '@/components/organisms/search/SearchLink';
 import { SearchResultCard } from '@/components/organisms/search/SearchResultCard';
 import { SearchSections } from '@/components/organisms/search/SearchSections';
 import Layout from '@/components/templates/Layout';
@@ -60,7 +61,8 @@ export async function generateMetadata(props: PageProps<Record<string, never>>):
       description: '作品名・イベント名・会場から、コラボイベントの開催と口コミを探せます。',
       path: SEARCH_PATH,
     }),
-    // 検索の結果のページは、条件ごとに中身の薄いページになるので載せない (回遊は辿らせる)
+    // 公開した後も載せない。クロールは robots.txt で止めている (app/robots.ts) ので、
+    // この noindex は Google には読まれない (保険として残す)
     robots: { index: false, follow: true },
   };
 }
@@ -168,13 +170,13 @@ function NoResults({
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-(--line-soft) bg-bg-elevated px-4 py-6 text-center">
         <p className="font-display font-bold text-ink-strong">条件に合う開催はありません</p>
         <p className="text-xs text-ink-body">絞り込みを外すと、ほかの開催とその口コミも見られます。</p>
-        <Link
+        <SearchLink
           href={clearHref}
           scroll={false}
           className="w-full max-w-sm rounded-xl bg-primary-strong py-3 font-display text-sm font-bold text-white hover:bg-primary-strong-hover"
         >
           {only ? `「${only.label}」を外す` : '絞り込みをすべて外す'}
-        </Link>
+        </SearchLink>
       </div>
     );
   }
@@ -192,7 +194,7 @@ function SortChips({ state, className }: { state: SearchState; className: string
   return (
     <nav aria-label="並び替え" className={`flex-wrap gap-1.5 ${className}`}>
       {SEARCH_SORTS.map(sort => (
-        <Link
+        <SearchLink
           key={sort}
           href={searchHref(state, { sort })}
           scroll={false}
@@ -204,7 +206,7 @@ function SortChips({ state, className }: { state: SearchState; className: string
           }`}
         >
           {SORT_LABELS[sort]}
-        </Link>
+        </SearchLink>
       ))}
     </nav>
   );
@@ -215,9 +217,9 @@ function Pager({ state, totalPages }: { state: SearchState; totalPages: number }
   return (
     <nav aria-label="ページ" className="flex items-center justify-between gap-4 text-sm font-bold">
       {state.page > 1 ? (
-        <Link href={searchHref(state, { page: state.page - 1 })} className="text-primary-700 hover:underline">
+        <SearchLink href={searchHref(state, { page: state.page - 1 })} className="text-primary-700 hover:underline">
           ← 前のページ
-        </Link>
+        </SearchLink>
       ) : (
         <span />
       )}
@@ -225,9 +227,9 @@ function Pager({ state, totalPages }: { state: SearchState; totalPages: number }
         {state.page} / {totalPages}
       </span>
       {state.page < totalPages ? (
-        <Link href={searchHref(state, { page: state.page + 1 })} className="text-primary-700 hover:underline">
+        <SearchLink href={searchHref(state, { page: state.page + 1 })} className="text-primary-700 hover:underline">
           次のページ →
-        </Link>
+        </SearchLink>
       ) : (
         <span />
       )}
