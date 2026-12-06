@@ -18,34 +18,52 @@
  * 企画名は続報で表記が揺れるため slug も揺れる。URL に載せると、揺れるたびに
  * 正準 URL が変わる (2026-08-03 確定、`docs/schema/revolution-article-meta.md` §3)。
  *
- * ## S2 の時点で出さないブロック
+ * ## 並びと PC の 2 カラム (Figma 5 の 2026-12 改訂: SP `328:1665` / PC `334:3211`)
  *
- * デザインは 6 ブロックを要求するが、**3 つはデータ源が存在しない**
- * (2026-08-14 実測)。評価サマリ = `reviews` 0 件 (S4) /
- * 全会場共通情報タブ = `event_attributes` テーブルが無い /
- * この企画の記事 = `article-index.json` が企画を特定できない (S3)。
- * 詳細は `lib/event/queries.ts` の docstring。
+ * SP は 1 列で パンくず → h1・アイキャッチ・最新の記事・説明 → 企画全体のサマリ → 行った人のデータと抜粋
+ * → 会場を選ぶ → この企画の記事 → 関連リンク → 他の企画。
+ * PC は企画ページだけ 2 カラムにし (2026-12-07 BOSS 決定。方針書 D-10 を同日に改訂)、右の列に
+ * 口コミを書く → サマリ → 関連リンク を追従させる。2 カラムは `lg` から (`md` では本文の列が約 340px に
+ * なり、中の 2 列のカードが潰れる)。md〜lg は 1 列で、CTA と関連リンクは PC と同じ物を出す。
+ *
+ * DOM は SP の読む順 (ヘッダー → 右の列 → 本文の残り) に並べ、PC は grid の明示の配置で右の列に寄せる。
+ * `order` で並べ替えたり列の箱を `display: contents` にしたりすると、読み上げとキー操作の順が見た目と
+ * 食い違う (CSS Flexbox §5.4 は `order` を見た目だけの並べ替えに限る)。SP で位置の違う関連リンクだけは
+ * 2 か所に置き、使わない側を `display: none` にする (読み上げには片方だけが出る)。
+ *
+ * - 記事は `event_data.event_slug` で企画に結び付ける (`selectEventArticles`)。最新の 1 本は h1 の下の大きなカード、
+ *   2 本目からは「この企画の記事」。アイキャッチは最新の記事の `ogImage` が R2 の画像の時だけ出す
+ * - 公式サイトは h1 の下に出さず、注意書きを添えて「関連リンク」に置く (開催の後に失効しやすいため)
+ * - 全会場共通情報タブは、データ源 (`event_attributes`) がまだ無いので出さない (`lib/event/queries.ts`)
  */
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 
+import { ArticleImage } from '@/components/molecules/ArticleImage';
+import { EventArticles, EventLatestArticle } from '@/components/molecules/event/EventArticles';
+import { EventRelatedLinks } from '@/components/molecules/event/EventRelatedLinks';
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
 import {
   EVENT_VENUES_ANCHOR,
   EventReviewBar,
-  EventReviewsSummary,
+  EventReviewPanel,
+  EventReviewsDetail,
+  EventSummaryCard,
 } from '@/components/molecules/reviews/EventReviewsSummary';
+import { ArticleGallery } from '@/components/organisms/ArticleGallery';
 import { getEventReviewSummary } from '@/lib/reviews/event-summary';
 import { reviewSectionMode } from '@revolution/reviews/eligibility';
 import { getCategory } from '@/lib/category/queries';
 import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
 import { getTitleUrl } from '@/lib/title/title-url';
-import { groupOccurrencesByStatus } from '@/lib/event/grouping';
+import { eventEyecatch, selectEventArticles } from '@/lib/event/articles';
+import { groupOccurrencesByStatus, soonestOngoingDaysLeft } from '@/lib/event/grouping';
 import { getEventDetail, listEventParams } from '@/lib/event/queries';
 import { generateContentMetadata } from '@/lib/metadata';
+import { getAllArticles } from '@/lib/mdx/articles';
 import { formatPeriod } from '@/lib/occurrence/format';
 import { toBadgeStatus } from '@/lib/occurrence/status';
 import { isSafeHttpUrl } from '@/lib/url-safety';
@@ -53,6 +71,9 @@ import type { EventPageProps } from '@/types/page-props';
 
 // 開催詳細ページと揃える (S3 の取り込み直後に反映されてほしい)。
 export const revalidate = 120;
+
+/** アイキャッチの表示幅。lg 以上は左の列 (w-main − 右の列 20rem − 間 2rem − 枠の余白)、それ未満は本文の幅 */
+const EYECATCH_SIZES = '(max-width: 1023px) 90vw, 700px';
 
 export async function generateStaticParams() {
   return listEventParams();
@@ -77,10 +98,14 @@ export async function generateMetadata(props: EventPageProps): Promise<Metadata>
   const trimmed = data.event.description?.trim();
   const description = trimmed ? trimmed : fallback;
 
+  // OGP の画像はページのアイキャッチと同じ (最新の記事の R2 の画像)。無ければサイトの既定の画像
+  const eyecatch = eventEyecatch(selectEventArticles(getAllArticles(), data.event.slug));
+
   return generateContentMetadata({
     title: data.event.name,
     description,
     path: getEventUrl(data.event),
+    imageUrl: eyecatch ?? undefined,
   });
 }
 
@@ -106,11 +131,23 @@ export default async function EventPage(props: EventPageProps) {
   // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
   const reviewSummary = canReview ? await getEventReviewSummary(event.id, occurrences) : null;
   const ongoingCount = occurrences.filter((occurrence) => occurrence.status === 'ongoing').length;
+  const articles = selectEventArticles(getAllArticles(), event.slug);
+  const [latestArticle, ...olderArticles] = articles;
+  const eyecatch = eventEyecatch(articles);
+  // スキーム検証の理由は `lib/url-safety.ts` を参照
+  const officialUrl = isSafeHttpUrl(event.officialUrl) ? event.officialUrl : null;
+
+  // 右の列に出す物が 1 つも無い企画 (開催前・日程未発表・中止だけで、公式サイトも無い) は、PC も 1 列にする
+  const hasAside = canReview || officialUrl !== null;
 
   return (
     <Layout bottomBar={canReview ? <EventReviewBar ongoingCount={ongoingCount} /> : undefined}>
-      <article className="mx-auto w-main py-section-sp md:py-section-pc">
-        <nav aria-label="パンくず" className="mb-6 text-sm text-ink-muted">
+      <article
+        className={`mx-auto w-main py-section-sp md:py-section-pc ${
+          hasAside ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8' : ''
+        }`}
+      >
+        <nav aria-label="パンくず" className="mb-6 text-sm text-ink-muted lg:col-span-2">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
               <Link href="/" className="hover:underline">
@@ -132,76 +169,106 @@ export default async function EventPage(props: EventPageProps) {
           </ol>
         </nav>
 
-        <h1 className="mb-4 font-display text-3xl font-bold leading-tight text-ink-strong md:text-4xl/10">
-          {event.name}
-        </h1>
+        <header className="mb-8 lg:col-start-1 lg:row-start-2 md:rounded-2xl md:border md:border-(--line-soft) md:bg-bg-elevated md:p-6">
+          <h1 className="font-display text-3xl font-bold leading-tight text-ink-strong md:text-4xl/10">
+            {event.name}
+          </h1>
+          {/* 画像を押すと拡大表示 (記事ページと同じ) */}
+          {eyecatch && (
+            <ArticleGallery>
+              <ArticleImage src={eyecatch} alt={event.name} priority sizes={EYECATCH_SIZES} />
+            </ArticleGallery>
+          )}
+          {latestArticle && (
+            <div className={eyecatch ? '' : 'mt-6'}>
+              <EventLatestArticle article={latestArticle} />
+            </div>
+          )}
+          {event.description && (
+            <p className={`text-ink-body ${latestArticle ? '' : 'mt-4'}`}>{event.description}</p>
+          )}
+        </header>
 
-        {event.description && <p className="mb-6 text-ink-body">{event.description}</p>}
-
-        {/* スキーム検証の理由は `lib/url-safety.ts` を参照。 */}
-        {isSafeHttpUrl(event.officialUrl) && (
-          <p className="mb-10">
-            <a
-              href={event.officialUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary-700 underline"
-            >
-              公式サイト
-            </a>
-          </p>
+        {/* 右の列。DOM はヘッダーの直後 (SP はここでサマリを読む)。lg 以上は 2 行にまたがせ、本文の終わりまで追従させる。
+            ヘッダーは追従しないので、画面の上端から少し空けて止める。md〜lg は 1 列のまま、PC の CTA と関連リンクをここに出す */}
+        {hasAside && (
+          <aside
+            aria-label="この企画の要点"
+            // SP で中身があるのはサマリ (口コミを書ける会場がある時) だけ。無ければ空の欄にせず隠す。
+            // 追従する時に画面より高ければ、列の中でスクロールさせる (下の関連リンクが隠れたままにならない)
+            className={`${canReview ? '' : 'hidden'} mb-12 md:flex md:flex-col md:gap-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mb-0 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto`}
+          >
+            {/* SP は画面下の固定ボタン (`EventReviewBar`) が同じ役目なので、PC だけ */}
+            {canReview && (
+              <div className="hidden md:block">
+                <EventReviewPanel ongoingCount={ongoingCount} daysLeft={soonestOngoingDaysLeft(occurrences)} />
+              </div>
+            )}
+            {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
+            {reviewSummary && <EventSummaryCard summary={reviewSummary} />}
+            {/* 関連リンクは SP では本文の終わり近く (下) に出す。PC 用はこちら */}
+            {officialUrl && (
+              <div className="hidden md:block">
+                <EventRelatedLinks officialUrl={officialUrl} />
+              </div>
+            )}
+          </aside>
         )}
 
-        {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
-        {reviewSummary && (
-          <EventReviewsSummary summary={reviewSummary} />
-        )}
+        <div className="flex min-w-0 flex-col lg:col-start-1 lg:row-start-3">
+          {reviewSummary && <EventReviewsDetail summary={reviewSummary} className="mb-12" />}
 
-        <section className="mb-12 scroll-mt-24" id={EVENT_VENUES_ANCHOR}>
-          <h2 className="mb-1 font-display text-2xl font-bold text-ink-strong">会場を選ぶ</h2>
-          <p className="mb-6 text-sm text-ink-muted">
-            {occurrences.length > 0
-              ? `${occurrences.length} 会場`
-              : 'この企画の開催情報はまだ登録されていません。'}
-          </p>
+          <section className="mb-12 scroll-mt-24" id={EVENT_VENUES_ANCHOR}>
+            <h2 className="mb-1 font-display text-2xl font-bold text-ink-strong">会場を選ぶ</h2>
+            <p className="mb-6 text-sm text-ink-muted">
+              {occurrences.length > 0
+                ? `${occurrences.length} 会場`
+                : 'この企画の開催情報はまだ登録されていません。'}
+            </p>
 
-          {groups.map((group) => (
-            <div key={group.key} className="mb-8">
-              <h3 className="mb-3 font-display text-sm font-bold tracking-wide text-ink-muted">
-                {group.label}
-                <span className="ml-2 font-numeric tabular-nums">{group.items.length}</span>
-              </h3>
-              {/* 横 1 行型のカードなので 2 列止まり (理由は `OccurrenceCard` の docstring)。 */}
-              <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
-                {group.items.map((occurrence) => (
-                  <li key={occurrence.id}>
-                    <OccurrenceCard event={event} occurrence={occurrence} rating={occurrence.rating} />
+            {groups.map((group) => (
+              <div key={group.key} className="mb-8">
+                <h3 className="mb-3 font-display text-sm font-bold tracking-wide text-ink-muted">
+                  {group.label}
+                  <span className="ml-2 font-numeric tabular-nums">{group.items.length}</span>
+                </h3>
+                {/* 横 1 行型のカードなので 2 列止まり (理由は `OccurrenceCard` の docstring)。 */}
+                <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
+                  {group.items.map((occurrence) => (
+                    <li key={occurrence.id}>
+                      <OccurrenceCard event={event} occurrence={occurrence} rating={occurrence.rating} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+
+          {olderArticles.length > 0 && <EventArticles articles={olderArticles} className="mb-12" />}
+
+          {/* SP 用の関連リンク (PC は右の列)。どの幅でも片方は display: none なので、読み上げには 1 つだけ出る */}
+          {officialUrl && <EventRelatedLinks officialUrl={officialUrl} className="mb-12 md:hidden" />}
+
+          {relatedEvents.length > 0 && (
+            <section>
+              <h2 className="mb-4 font-display text-xl font-bold text-ink-strong">
+                同じ作品の他の企画
+              </h2>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-grid-layout="block">
+                {relatedEvents.map((related) => (
+                  <li key={related.id}>
+                    <Link
+                      href={getEventUrl(related)}
+                      className="block border border-(--line-soft) bg-bg-elevated p-4 font-display text-ink-strong hover:border-(--line-strong)"
+                    >
+                      {related.name}
+                    </Link>
                   </li>
                 ))}
               </ul>
-            </div>
-          ))}
-        </section>
-
-        {relatedEvents.length > 0 && (
-          <section>
-            <h2 className="mb-4 font-display text-xl font-bold text-ink-strong">
-              同じ作品の他の企画
-            </h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-grid-layout="block">
-              {relatedEvents.map((related) => (
-                <li key={related.id}>
-                  <Link
-                    href={getEventUrl(related)}
-                    className="block border border-(--line-soft) bg-bg-elevated p-4 font-display text-ink-strong hover:border-(--line-strong)"
-                  >
-                    {related.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+            </section>
+          )}
+        </div>
       </article>
     </Layout>
   );

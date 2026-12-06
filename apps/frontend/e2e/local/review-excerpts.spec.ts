@@ -74,20 +74,22 @@ test('企画・作品・トップ・一覧に口コミを出し、ネタバレ�
     attendance: 'reservation',
   });
 
-  // #5 企画: 全会場の合算・行った人のデータ・抜粋 (ネタバレを除く)・固定ボタン
+  // #5 企画: 全会場の合算 (PC は右の列)・行った人のデータ・抜粋 (ネタバレを除く)・口コミを書く導線
   await page.goto(getEventUrl({ id: event.id, primaryCategory: { slug: event.categorySlug } }));
+  await expect(page.getByTestId('event-summary').getByTestId('event-rating-average')).toHaveText('4.0');
   const eventReviews = page.getByTestId('event-reviews');
-  await expect(eventReviews.getByTestId('event-rating-average')).toHaveText('4.0');
   await expect(eventReviews.getByTestId('visitor-data')).toContainText('口コミ3件から');
   const excerpts = eventReviews.getByTestId('review-excerpt');
   await expect(excerpts).toHaveCount(2);
   await expect(eventReviews).toContainText('終わった開催の口コミ');
   await expect(eventReviews).toContainText('抜粋に出る口コミ');
   await expect(eventReviews).not.toContainText('ネタバレの本文');
-  // 固定ボタンはスマホの幅だけに出る (Layout の bottomBar は md:hidden)
-  const bar = page.locator('a', { hasText: '会場を選んで口コミを書く' });
-  await expect(bar).toBeAttached();
-  await expect(bar).toHaveAttribute('href', '#venues');
+  // 導線は 2 つ: SP の固定ボタン (Layout の bottomBar は md:hidden) と、PC の右の列 (hidden md:block)。
+  // どの幅でも見えるのは片方だけ
+  const ctas = page.locator('a', { hasText: '会場を選んで口コミを書く' });
+  await expect(ctas).toHaveCount(2);
+  for (const cta of await ctas.all()) await expect(cta).toHaveAttribute('href', '#venues');
+  await expect(ctas.visible()).toHaveCount(1);
 
   // #4 作品: 新しい 2 件 (ネタバレは本文を置き換える) と、すべて見る
   await page.goto(getTitleUrl(title.slug));
