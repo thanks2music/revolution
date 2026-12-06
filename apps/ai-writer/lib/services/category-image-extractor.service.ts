@@ -121,6 +121,33 @@ export function withoutUnsortedImages(images: CategoryImages): CategoryImages {
   return result;
 }
 
+/** 画像のファイルの拡張子 (拡大の画像へのリンクを見分ける) */
+const IMAGE_FILE = /\.(?:jpe?g|png|gif|webp|avif|svg)$/i;
+
+/**
+ * 他のページへのリンクに入った画像を除いた HTML。本文ブロックに並ぶ他のイベントの一覧や関連記事の画像を、
+ * このイベントの品目の画像として渡さないため。拡大の画像へのリンク (`<a href="a.jpg"><img></a>`) と、同じページの
+ * 中へのリンクは残す
+ */
+export function withoutLinkedPageImages(html: string, pageUrl: string): string {
+  const $ = cheerio.load(html);
+  const page = new URL(pageUrl);
+  $('a[href]').each((_, link) => {
+    const $link = $(link);
+    if ($link.find('img').length === 0) return;
+    let target: URL;
+    try {
+      target = new URL($link.attr('href') ?? '', page);
+    } catch {
+      return;
+    }
+    if (IMAGE_FILE.test(target.pathname)) return;
+    if (target.origin === page.origin && target.pathname === page.pathname) return;
+    $link.find('img').remove();
+  });
+  return $('body').html() ?? '';
+}
+
 /** 会場の案内ページ 1 つのノベルティの画像の候補 */
 export interface VenueNoveltyImages {
   url: string;
@@ -359,7 +386,8 @@ export class CategoryImageExtractorService {
     //     Vision の各カテゴリの読み取りが、自分のカテゴリの品目だけを拾う (2026-12-06 BOSS 決定)
     const stillMissing = categoriesWithoutImages();
     if (rawTopPageHtml && stillMissing.length > 0 && listsHost(topPageUrl, config.main_content_image_hosts)) {
-      const mainHtml = selectMainContent(cheerio.load(rawTopPageHtml)).html;
+      // 本文ブロックに並ぶ、他のページへのリンクの画像 (他のイベントの一覧など) は、このイベントの品目ではない
+      const mainHtml = withoutLinkedPageImages(selectMainContent(cheerio.load(rawTopPageHtml)).html, topPageUrl);
       const pageResult = this.extractImagesFromHtml(mainHtml, topPageUrl, imageConfig);
       if (pageResult.images.length > 0) {
         for (const category of stillMissing) {
