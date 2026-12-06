@@ -60,7 +60,9 @@ export async function generateMetadata(props: PageProps<Record<string, never>>):
       description: '作品名・イベント名・会場から、コラボイベントの開催と口コミを探せます。',
       path: SEARCH_PATH,
     }),
-    // 検索の結果のページは、条件ごとに中身の薄いページになるので載せない (回遊は辿らせる)
+    // 検索の結果のページは、条件ごとに中身の薄いページになるので載せない (回遊は辿らせる)。
+    // 絞り込みは組み合わせが無限にあるので、クローラーには辿らせない: 条件を変えるリンクは
+    // rel="nofollow"、robots.txt で /search を disallow (app/robots.ts)
     robots: { index: false, follow: true },
   };
 }
@@ -171,6 +173,7 @@ function NoResults({
         <Link
           href={clearHref}
           scroll={false}
+          rel="nofollow"
           className="w-full max-w-sm rounded-xl bg-primary-strong py-3 font-display text-sm font-bold text-white hover:bg-primary-strong-hover"
         >
           {only ? `「${only.label}」を外す` : '絞り込みをすべて外す'}
@@ -196,6 +199,7 @@ function SortChips({ state, className }: { state: SearchState; className: string
           key={sort}
           href={searchHref(state, { sort })}
           scroll={false}
+          rel="nofollow"
           aria-current={state.sort === sort ? 'true' : undefined}
           className={`inline-flex min-h-7 items-center rounded-full border px-3 text-xs ${
             state.sort === sort
@@ -215,7 +219,7 @@ function Pager({ state, totalPages }: { state: SearchState; totalPages: number }
   return (
     <nav aria-label="ページ" className="flex items-center justify-between gap-4 text-sm font-bold">
       {state.page > 1 ? (
-        <Link href={searchHref(state, { page: state.page - 1 })} className="text-primary-700 hover:underline">
+        <Link href={searchHref(state, { page: state.page - 1 })} rel="nofollow" className="text-primary-700 hover:underline">
           ← 前のページ
         </Link>
       ) : (
@@ -225,7 +229,7 @@ function Pager({ state, totalPages }: { state: SearchState; totalPages: number }
         {state.page} / {totalPages}
       </span>
       {state.page < totalPages ? (
-        <Link href={searchHref(state, { page: state.page + 1 })} className="text-primary-700 hover:underline">
+        <Link href={searchHref(state, { page: state.page + 1 })} rel="nofollow" className="text-primary-700 hover:underline">
           次のページ →
         </Link>
       ) : (

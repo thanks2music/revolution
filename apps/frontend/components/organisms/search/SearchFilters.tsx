@@ -7,6 +7,9 @@ import type { FacetKey } from '@/lib/search/params';
  * 検索の絞り込みの選択肢 (Figma の 2-PC の左の列・2-B のシート、one-more-time #427)。
  * 選択肢は「押すとその値を足す / 外す URL」へのリンクにする (JS が無くても動き、戻るで前の条件に戻れる)。
  * 件数は、語と他の軸で絞った後の数 (`lib/search/search.ts`)
+ *
+ * 条件を変えるリンクには rel="nofollow" を付ける。値を足すたびに URL が増え、組み合わせが無限にあるため
+ * (クローラーに辿らせない。app/search/page.tsx の metadata と app/robots.ts も同じ理由)
  */
 
 export type FacetLink = { value: string; label: string; count: number; selected: boolean; href: string };
@@ -24,6 +27,7 @@ function CheckRow({ option }: { option: FacetLink }) {
     <Link
       href={option.href}
       scroll={false}
+      rel="nofollow"
       aria-current={option.selected ? 'true' : undefined}
       className="flex min-h-9 items-center gap-2.5 rounded-md text-sm text-ink-strong hover:bg-bg-tinted"
     >
@@ -47,6 +51,7 @@ function ChipOption({ option }: { option: FacetLink }) {
     <Link
       href={option.href}
       scroll={false}
+      rel="nofollow"
       aria-current={option.selected ? 'true' : undefined}
       className={`inline-flex min-h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-bold transition-colors ${
         option.selected
@@ -98,7 +103,7 @@ export function SearchFilterPanel({ groups, clearHref }: { groups: FacetGroup[];
       <div className="flex items-center justify-between">
         <h2 className="font-display font-bold text-ink-strong">絞り込み</h2>
         {clearHref && (
-          <Link href={clearHref} scroll={false} className="text-xs text-primary-700 hover:underline">
+          <Link href={clearHref} scroll={false} rel="nofollow" className="text-xs text-primary-700 hover:underline">
             すべてクリア
           </Link>
         )}
@@ -122,6 +127,7 @@ export function ActiveFilterChips({ chips, clearHref }: { chips: ActiveChip[]; c
           <Link
             href={chip.removeHref}
             scroll={false}
+            rel="nofollow"
             className="inline-flex min-h-7 items-center gap-1 rounded-full bg-primary-strong px-3 text-xs font-bold text-white hover:bg-primary-strong-hover"
           >
             {chip.label}
@@ -132,7 +138,7 @@ export function ActiveFilterChips({ chips, clearHref }: { chips: ActiveChip[]; c
       ))}
       {clearHref && (
         <li className="hidden md:block">
-          <Link href={clearHref} scroll={false} className="text-xs text-ink-muted hover:underline">
+          <Link href={clearHref} scroll={false} rel="nofollow" className="text-xs text-ink-muted hover:underline">
             条件をクリア
           </Link>
         </li>

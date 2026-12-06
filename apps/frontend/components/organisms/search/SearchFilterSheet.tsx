@@ -92,7 +92,7 @@ export function SearchFilterSheet({
               絞り込み
             </h2>
             {clearHref && (
-              <Link href={clearHref} scroll={false} className="text-[13px] text-primary-700 hover:underline">
+              <Link href={clearHref} scroll={false} rel="nofollow" className="text-[13px] text-primary-700 hover:underline">
                 すべてクリア
               </Link>
             )}
