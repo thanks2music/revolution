@@ -33,8 +33,15 @@ describe('vision-reads', () => {
   it('describeVisionReadsForPr: 未確認の名前があれば、名前を挙げた行を足す', () => {
     const note = describeVisionReadsForPr({ ...NO_VISION_READS, characters: 2, unconfirmedCharacters: ['人物X', '人物Y'] });
 
-    expect(note).toContain('>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: 人物X、人物Y。');
+    expect(note).toContain('>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: `人物X`、`人物Y`。');
     expect(note.endsWith('\n\n')).toBe(true);
+  });
+
+  it('describeVisionReadsForPr: 画像から読んだ名前の改行・バッククォートで本文を崩さない', () => {
+    const note = describeVisionReadsForPr({ ...NO_VISION_READS, characters: 1, unconfirmedCharacters: ['人物\n## X`@user'] });
+
+    expect(note).toContain('**: `人物 ## X @user`。');
+    expect(note).not.toContain('\n## X');
   });
 
   it('describeUnconfirmedCharacters: 無ければ undefined', () => {

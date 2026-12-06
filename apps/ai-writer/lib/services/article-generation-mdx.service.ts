@@ -1116,13 +1116,16 @@ export class ArticleGenerationMdxService {
       let characterNames: ReadonlyMap<string, string> | undefined;
       if (detailedExtraction) {
         const characterMaster = loadCharacterMaster();
-        const names = characterMaster?.get(resolveCanonicalTitleSlug(workSlug) ?? workSlug);
+        // 複数作品のコラボではそろえない: 引けるのは主作品の辞書だけで、その短い別名が他の作品の人物に当たりうる
+        const multiWork = (detailedExtraction.works?.length ?? 0) > 1;
+        const names = multiWork ? undefined : characterMaster?.get(resolveCanonicalTitleSlug(workSlug) ?? workSlug);
         characterNames = names;
         const normalized = normalizeCharacterNames(detailedExtraction, names);
         detailedExtraction = normalized.extraction;
         const ctx = getStepContext('slug-generation', 'キャラクター名');
         for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
-        if (characterMaster && !names) console.log(`${ctx} 作品 ${workSlug} は名前の辞書にありません`);
+        if (characterMaster && multiWork) console.log(`${ctx} 複数作品のコラボのため、名前の辞書でそろえません`);
+        else if (characterMaster && !names) console.log(`${ctx} 作品 ${workSlug} は名前の辞書にありません`);
         if (visionCharacterNames.length > 0 && judged.visionReads) {
           const unconfirmed = findUnconfirmedNames(visionCharacterNames, names, [
             officialHtml,

@@ -46,10 +46,16 @@ export function describeUnconfirmedCharacters(counts: Pick<VisionReadCounts, 'un
   return names.length > 0 ? names.join('、') : undefined;
 }
 
+/** PR 本文に出す名前 1 つの長さの上限 (画像から読んだ文字列が長くても本文を埋めないように) */
+const UNCONFIRMED_NAME_MAX = 40;
+
 /** 記事 PR の本文の先頭に置く注意。Vision の物を使っていなければ空 */
 export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): string {
   if (!counts || !usedVisionReads(counts)) return '';
-  const unconfirmed = describeUnconfirmedCharacters(counts);
+  // 画像から読んだ名前は、1 つずつコードの形で出す (改行・Markdown の記号・`@` のメンションで本文を崩さないように)
+  const unconfirmed = (counts.unconfirmedCharacters ?? [])
+    .map((name) => `\`${name.replace(/[`\r\n]+/g, ' ').trim().slice(0, UNCONFIRMED_NAME_MAX)}\``)
+    .join('、');
   return (
     `> 👁️ **画像から読んだ品目があります** (Vision: ${describeVisionReads(counts)})。` +
     '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n' +

@@ -81,6 +81,14 @@ describe('normalizeCharacterNames', () => {
   });
 });
 
+describe('normalizeCharacterNames (null の一覧)', () => {
+  it('メニューの詳細リストが null なら null のまま残す', () => {
+    const { extraction } = normalizeCharacterNames({ キャラクター名: ['太郎'], メニュー詳細リスト: null }, names);
+    expect(extraction.キャラクター名).toEqual(['山田太郎']);
+    expect(extraction.メニュー詳細リスト).toBeNull();
+  });
+});
+
 describe('normalizeItemCharacters', () => {
   const published = {
     menu: [
@@ -111,6 +119,11 @@ describe('findUnconfirmedNames', () => {
   it('辞書にも文章にも無い名前だけを返す (文章は HTML のままでよく、表記の揺れを無視する)', () => {
     const texts = ['<p>ゲストは<strong>人物 Y</strong>です</p>', undefined, null, ''];
     expect(findUnconfirmedNames(['太郎', '人物X', '人物・Y', '人物Z'], names, texts)).toEqual(['人物X', '人物Z']);
+  });
+
+  it('HTML はタグと実体参照を外し、ルビの読みを除いてから照らす', () => {
+    const html = '<p>人物&nbsp;Q と <ruby>人物<rt>じんぶつ</rt>R</ruby>、<span>人物</span>S</p><script>人物T</script>';
+    expect(findUnconfirmedNames(['人物Q', '人物R', '人物S', '人物T'], undefined, [html])).toEqual(['人物T']);
   });
 
   it('辞書が無い作品は、文章だけで確かめる', () => {

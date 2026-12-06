@@ -3,7 +3,7 @@
  *
  * 作品ごとに、記事に書く正しい表記と、その別名 (短い名前・ローマ字など) を持つ。抽出や Vision が同じ人物を
  * 短い名前・全名・ローマ字のように書き分けても、記事には正しい表記 1 つで載せるために使う
- * (`normalizeCharacterNames`)。引くのは記事の主作品の slug だけ (複数作品のコラボでは、他の作品の名前はそろえない)。辞書の中身 (どの作品の誰をどう書くか) はビジネスの知識なので、private の Templates に置く。
+ * (`normalizeCharacterNames`)。複数作品のコラボではそろえない (主作品の短い別名が、他の作品の人物の名前に当たりうるため)。辞書の中身 (どの作品の誰をどう書くか) はビジネスの知識なので、private の Templates に置く。
  *
  * ファイルは任意。無ければ名前をそろえない (Templates の検証 `validate:templates` は、あれば形と重なりを確かめる)。
  * 形が違う・別名が 2 人に当たる時は例外を投げる。
@@ -74,7 +74,8 @@ export function indexCharacterMaster(master: CharacterMaster): CharacterIndex {
 
 /** YAML の文字列を読み、引ける形にする。形が違えば止める */
 export function parseCharacterMaster(yamlText: string): CharacterIndex {
-  const result = CharacterMasterSchema.safeParse(yaml.load(yamlText));
+  // 空のファイル・コメントだけのファイルは yaml.load が undefined を返す。中身が空の辞書として読む
+  const result = CharacterMasterSchema.safeParse(yaml.load(yamlText) ?? { works: null });
   if (!result.success) {
     throw new Error(result.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join(' / '));
   }

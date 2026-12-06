@@ -5,6 +5,8 @@
  * - Vision は画像の文字を読み違える (2026-12-07、人名の 1 字を形の似た別の字にした実例)。Vision が読んだ名前のうち、
  *   辞書にも公式の文章にも無い物を「未確認」として PR 本文と Slack に出し、人が画像と照らして確かめる
  */
+import * as cheerio from 'cheerio';
+
 import type { ExtractionMenuItem } from '@revolution/schemas/extraction-response';
 import type { ExtractionResult } from '@/lib/services/extraction.service';
 import { characterNameKey } from './character-master';
@@ -74,7 +76,7 @@ export function normalizeCharacterNames<T extends CharacterFields>(
   let changed = false;
   const キャラクター名 = extraction.キャラクター名 ? uniqueByKey(extraction.キャラクター名.map(canonical)) : extraction.キャラクター名;
   if (キャラクター名?.length !== extraction.キャラクター名?.length) changed = true;
-  const メニュー詳細リスト = extraction.メニュー詳細リスト?.map((item): ExtractionMenuItem => {
+  const メニュー詳細リスト = extraction.メニュー詳細リスト && extraction.メニュー詳細リスト.map((item): ExtractionMenuItem => {
     const itemNames = splitNames(item.character);
     if (itemNames.length === 0) return item;
     const character = uniqueByKey(itemNames.map(canonical)).join(NAME_SEPARATOR);
@@ -111,6 +113,16 @@ export function normalizeItemCharacters<K extends string, I extends { character:
 }
 
 /**
+ * HTML の文字だけを取り出す (タグで切れた名前・`&nbsp;` などの実体参照も、ページに書かれたとおりに照らせるように)。
+ * ルビの読み (`rt`・`rp`) とスクリプトは除く。タグの無い文字列はそのまま返る
+ */
+function plainText(html: string): string {
+  const $ = cheerio.load(html);
+  $('rt, rp, script, style, noscript').remove();
+  return $.root().text();
+}
+
+/**
  * Vision が読んだ名前のうち、辞書にも公式の文章にも無い物 (未確認)。Vision が読んだ表記のまま返す
  *
  * @param texts 公式ページの本文・下層ページの本文・RSS の本文など (HTML のままでよい)
@@ -122,7 +134,7 @@ export function findUnconfirmedNames(
 ): string[] {
   const textKey = texts
     .filter((text): text is string => typeof text === 'string' && text.length > 0)
-    .map(characterNameKey)
+    .map((text) => characterNameKey(plainText(text)))
     .join('\n');
   return uniqueByKey(
     visionNames.filter((name) => {

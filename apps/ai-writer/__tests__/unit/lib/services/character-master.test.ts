@@ -47,6 +47,8 @@ describe('parseCharacterMaster', () => {
 
   it('works が空なら空の表', () => {
     expect(parseCharacterMaster('works:\n').size).toBe(0);
+    expect(parseCharacterMaster('').size).toBe(0);
+    expect(parseCharacterMaster('# まだ作品が無い\n').size).toBe(0);
   });
 
   it('同じ作品の中で 1 つの名前が 2 人に当たれば止める', () => {
