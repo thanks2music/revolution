@@ -259,6 +259,7 @@ export async function runScheduled(deps: ScheduledRunDeps, options: RunOptions):
         title: context.title,
         outcome: toAttemptOutcome(attempt, true).kind,
         ...describeAttempt(attempt),
+        ...(attempt.kind === 'pipeline' && attempt.result.cost ? { cost: attempt.result.cost } : {}),
       };
       items.push(item);
       const entry: Attempted = { previous: candidate.previous, context, attempt, item };
