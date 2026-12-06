@@ -107,3 +107,15 @@ export function formatCostReport(title: string, report: CostReport): string[] {
   }
   return lines;
 }
+
+/**
+ * One line per run, oldest first, with its Vision share: what one article (`--post-id`) or one source page
+ * (`--url`) cost run by run. Runs that make no article (dry runs, local saves) are listed and marked
+ */
+export function formatRunLines(records: readonly RunCostRecord[]): string[] {
+  return records.map(r => {
+    const note = countsTowardsArticle(r) ? '' : ' (記事の費用に含めない)';
+    const post = r.postId ? ` ${r.postId}` : '';
+    return `- ${r.at.toISOString()} ${r.mode} ${r.outcome}${post}: ${yen(r.totalUsd)} · うち Vision ${yen(r.visionUsd)}${note}`;
+  });
+}

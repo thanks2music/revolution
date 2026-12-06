@@ -166,5 +166,9 @@ describe('RunCostStore lists', () => {
     const post = await store.listPost('post-1');
     expect(post.map(r => r.mode)).toEqual(['dry-run', 'create']);
     expect(post[1].at).toBeInstanceOf(Date);
+
+    await store.record(record(50, { sourceUrl: 'https://example.com/other' }), []);
+    const source = await store.listSource('https://example.com/other');
+    expect(source.map(r => r.sourceUrl)).toEqual(['https://example.com/other']);
   });
 });

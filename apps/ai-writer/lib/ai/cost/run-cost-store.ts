@@ -92,8 +92,13 @@ export class RunCostStore {
     return this.listWhere('postId', postId);
   }
 
+  /** The runs of one source page (the URL the run was given), oldest first. Dry runs included, as above */
+  listSource(sourceUrl: string): Promise<RunCostRecord[]> {
+    return this.listWhere('sourceUrl', sourceUrl);
+  }
+
   /** One field equal to a value needs no composite index; the records are sorted here, oldest first */
-  private async listWhere(field: 'month' | 'postId', value: string): Promise<RunCostRecord[]> {
+  private async listWhere(field: 'month' | 'postId' | 'sourceUrl', value: string): Promise<RunCostRecord[]> {
     const snapshot = await this.db.collection(RUN_COSTS_COLLECTION).where(field, '==', value).get();
     return snapshot.docs.map(doc => fromFirestore(doc.data())).sort((a, b) => a.at.getTime() - b.at.getTime());
   }
