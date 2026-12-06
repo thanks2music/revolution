@@ -127,10 +127,10 @@ URL から直接 MDX 記事を生成するデバッグスクリプトです。
 # 基本使用法
 pnpm debug:mdx <URL>
 
-# ドライランモード（Firestore/GitHub/R2 すべてスキップ）
+# ドライランモード（Firestore 登録/GitHub/R2 はスキップ。AI の費用は記録する）
 pnpm debug:mdx --dry-run <URL>
 
-# ローカル保存モード（Firestore/GitHub/R2 スキップ + ローカルにMDXファイル保存）
+# ローカル保存モード（Firestore 登録/GitHub/R2 スキップ + ローカルにMDXファイル保存）
 pnpm debug:mdx --local <URL>
 
 # 画像アップロードモード（R2にアップロード + ローカル保存、Firestore/GitHub はスキップ）
@@ -144,6 +144,11 @@ pnpm debug:mdx:raw <URL>
 token は `apps/ai-writer/.env.op.local` に書いた 1Password の参照を `op run` が解決する（`scripts/with-op-env.sh`）。
 `.env.op.local` か op CLI が無ければ通知なしで実行される。設定は `.env.sample` の「Slack 通知」節を参照。
 Claude などが非対話で実行する場合、1Password のロック解除を待って止まることがあるため `pnpm debug:mdx:raw` を使う。
+
+**費用の記録**: AI を呼んだ実行は、どのモード (`--dry-run`・`--local` を含む) でも、その費用を Firestore (`ai_writer_run_costs` と月の累計 `ai_writer_cost_months`) に記録する。
+月の累計が段階を超えた時と、1 回の実行が警告の額を超えた時は、通知に行が付く (額は Templates の `config/cost-alerts.yaml`)。
+段階を通知済みにするのは Slack に届いた後なので、`pnpm debug:mdx:raw` で超えた段階は、次に通知を送る実行で知らされる。
+集計は `pnpm cost:report` (今月) / `pnpm cost:report --month YYYY-MM` / `pnpm cost:report --post-id <post_id>` (記事の費用。作成と更新だけを数える)。
 
 **コマンドライン引数**
 
@@ -160,7 +165,7 @@ Claude などが非対話で実行する場合、1Password のロック解除を
 # 本番実行（Firestore登録 + GitHub PR作成 + R2アップロード）
 pnpm debug:mdx https://animeanime.jp/article/2025/11/24/94010.html
 
-# ドライラン（AI処理のみ、外部サービスへの書き込みなし）
+# ドライラン（AI処理のみ。書き込むのは AI の費用の記録だけ）
 pnpm debug:mdx --dry-run https://g-tekketsu.theme-cafe.jp/
 
 # ローカル保存（MDXファイルをローカルに保存、画像はスキップ）
