@@ -47,7 +47,7 @@ pnpm --filter @revolution/ai-writer debug:vision
 | | Preview | Production (main へのマージ) |
 |---|---|---|
 | Frontend | PR に `preview` のラベルがある時だけ。付けた時と、その後の frontend の入力を変えた push で作る | 毎回ビルドする (build の時に private の templates から口コミの審査のプロンプトを取り込むため。templates だけの変更は、templates の repo の Deploy Hook が本番を作り直す) |
-| ドキュメントサイト | docs の入力を変えた push で作る (ラベルは要らない) | docs の入力が変わった時だけビルドする |
+| ドキュメントサイト | docs の入力を変えた push で作る (ラベルは要らない)。Renovate の PR では作らない (依存の更新は docs の入力に入るので、更新のたびに build になるため) | docs の入力が変わった時だけビルドする |
 
 - 仕組み: Git からの自動 deploy は main 以外で止めている (`apps/*/vercel.json` の `git.deploymentEnabled`。パターン `**` は `/` を含む branch 名にも当たる)。Preview は [`.github/workflows/vercel-preview.yml`](../.github/workflows/vercel-preview.yml) が Vercel の API で作る。「入力を変えた」は、その branch で最後に作った Preview の commit (無ければ base との分岐点) と比べる。本番は Git からの自動 deploy のまま、[`scripts/vercel-ignore-build.sh`](../scripts/vercel-ignore-build.sh) (Ignored Build Step) が docs の入力の変化を見る
 - 入力の一覧と比べ方は `scripts/vercel-ignore-build.sh` の 1 か所にある (`--paths <frontend|docs>` で一覧、`--changed <frontend|docs> <from> <to>` で変わったか)。Preview の判定も docs の本番の判定も、これを使う。frontend には Ignored Build Step を置かない (本番は毎回ビルドする)
