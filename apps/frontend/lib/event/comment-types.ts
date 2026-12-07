@@ -55,7 +55,10 @@ export type EventCommentViewerState = {
   viewer: 'member' | 'login' | 'onboarding' | 'unknown';
   /** いいねしたコメントと返信 */
   liked: number[];
-  /** 自分のコメントと返信 (消していない物) */
+  /**
+   * 自分のコメントと返信 (消していない物。非表示の物も含む: 消すことはできる)。
+   * 非表示の物は直せないので、操作を出す時は ownHidden を先に見る
+   */
   own: number[];
   /** 自分の非表示のコメント (「あなたにだけ見えています」。一覧には本文が来ないため) */
   ownHidden: Array<{ id: number; parentId: number | null; body: string; createdAt: string }>;

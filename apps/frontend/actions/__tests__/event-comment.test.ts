@@ -362,9 +362,10 @@ describe('読み取り', () => {
     expect(Sentry.captureException).not.toHaveBeenCalled();
 
     publicRpc.mockResolvedValue({ data: [], error: null });
+    // 最後のページの先: 件数は読み飛ばした数 (0 にしない)
     await expect(loadEventComments(11, 'likes', 10)).resolves.toEqual({
       ok: true,
-      data: { comments: [], total: 0 },
+      data: { comments: [], total: 10 },
     });
     expect(publicRpc).toHaveBeenCalledWith('list_event_comments', {
       p_event_id: 11,

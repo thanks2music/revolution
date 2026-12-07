@@ -13,6 +13,11 @@ describe('企画のコメントの本文', () => {
     expect(normalizeEventCommentBody(' 　たのしみ\nまた行く\n\n ')).toBe('たのしみ\nまた行く');
   });
 
+  it('NUL 文字は除く (Postgres の text に入らないため)', () => {
+    expect(normalizeEventCommentBody('a\u0000b\u0000')).toBe('ab');
+    expect(EventCommentBodySchema.safeParse('\u0000 ').success).toBe(false);
+  });
+
   it('長い空白をはさんだ入力も、長さに比例した時間で整える', () => {
     const body = 'a' + ' '.repeat(200_000) + 'b';
     const started = performance.now();

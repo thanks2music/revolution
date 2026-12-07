@@ -561,6 +561,11 @@ describe('企画のコメント', () => {
         author: { name: author.username, username: author.username, hasPublicProfile: false },
       });
       expect(page.comments[0].replies).toHaveLength(2);
+      // 最後のページの先を読んでも、件数を 0 にしない (読み飛ばした数を返す)
+      expect(await fetchEventComments(anonClient(), eventId, 'new', 1)).toEqual({
+        comments: [],
+        total: 1,
+      });
 
       expect(await fetchEventCommentViewerState(data.admin, author.userId, eventId)).toEqual({
         liked: [],

@@ -113,7 +113,9 @@ function toReply(row: z.infer<typeof ReplyRowSchema>): EventCommentReply {
 
 /**
  * 企画のコメントの 1 ページと、その返信の最初の数件 (古い順)。total = 並べられるコメントの数
- * (返信を除く。「もっと見る (残り N 件)」)
+ * (返信を除く。「もっと見る (残り N 件)」)。
+ * 読み飛ばす件数で数えるので、前のページを読んだ後に書かれたコメントやいいねの数の変化で、ページの境がずれる
+ * (最初のページは ISR で最大 2 分古い)。呼ぶ側は、もう出しているコメントを ID で除いてから足す
  */
 export async function fetchEventComments(
   db: SupabaseClient,
@@ -146,7 +148,8 @@ export async function fetchEventComments(
     author: row.state === 'visible' ? toAuthor(row) : null,
     replies: replies.filter(reply => reply.parentId === row.id),
   }));
-  return { comments, total: rows[0]?.total_count ?? 0 };
+  // 最後のページの先を読んだ時は行が無く、件数も来ない。読み飛ばした数を件数とする (「もっと見る」を閉じる)
+  return { comments, total: rows[0]?.total_count ?? offset };
 }
 
 /** 返信 (見える物だけ) を、返信先ごとに古い順に limitPerParent 件まで */
@@ -228,5 +231,6 @@ export async function fetchMyEventComments(
     },
     replyToName: row.reply_to_name,
   }));
-  return { comments, total: rows[0]?.total_count ?? 0 };
+  // 最後のページの先を読んだ時は行が無く、件数も来ない。読み飛ばした数を件数とする (「もっと見る」を閉じる)
+  return { comments, total: rows[0]?.total_count ?? offset };
 }
