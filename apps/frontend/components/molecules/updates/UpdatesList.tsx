@@ -30,7 +30,6 @@ export function UpdatesList({ items }: { items: UpdateSummary[] }) {
   const [expanded, setExpanded] = useState(false);
 
   const filtered = filterUpdates(items, type);
-  const visible = expanded ? filtered : filtered.slice(0, UPDATES_PAGE_SIZE);
 
   return (
     <>
@@ -58,12 +57,15 @@ export function UpdatesList({ items }: { items: UpdateSummary[] }) {
         })}
       </div>
 
-      {visible.length === 0 ? (
-        <p className="py-6 text-sm text-ink-muted">この種類のお知らせは、まだありません。</p>
+      {filtered.length === 0 ? (
+        <p role="status" className="py-6 text-sm text-ink-muted">
+          この種類のお知らせは、まだありません。
+        </p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {visible.map(item => (
-            <li key={item.slug}>
+          {/* 上限より後ろも HTML には出し、hidden で隠す (JavaScript の無い bot にも全件のリンクを見せるため) */}
+          {filtered.map((item, i) => (
+            <li key={item.slug} hidden={!expanded && i >= UPDATES_PAGE_SIZE}>
               <Link
                 href={`/updates/${item.slug}`}
                 className="block rounded-2xl border border-(--line-soft) bg-bg-elevated p-4 transition-colors hover:border-primary-500"

@@ -77,8 +77,16 @@ describe('content/updates の文面', () => {
     }
   });
 
-  it.each(files)('%s はサイトの中へ Markdown のリンクを張らない', file => {
-    expect(read(file)).not.toMatch(/\]\(\//);
+  // 本文の a は外のサイト用 (別のタブで開く)。サイトの中・ページ内のリンクは SitePageLink で書く
+  it.each(files)('%s の Markdown のリンクは、外のサイト (https://) だけを指す', file => {
+    const hrefs = [...read(file).matchAll(/\]\(([^)\s]+)/g)].map(m => m[1]);
+    for (const href of hrefs) expect(href).toMatch(/^https:\/\//);
+  });
+
+  // SiteTextBody が見た目を合わせているのは p・h2・リスト・強調・リンク・表だけ。それ以外は記事の見た目になる
+  it.each(files)('%s は見出しを ## までにし、引用・区切り線・画像を使わない', file => {
+    const body = read(file).split(/^---$/m).slice(2).join('---');
+    expect(body).not.toMatch(/^(#{3,}\s|>\s|---$|!\[)/m);
   });
 
   it.each(files)('%s の SitePageLink は、実在するページの名前を指す', file => {
