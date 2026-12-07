@@ -86,8 +86,11 @@ export const EXPLORE_EXCLUDES = [
   '/onboarding',
   '/auth',
   '/review',
-  // サイトについて (探すの画面ではない)
+  // サイトについてと規約 (探すの画面ではない)
   '/about',
+  '/privacy',
+  '/terms',
+  '/guidelines',
   // 画面ではない (開発用の route など)
   '/api',
 ];

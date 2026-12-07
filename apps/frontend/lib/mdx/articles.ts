@@ -24,7 +24,8 @@ function getMonorepoRoot(): string {
   return cwd;
 }
 
-function resolvePathRelativeToFrontend(relativePath: string): string | null {
+/** apps/frontend からの相対パスを、起動した場所 (apps/frontend かモノレポのルート) によらず解決する */
+export function resolvePathRelativeToFrontend(relativePath: string): string | null {
   const MONOREPO_ROOT = getMonorepoRoot();
 
   const candidates = [
