@@ -47,12 +47,13 @@ export const EVENT_COMMENT_PAGE_SIZE = 10;
 /** 返信を最初に出す件数 (古い順)。残りは「返信をすべて見る」で開く */
 export const EVENT_COMMENT_REPLY_PREVIEW = 2;
 
-/** 前後の空白 (半角・全角・タブ・改行) */
-const EDGE_SPACES = /^[\s　]+|[\s　]+$/g;
-
-/** 本文を整える: 前後の空白を落とす (DB にも整えた形で入れる) */
+/**
+ * 本文を整える: 前後の空白 (半角・全角・タブ・改行) を落とす (DB にも整えた形で入れる)。
+ * trim は全角の空白 (U+3000) も落とし、長さに比例した時間で終わる。空白の連続を正規表現で落とすと、
+ * 「文字 + 長い空白 + 文字」で長さの 2 乗の時間がかかる (字数の確認は整えた後なので、長い入力も届く)
+ */
 export function normalizeEventCommentBody(body: string): string {
-  return body.replace(EDGE_SPACES, '');
+  return body.trim();
 }
 
 /** 本文の字数 (コードポイントの数。DB の char_length と同じ) */

@@ -37,11 +37,16 @@ const adminRpc = jest.fn();
 const publicRpc = jest.fn();
 /** from(table).select().eq().single() / maybeSingle() の偽物。表ごとに返す行を決める */
 const rowsByTable: Record<string, unknown> = {};
+/** 表ごとに読み取りのエラーを返す (single だけ) */
+const errorsByTable: Record<string, unknown> = {};
 function fakeFrom(table: string) {
   const builder: Record<string, unknown> = {};
   builder.select = () => builder;
   builder.eq = () => builder;
-  builder.single = async () => ({ data: rowsByTable[table], error: null });
+  builder.single = async () =>
+    errorsByTable[table]
+      ? { data: null, error: errorsByTable[table] }
+      : { data: rowsByTable[table], error: null };
   builder.maybeSingle = async () => ({ data: rowsByTable[table] ?? null, error: null });
   return builder;
 }
@@ -61,6 +66,7 @@ beforeEach(() => {
     published_review_count: 0,
   };
   rowsByTable.events = { primaryCategory: { slug: 'collabo-cafe' } };
+  delete errorsByTable.profiles;
   cookieStore.get.mockReturnValue(undefined);
 });
 
@@ -189,6 +195,16 @@ describe('postEventComment', () => {
       throw new Error('revalidate failed');
     });
     await expect(postEventComment({ eventId: 11, body: 'a' })).resolves.toMatchObject({ ok: true });
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('書いた後に本人の名前を読めなくても、成功として返す (送り直すと二重になるため)', async () => {
+    adminRpc.mockResolvedValue(created());
+    errorsByTable.profiles = { code: 'XX000', message: 'down' };
+    await expect(postEventComment({ eventId: 11, body: 'a' })).resolves.toMatchObject({
+      ok: true,
+      comment: { id: 5, author: { name: null, username: null, hasPublicProfile: false } },
+    });
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
 });
@@ -340,7 +356,10 @@ describe('読み取り', () => {
 
   it('一覧の続きは並べ方を確かめてから、公開のクライアントで読む', async () => {
     await expect(loadEventComments(11, 'popular', 0)).resolves.toMatchObject({ ok: false });
+    // DB の integer に収まらない件数は、DB に送らずに断る (Sentry に送らない)
+    await expect(loadEventComments(11, 'new', 3_000_000_000)).resolves.toMatchObject({ ok: false });
     expect(publicRpc).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
 
     publicRpc.mockResolvedValue({ data: [], error: null });
     await expect(loadEventComments(11, 'likes', 10)).resolves.toEqual({

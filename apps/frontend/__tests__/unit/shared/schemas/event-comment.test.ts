@@ -13,6 +13,13 @@ describe('企画のコメントの本文', () => {
     expect(normalizeEventCommentBody(' 　たのしみ\nまた行く\n\n ')).toBe('たのしみ\nまた行く');
   });
 
+  it('長い空白をはさんだ入力も、長さに比例した時間で整える', () => {
+    const body = 'a' + ' '.repeat(200_000) + 'b';
+    const started = performance.now();
+    expect(normalizeEventCommentBody(body)).toBe(body);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
   it('字数はコードポイントで数える (絵文字も 1 字。DB の char_length と同じ)', () => {
     expect(countEventCommentChars('😀あa')).toBe(3);
     expect('😀'.length).toBe(2);

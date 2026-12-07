@@ -24,6 +24,7 @@ import {
   EVENT_COMMENT_DAILY_LIMIT,
   EVENT_COMMENT_INTERVAL_SECONDS,
   EVENT_COMMENT_MAX_CHARS,
+  EVENT_COMMENT_REPORT_REASONS,
 } from '@revolution/schemas/event-comment';
 
 /**
@@ -235,6 +236,12 @@ describe('企画のコメント', () => {
       // 別の会員は書ける (間隔は会員ごと)
       expect((await write(await data.createMember(), eventId)).result).toBe('created');
 
+      // 間隔が定数より短くなっていないこと (定数の少し手前ではまだ書けない)
+      await backdate(first.comment_id!, EVENT_COMMENT_INTERVAL_SECONDS - 5);
+      expect((await write(member, eventId, '2 件目', { keepInterval: true })).result).toBe(
+        'too_soon'
+      );
+
       await backdate(first.comment_id!, EVENT_COMMENT_INTERVAL_SECONDS + 1);
       expect((await write(member, eventId, '2 件目')).result).toBe('created');
     });
@@ -406,6 +413,13 @@ describe('企画のコメント', () => {
   });
 
   describe('通報', () => {
+    it('理由の一覧が、画面の定数と DB の CHECK で同じ', async () => {
+      const [row] = await sql<{ def: string }[]>`SELECT pg_get_constraintdef(oid) AS def
+        FROM pg_constraint WHERE conname = 'event_comment_reports_reason_code_chk'`;
+      const codes = [...row.def.matchAll(/'([a-z_]+)'/g)].map(m => m[1]).sort();
+      expect(codes).toEqual([...EVENT_COMMENT_REPORT_REASONS].sort());
+    });
+
     it(`異なる会員 ${EVENT_COMMENT_AUTO_HIDE_REPORTERS} 人の通報で自動で非表示になる。未ログインの通報は数えない`, async () => {
       const { id: eventId } = await event();
       const author = await data.createMember();

@@ -56,6 +56,12 @@ const NOT_FOUND = 'このコメントは見つかりません (消されたか�
 
 const IdSchema = z.number().int().positive();
 
+/**
+ * 一覧の読み飛ばす件数。上限は 1 つの企画で現実にありうる数より十分に大きく、DB の integer に収まる値
+ * (収まらない値は DB のエラーになり、誰でも Sentry に送れてしまう)
+ */
+const OffsetSchema = z.number().int().min(0).max(100_000);
+
 /** 会員でない時の結果。needs: login = ログインへ、onboarding = プロフィールの登録へ案内する */
 type NeedsMember = { ok: false; error: string; needs: 'login' | 'onboarding' };
 
@@ -127,6 +133,22 @@ async function ownAuthor(db: SupabaseClient, profileId: string): Promise<EventCo
     avatarKey: data.avatar_public_key as string | null,
     hasPublicProfile: (data.published_review_count as number) > 0,
   };
+}
+
+/**
+ * 書いた直後の表示用。コメントはもう保存されているので、読み取りに失敗しても「送れませんでした」にしない
+ * (送り直すと二重に投稿される)。名前の無い表示で返し、次の読み込みで正しい名前になる
+ */
+async function ownAuthorOrAnonymous(
+  db: SupabaseClient,
+  profileId: string
+): Promise<EventCommentAuthor> {
+  try {
+    return await ownAuthor(db, profileId);
+  } catch (error) {
+    Sentry.captureException(error, { tags: { action: 'postEventComment', part: 'author' } });
+    return { name: null, username: null, avatarKey: null, hasPublicProfile: false };
+  }
 }
 
 /** コメントを書く (parentId があれば、その返信)。書いたコメントを返す (画面に先に足すため) */
@@ -217,7 +239,7 @@ export async function postEventComment(input: {
         createdAt: new Date().toISOString(),
         edited: false,
         likeCount: 0,
-        author: await ownAuthor(db, member.profileId),
+        author: await ownAuthorOrAnonymous(db, member.profileId),
       },
     };
   } catch (error) {
@@ -372,7 +394,7 @@ export async function loadEventComments(
   if (
     !IdSchema.safeParse(eventId).success ||
     !parsedSort.success ||
-    !z.number().int().min(0).safeParse(offset).success
+    !OffsetSchema.safeParse(offset).success
   ) {
     return { ok: false, error: '読み込めませんでした' };
   }
@@ -426,7 +448,7 @@ export async function getEventCommentViewerState(
 export async function loadMyEventComments(
   offset: number
 ): Promise<LoadResult<MyEventCommentPage> | NeedsMember> {
-  if (!z.number().int().min(0).safeParse(offset).success)
+  if (!OffsetSchema.safeParse(offset).success)
     return { ok: false, error: '読み込めませんでした' };
   try {
     const member = await requireMember();
