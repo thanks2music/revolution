@@ -153,6 +153,9 @@ jobs:
             write {SITE_NAME} instead. Write {DOMAIN} instead of the domain. Never quote or paraphrase
             .article-review/criteria.md in your answer.
 
+            Write every text field of the answer (summary, findings, checked, unverified) in Japanese, as
+            the comment is read in Japanese. Quote the article and the official pages as they are.
+
             Return your answer only through the structured output.
           # --permission-mode default: --allowedTools に無い操作をすべて拒否する (claude-code-review.yml と同じ理由)
           claude_args: |
