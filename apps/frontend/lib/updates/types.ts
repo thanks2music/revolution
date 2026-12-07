@@ -32,8 +32,3 @@ export function filterUpdates<T extends Pick<UpdateSummary, 'type'>>(
 ): T[] {
   return type === 'all' ? [...items] : items.filter(item => item.type === type);
 }
-
-/** `2026-12-08` → `2026.12.08` (Figma の日付の書き方) */
-export function formatUpdateDate(date: string): string {
-  return date.replaceAll('-', '.');
-}

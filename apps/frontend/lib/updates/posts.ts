@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { cache } from 'react';
 import { z } from 'zod';
 
 import { resolvePathRelativeToFrontend } from '@/lib/mdx/articles';
@@ -48,8 +49,11 @@ export function sortUpdates<T extends Pick<UpdateSummary, 'date' | 'slug'>>(
   return [...posts].sort((a, b) => b.date.localeCompare(a.date) || b.slug.localeCompare(a.slug));
 }
 
-/** すべての記事を新しい順に読む。ページは静的に作るので、読むのはビルドの時だけ */
-export function loadUpdates(): UpdatePost[] {
+/**
+ * すべての記事を新しい順に読む。ページは静的に作るので、読むのはビルドの時だけ。
+ * 詳細ページは generateMetadata と本体の両方から読むので、1 回の描画の中では cache で 1 回にする
+ */
+export const loadUpdates = cache((): UpdatePost[] => {
   const dir = resolvePathRelativeToFrontend(path.join('content', 'updates'));
   if (!dir) throw new Error('content/updates が見つかりません');
   const posts = fs
@@ -58,17 +62,14 @@ export function loadUpdates(): UpdatePost[] {
     .map(file => {
       // 拡張子の間違い (.md・.MDX) で記事が黙って消えないよう、.mdx 以外はビルドを止める
       if (!file.endsWith('.mdx')) throw new Error(`content/updates は .mdx だけを置く: ${file}`);
-      return file;
-    })
-    .map(file =>
-      parseUpdatePost(
+      return parseUpdatePost(
         path.basename(file, '.mdx'),
         fs.readFileSync(path.join(dir, file), 'utf8'),
         siteConfig.name
-      )
-    );
+      );
+    });
   return sortUpdates(posts);
-}
+});
 
 /** slug の記事。無ければ undefined */
 export function loadUpdate(slug: string): UpdatePost | undefined {

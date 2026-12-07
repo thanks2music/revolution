@@ -5,9 +5,9 @@ import { notFound } from 'next/navigation';
 import Layout from '@/components/templates/Layout';
 import { SiteTextBody } from '@/components/molecules/SiteTextBody';
 import { UpdateTypeBadge } from '@/components/molecules/updates/UpdateTypeBadge';
+import { toDotDate } from '@/lib/date';
 import { generateContentMetadata } from '@/lib/metadata';
 import { loadUpdate, loadUpdates } from '@/lib/updates/posts';
-import { formatUpdateDate } from '@/lib/updates/types';
 import type { PageProps } from '@/types/page-props';
 
 type Props = PageProps<{ slug: string }>;
@@ -45,7 +45,7 @@ export default async function Page({ params }: Props) {
         </Link>
         <span className="flex items-center gap-2">
           <time dateTime={post.date} className="font-numeric text-xs text-ink-muted tabular-nums">
-            {formatUpdateDate(post.date)}
+            {toDotDate(post.date)}
           </time>
           <UpdateTypeBadge type={post.type} />
         </span>

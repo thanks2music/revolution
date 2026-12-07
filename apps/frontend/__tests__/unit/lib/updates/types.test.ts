@@ -1,4 +1,4 @@
-import { filterUpdates, formatUpdateDate } from '@/lib/updates/types';
+import { filterUpdates } from '@/lib/updates/types';
 
 describe('filterUpdates', () => {
   const items = [
@@ -14,11 +14,5 @@ describe('filterUpdates', () => {
   it('種類で絞る (並びは変えない)', () => {
     expect(filterUpdates(items, 'feature').map(i => i.slug)).toEqual(['a', 'c']);
     expect(filterUpdates(items, 'maintenance')).toEqual([]);
-  });
-});
-
-describe('formatUpdateDate', () => {
-  it('YYYY-MM-DD を YYYY.MM.DD にする', () => {
-    expect(formatUpdateDate('2026-12-08')).toBe('2026.12.08');
   });
 });

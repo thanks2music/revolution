@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { UpdateTypeBadge } from '@/components/molecules/updates/UpdateTypeBadge';
+import { toDotDate } from '@/lib/date';
 import {
   UPDATE_TYPES,
   UPDATES_PAGE_SIZE,
   filterUpdates,
-  formatUpdateDate,
   type UpdateSummary,
   type UpdateType,
 } from '@/lib/updates/types';
@@ -75,7 +75,7 @@ export function UpdatesList({ items }: { items: UpdateSummary[] }) {
                     dateTime={item.date}
                     className="font-numeric text-xs text-ink-muted tabular-nums"
                   >
-                    {formatUpdateDate(item.date)}
+                    {toDotDate(item.date)}
                   </time>
                   <UpdateTypeBadge type={item.type} />
                 </span>
