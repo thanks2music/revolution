@@ -11,6 +11,8 @@ interface ArticleImageProps {
   priority?: boolean;
   /** 縦長の画像を分割した片 (AI Writer が付ける)。片の間に余白を入れず、1 枚に見えるようにつなげる */
   part?: ArticleImagePart;
+  /** 記事の列 (1050px) より狭い所に置く時の sizes。省くと記事の列に合わせる */
+  sizes?: string;
 }
 
 type ArticleImagePart = 'first' | 'middle' | 'last';
@@ -31,7 +33,7 @@ const MARGINS: Record<ArticleImagePart, string> = {
  * - `data-lightbox-*` は拡大表示 (`ArticleGallery`) が読む
  * - `part` の付いた片 (縦長の画像を分割したもの) は、隙間なく続けて出す
  */
-export async function ArticleImage({ src, alt = '', width, height, priority = false, part }: ArticleImageProps) {
+export async function ArticleImage({ src, alt = '', width, height, priority = false, part, sizes }: ArticleImageProps) {
   if (typeof src !== 'string' || !src) return null;
 
   // 自前の静的ファイルなど、外部の画像でないものはそのまま出す
@@ -44,7 +46,7 @@ export async function ArticleImage({ src, alt = '', width, height, priority = fa
 
   return (
     <span className={`${(part && MARGINS[part]) || 'my-6'} block`}>
-      <ArticleImageView src={src} alt={alt} dimensions={dimensions} priority={priority} />
+      <ArticleImageView src={src} alt={alt} dimensions={dimensions} priority={priority} sizes={sizes} />
     </span>
   );
 }

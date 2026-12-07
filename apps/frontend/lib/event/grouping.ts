@@ -1,7 +1,7 @@
 import type { OccurrenceStatus } from '@revolution/schemas/occurrence';
 
 import type { Occurrence } from '@/lib/occurrence/queries';
-import { OCCURRENCE_STATUS_LABELS } from '@/lib/occurrence/status';
+import { OCCURRENCE_STATUS_LABELS, remainingDays } from '@/lib/occurrence/status';
 
 /**
  * 企画ページの「会場を選ぶ」で開催を状態別にまとめる (Layer 1、純粋関数)。
@@ -110,4 +110,19 @@ export function groupOccurrencesByStatus(items: Occurrence[]): OccurrenceGroup[]
     label: OCCURRENCE_STATUS_LABELS[key],
     items: items.filter((item) => item.status === key).sort(compareWithin(within)),
   })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * 開催中の会場のうち、いちばん早く終わる会場の残り日数 (Layer 1)。PC の右の列の
+ * 「いま行ける会場は N 会場。あと M 日で終了します。」に使う。
+ * 開催中の会場が無い・終わりの日が無い時は null (文を出さない)
+ */
+export function soonestOngoingDaysLeft(items: readonly Occurrence[], now?: Date): number | null {
+  let soonest: number | null = null;
+  for (const item of items) {
+    if (item.status !== 'ongoing') continue;
+    const days = remainingDays(item.endsOn, now);
+    if (days !== null && (soonest === null || days < soonest)) soonest = days;
+  }
+  return soonest;
 }

@@ -33,6 +33,13 @@ describe('isSafeHttpUrl', () => {
     expect(isSafeHttpUrl(url)).toBe(false);
   });
 
+  it.each(['https://', 'http://', 'https://exa mple.com'])(
+    'rejects a value that has the scheme but does not parse as a URL: %s',
+    (url) => {
+      expect(isSafeHttpUrl(url)).toBe(false);
+    },
+  );
+
   it('rejects empty and nullish values', () => {
     expect(isSafeHttpUrl('')).toBe(false);
     expect(isSafeHttpUrl(null)).toBe(false);
