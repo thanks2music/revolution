@@ -43,6 +43,8 @@ describe('parseUpdatePost', () => {
   it('知らない種類・日付の形・slug の形が違う時は throw する (ビルドで止める)', () => {
     expect(() => parseUpdatePost('a', RAW.replace('type: feature', 'type: news'), 'x')).toThrow();
     expect(() => parseUpdatePost('a', RAW.replace('2026-12-08', '2026/12/08'), 'x')).toThrow();
+    expect(() => parseUpdatePost('a', RAW.replace('2026-12-08', '2026-13-01'), 'x')).toThrow();
+    expect(() => parseUpdatePost('a', RAW.replace('2026-12-08', '2026-02-31'), 'x')).toThrow();
     expect(() => parseUpdatePost('A_B', RAW, 'x')).toThrow(/ファイル名/);
     expect(() => parseUpdatePost('a', RAW.replace('summary: 冒頭の文\n', ''), 'x')).toThrow();
   });

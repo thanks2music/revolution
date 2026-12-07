@@ -20,7 +20,13 @@ const FrontmatterSchema = z.object({
   /** 一覧に出す本文の冒頭。ページの説明 (description) にも使う */
   summary: z.string().min(1),
   /** 公開日 (YYYY-MM-DD)。一覧はこの新しい順 */
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    // 2026-13-01 や 2026-02-31 のような、実在しない日を止める (サイトマップの日付が壊れるため)
+    .refine(d => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d, {
+      message: '実在する日付で書く',
+    }),
   type: z.enum(Object.keys(UPDATE_TYPES) as [UpdateType, ...UpdateType[]]),
 });
 

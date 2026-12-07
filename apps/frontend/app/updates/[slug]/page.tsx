@@ -8,8 +8,9 @@ import { UpdateTypeBadge } from '@/components/molecules/updates/UpdateTypeBadge'
 import { generateContentMetadata } from '@/lib/metadata';
 import { loadUpdate, loadUpdates } from '@/lib/updates/posts';
 import { formatUpdateDate } from '@/lib/updates/types';
+import type { PageProps } from '@/types/page-props';
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = PageProps<{ slug: string }>;
 
 // ファイルの無い slug は作らず 404 にする
 export const dynamicParams = false;
