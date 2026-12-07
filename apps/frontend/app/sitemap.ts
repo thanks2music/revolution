@@ -28,6 +28,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { MetadataRoute } from 'next';
 import { SITE_INDEXABLE, siteConfig } from '@/lib/metadata';
+import { loadUpdates } from '@/lib/updates/posts';
 import { getEventTypeUrl, getEventUrl, getOccurrenceUrl } from '@/lib/event/event-url';
 import { listEventParams } from '@/lib/event/queries';
 import { getAllArticles, getArticleUrl } from '@/lib/mdx/articles';
@@ -221,6 +222,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/privacy`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
     { url: `${baseUrl}/terms`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
     { url: `${baseUrl}/guidelines`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/updates`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.4 },
+    // アップデート情報はリポジトリの MDX なので、壊れていればビルドで止まる (記事のように握りつぶさない)
+    ...loadUpdates().map((post) => ({
+      url: `${baseUrl}/updates/${post.slug}`,
+      lastModified: new Date(post.date),
+      changeFrequency: 'yearly' as const,
+      priority: 0.3,
+    })),
   ];
 
   return [...staticPages, ...buildArticlePages(baseUrl), ...(await buildS2Pages(baseUrl))];
