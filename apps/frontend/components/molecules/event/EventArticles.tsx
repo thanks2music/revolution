@@ -31,7 +31,7 @@ export function EventLatestArticle({ article }: { article: ArticleIndexItem }) {
     <Link
       href={getArticleUrl(article)}
       data-testid="event-latest-article"
-      className="group mb-6 flex flex-col gap-2 rounded-xl border border-(--line-soft) bg-bg-elevated p-4 transition-colors hover:border-(--line-strong) focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500"
+      className="group flex flex-col gap-2 rounded-xl border border-(--line-soft) bg-bg-elevated p-4 transition-colors hover:border-(--line-strong) focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500"
     >
       <span className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-bold text-primary-700">

@@ -185,7 +185,7 @@ export default async function EventPage(props: EventPageProps) {
             </div>
           )}
           {event.description && (
-            <p className={`text-ink-body ${latestArticle ? '' : 'mt-4'}`}>{event.description}</p>
+            <p className={`text-ink-body ${latestArticle ? 'mt-6' : 'mt-4'}`}>{event.description}</p>
           )}
         </header>
 
