@@ -54,7 +54,12 @@ export function loadUpdates(): UpdatePost[] {
   if (!dir) throw new Error('content/updates が見つかりません');
   const posts = fs
     .readdirSync(dir)
-    .filter(file => file.endsWith('.mdx'))
+    .filter(file => !file.startsWith('.'))
+    .map(file => {
+      // 拡張子の間違い (.md・.MDX) で記事が黙って消えないよう、.mdx 以外はビルドを止める
+      if (!file.endsWith('.mdx')) throw new Error(`content/updates は .mdx だけを置く: ${file}`);
+      return file;
+    })
     .map(file =>
       parseUpdatePost(
         path.basename(file, '.mdx'),

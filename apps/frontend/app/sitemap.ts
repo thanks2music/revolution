@@ -210,7 +210,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const baseUrl = siteConfig.url;
 
-  // 静的ページ。取得に失敗する余地が無いので try/catch を持たない。
+  // 静的ページ。try/catch を持たない。アップデート情報 (`loadUpdates`) はファイルを読み、
+  // 壊れた MDX ではわざと throw してビルドを止めるので、ここで握りつぶさない。
   // `/titles` / `/events` の一覧ページは中身が DB 由来でも**ページ自体は常に
   // 存在する** (0 件でも空状態を描く) のでここに置く。
   const staticPages: MetadataRoute.Sitemap = [
