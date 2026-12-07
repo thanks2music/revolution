@@ -121,6 +121,39 @@ CREATE TRIGGER "trg_event_comment_likes_delta"
 --> statement-breakpoint
 
 -- ───────────────────────────────────────────────
+-- 関数の中で使う小さな部品 (private。外からは呼べない)
+-- ───────────────────────────────────────────────
+
+-- 書いた人の表示名。表示名が空なら ID 名。退会した会員は null (画面は「退会済みユーザー」)
+CREATE FUNCTION private.event_comment_author_name(p_display_name text, p_username text, p_withdrawn_at timestamptz)
+RETURNS text
+IMMUTABLE
+SET search_path = ''
+LANGUAGE sql
+AS $$
+  SELECT CASE WHEN p_withdrawn_at IS NULL THEN coalesce(nullif(p_display_name, ''), p_username) END;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION private.event_comment_author_name(text, text, timestamptz) FROM public;
+--> statement-breakpoint
+
+-- 企画のページの URL の種別 (書いた・直した・消した・非表示にした後に、ページを作り直すため)
+CREATE FUNCTION private.event_category_slug(p_event_id bigint)
+RETURNS text
+STABLE
+SET search_path = ''
+LANGUAGE sql
+AS $$
+  SELECT cat.slug
+  FROM public.events e
+  JOIN public.categories cat ON cat.id = e.primary_category_id
+  WHERE e.id = p_event_id;
+$$;
+--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION private.event_category_slug(bigint) FROM public;
+--> statement-breakpoint
+
+-- ───────────────────────────────────────────────
 -- 書く・返信する
 -- ───────────────────────────────────────────────
 
@@ -131,6 +164,7 @@ CREATE TRIGGER "trg_event_comment_likes_delta"
 --   not_found    企画が無い。返信先が無い・消された・非表示・返信 (返信には返信できない)・別の企画
 --   too_soon     前の投稿から 30 秒たっていない (retry_after_seconds = あと何秒)
 --   daily_limit  今日 (日本時間) はもう 100 件書いた
+-- created の時だけ、企画の URL の種別 (category_slug) と、書いた本人の表示 (author_*) を返す
 -- 会員の行を FOR UPDATE で押さえてから数える (同時に送っても上限と間隔を超えない)
 CREATE FUNCTION public.create_event_comment(
   p_profile_id uuid,
@@ -138,7 +172,17 @@ CREATE FUNCTION public.create_event_comment(
   p_parent_id bigint,
   p_body text
 )
-RETURNS TABLE (result text, comment_id bigint, retry_after_seconds integer, reached_daily_limit boolean)
+RETURNS TABLE (
+  result text,
+  comment_id bigint,
+  retry_after_seconds integer,
+  reached_daily_limit boolean,
+  category_slug text,
+  author_name text,
+  author_username text,
+  author_avatar_key text,
+  author_public_profile boolean
+)
 SECURITY DEFINER
 SET search_path = ''
 LANGUAGE plpgsql
@@ -150,7 +194,7 @@ DECLARE
   v_id bigint;
 BEGIN
   IF p_body IS NULL OR btrim(p_body, E' \t\n\r　') = '' OR char_length(p_body) > 300 THEN
-    RETURN QUERY SELECT 'invalid_body'::text, NULL::bigint, NULL::integer, false;
+    RETURN QUERY SELECT 'invalid_body'::text, NULL::bigint, NULL::integer, false, NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
 
@@ -158,12 +202,12 @@ BEGIN
   WHERE pr.id = p_profile_id AND pr.withdrawn_at IS NULL AND pr.username IS NOT NULL
   FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'not_member'::text, NULL::bigint, NULL::integer, false;
+    RETURN QUERY SELECT 'not_member'::text, NULL::bigint, NULL::integer, false, NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM public.events e WHERE e.id = p_event_id) THEN
-    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::integer, false;
+    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::integer, false, NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
   IF p_parent_id IS NOT NULL AND NOT EXISTS (
@@ -174,7 +218,7 @@ BEGIN
       AND pc.deleted_at IS NULL
       AND pc.hidden_at IS NULL
   ) THEN
-    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::integer, false;
+    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::integer, false, NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
 
@@ -184,7 +228,8 @@ BEGIN
       'too_soon'::text,
       NULL::bigint,
       greatest(1, ceil(extract(epoch FROM (v_last + interval '30 seconds' - now()))))::integer,
-      false;
+      false,
+      NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
 
@@ -193,7 +238,7 @@ BEGIN
   WHERE c.profile_id = p_profile_id
     AND c.created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo');
   IF v_today >= 100 THEN
-    RETURN QUERY SELECT 'daily_limit'::text, NULL::bigint, NULL::integer, false;
+    RETURN QUERY SELECT 'daily_limit'::text, NULL::bigint, NULL::integer, false, NULL::text, NULL::text, NULL::text, NULL::text, false;
     RETURN;
   END IF;
 
@@ -201,7 +246,19 @@ BEGIN
   VALUES (p_event_id, p_profile_id, p_parent_id, p_body)
   RETURNING id INTO v_id;
 
-  RETURN QUERY SELECT 'created'::text, v_id, NULL::integer, v_today + 1 = 100;
+  -- 書いた本人の表示 (書いた直後の画面に足すため。会員の行は上で押さえてある)
+  RETURN QUERY SELECT
+    'created'::text,
+    v_id,
+    NULL::integer,
+    v_today + 1 = 100,
+    private.event_category_slug(p_event_id),
+    private.event_comment_author_name(pr.display_name, pr.username, pr.withdrawn_at),
+    pr.username,
+    pr.avatar_public_key,
+    pr.published_review_count > 0
+  FROM public.profiles pr
+  WHERE pr.id = p_profile_id;
 END;
 $$;
 --> statement-breakpoint
@@ -211,9 +268,9 @@ $$;
 -- ───────────────────────────────────────────────
 
 -- 直せるのは、消していない・非表示でない、本人のコメント。期限は無い。本文が同じなら、編集済みにしない。
--- 結果: updated / invalid_body / not_found。event_id = 企画 (ページを作り直すため。not_found の時は null)
+-- 結果: updated / invalid_body / not_found。event_id と category_slug = 企画と URL の種別 (ページを作り直すため。not_found の時は null)
 CREATE FUNCTION public.edit_event_comment(p_profile_id uuid, p_comment_id bigint, p_body text)
-RETURNS TABLE (result text, event_id bigint)
+RETURNS TABLE (result text, event_id bigint, category_slug text)
 SECURITY DEFINER
 SET search_path = ''
 LANGUAGE plpgsql
@@ -224,7 +281,7 @@ DECLARE
   v_body text;
 BEGIN
   IF p_body IS NULL OR btrim(p_body, E' \t\n\r　') = '' OR char_length(p_body) > 300 THEN
-    RETURN QUERY SELECT 'invalid_body'::text, NULL::bigint;
+    RETURN QUERY SELECT 'invalid_body'::text, NULL::bigint, NULL::text;
     RETURN;
   END IF;
   SELECT c.event_id, c.body INTO v_event, v_body
@@ -232,21 +289,21 @@ BEGIN
   WHERE c.id = p_comment_id AND c.profile_id = p_profile_id AND c.deleted_at IS NULL AND c.hidden_at IS NULL
   FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'not_found'::text, NULL::bigint;
+    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::text;
     RETURN;
   END IF;
   IF v_body IS DISTINCT FROM p_body THEN
     UPDATE public.event_comments c SET body = p_body, edited_at = now() WHERE c.id = p_comment_id;
   END IF;
-  RETURN QUERY SELECT 'updated'::text, v_event;
+  RETURN QUERY SELECT 'updated'::text, v_event, private.event_category_slug(v_event);
 END;
 $$;
 --> statement-breakpoint
 
 -- 消すのは本人だけ (非表示のコメントも消せる)。行は残し、deleted_at を入れる。
--- 結果: deleted / not_found (無い・本人のでない・もう消した)。event_id = 企画 (not_found の時は null)
+-- 結果: deleted / not_found (無い・本人のでない・もう消した)。event_id と category_slug = 企画と URL の種別 (not_found の時は null)
 CREATE FUNCTION public.delete_event_comment(p_profile_id uuid, p_comment_id bigint)
-RETURNS TABLE (result text, event_id bigint)
+RETURNS TABLE (result text, event_id bigint, category_slug text)
 SECURITY DEFINER
 SET search_path = ''
 LANGUAGE plpgsql
@@ -260,9 +317,9 @@ BEGIN
   WHERE c.id = p_comment_id AND c.profile_id = p_profile_id AND c.deleted_at IS NULL
   RETURNING c.event_id INTO v_event;
   IF FOUND THEN
-    RETURN QUERY SELECT 'deleted'::text, v_event;
+    RETURN QUERY SELECT 'deleted'::text, v_event, private.event_category_slug(v_event);
   ELSE
-    RETURN QUERY SELECT 'not_found'::text, NULL::bigint;
+    RETURN QUERY SELECT 'not_found'::text, NULL::bigint, NULL::text;
   END IF;
 END;
 $$;
@@ -322,14 +379,14 @@ $$;
 -- 受けるのは、消されていない・非表示でない、本人以外のコメント。同じ人の未処理の通報が既にあれば何もしない。
 -- 結果: accepted (新しく入った。Slack で知らせる) / duplicate / not_found。
 -- auto_hidden = この通報で、異なる会員 3 人の未処理の通報がそろい、自動で非表示にした
--- event_id = 企画 (自動で非表示にした時に、ページを作り直すため。not_found の時は null)
+-- event_id = 企画 (not_found の時は null)。category_slug = URL の種別 (自動で非表示にした時だけ。ページを作り直すため)
 CREATE FUNCTION public.submit_event_comment_report(
   p_comment_id bigint,
   p_reason_code text,
   p_reporter_profile_id uuid,
   p_reporter_device_id uuid
 )
-RETURNS TABLE (result text, auto_hidden boolean, event_id bigint)
+RETURNS TABLE (result text, auto_hidden boolean, event_id bigint, category_slug text)
 SECURITY DEFINER
 SET search_path = ''
 LANGUAGE plpgsql
@@ -352,7 +409,7 @@ BEGIN
     AND c.profile_id IS DISTINCT FROM p_reporter_profile_id
   FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'not_found'::text, false, NULL::bigint;
+    RETURN QUERY SELECT 'not_found'::text, false, NULL::bigint, NULL::text;
     RETURN;
   END IF;
 
@@ -361,7 +418,7 @@ BEGIN
   ON CONFLICT DO NOTHING;
   GET DIAGNOSTICS v_rows = ROW_COUNT;
   IF v_rows = 0 THEN
-    RETURN QUERY SELECT 'duplicate'::text, false, v_event;
+    RETURN QUERY SELECT 'duplicate'::text, false, v_event, NULL::text;
     RETURN;
   END IF;
 
@@ -373,12 +430,12 @@ BEGIN
       UPDATE public.event_comments c
       SET hidden_at = now(), hidden_reason = 'auto'
       WHERE c.id = p_comment_id;
-      RETURN QUERY SELECT 'accepted'::text, true, v_event;
+      RETURN QUERY SELECT 'accepted'::text, true, v_event, private.event_category_slug(v_event);
       RETURN;
     END IF;
   END IF;
 
-  RETURN QUERY SELECT 'accepted'::text, false, v_event;
+  RETURN QUERY SELECT 'accepted'::text, false, v_event, NULL::text;
 END;
 $$;
 --> statement-breakpoint
@@ -431,7 +488,7 @@ AS $$
     t.visible AND t.edited_at IS NOT NULL,
     CASE WHEN t.visible THEN t.like_count ELSE 0 END,
     t.replies,
-    CASE WHEN t.visible AND p.withdrawn_at IS NULL THEN coalesce(nullif(p.display_name, ''), p.username) END,
+    CASE WHEN t.visible THEN private.event_comment_author_name(p.display_name, p.username, p.withdrawn_at) END,
     CASE WHEN t.visible AND p.withdrawn_at IS NULL THEN p.username END,
     CASE WHEN t.visible AND p.withdrawn_at IS NULL THEN p.avatar_public_key END,
     t.visible AND p.withdrawn_at IS NULL AND p.published_review_count > 0,
@@ -475,7 +532,7 @@ AS $$
     r.created_at,
     r.edited_at IS NOT NULL,
     r.like_count,
-    CASE WHEN p.withdrawn_at IS NULL THEN coalesce(nullif(p.display_name, ''), p.username) END,
+    private.event_comment_author_name(p.display_name, p.username, p.withdrawn_at),
     CASE WHEN p.withdrawn_at IS NULL THEN p.username END,
     CASE WHEN p.withdrawn_at IS NULL THEN p.avatar_public_key END,
     p.withdrawn_at IS NULL AND p.published_review_count > 0
@@ -582,7 +639,7 @@ AS $$
     e.id,
     e.name,
     cat.slug,
-    CASE WHEN pp.withdrawn_at IS NULL THEN coalesce(nullif(pp.display_name, ''), pp.username) END,
+    private.event_comment_author_name(pp.display_name, pp.username, pp.withdrawn_at),
     (count(*) OVER ())::integer
   FROM public.event_comments c
   JOIN public.events e ON e.id = c.event_id
@@ -606,7 +663,7 @@ LANGUAGE sql
 AS $$
   SELECT
     c.id,
-    CASE WHEN p.withdrawn_at IS NULL THEN coalesce(nullif(p.display_name, ''), p.username) END,
+    private.event_comment_author_name(p.display_name, p.username, p.withdrawn_at),
     e.name,
     c.body,
     c.parent_id IS NOT NULL

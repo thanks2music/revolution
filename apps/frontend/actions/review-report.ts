@@ -17,9 +17,8 @@ import * as Sentry from '@sentry/nextjs';
 import { after } from 'next/server';
 import { z } from 'zod';
 
-import { getCurrentMember } from '@/lib/auth/member';
 import { getReviewNotifier } from '@/lib/reviews/notifier';
-import { reporterDeviceId } from '@/lib/reviews/reporter-device';
+import { currentReporter } from '@/lib/reviews/reporter-device';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   notifyAboutReview,
@@ -94,10 +93,7 @@ async function submitReport(
     const db = createAdminClient();
     if (!db) throw new Error('SUPABASE_SECRET_KEY is not set');
 
-    const member = await getCurrentMember();
-    const reporter = member.ok
-      ? { profileId: member.profileId, deviceId: null }
-      : { profileId: null, deviceId: await reporterDeviceId() };
+    const reporter = await currentReporter();
 
     const { data, error } = await db.rpc(target.fn, {
       p_review_id: reviewId,

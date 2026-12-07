@@ -84,7 +84,7 @@ const MyRowSchema = z.object({
   total_count: z.number(),
 });
 
-function toAuthor(row: {
+export function toAuthor(row: {
   author_name: string | null;
   author_username: string | null;
   author_avatar_key: string | null;

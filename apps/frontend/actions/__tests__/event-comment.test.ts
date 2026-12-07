@@ -35,38 +35,14 @@ jest.mock('next/headers', () => ({ cookies: jest.fn(async () => cookieStore) }))
 
 const adminRpc = jest.fn();
 const publicRpc = jest.fn();
-/** from(table).select().eq().single() / maybeSingle() の偽物。表ごとに返す行を決める */
-const rowsByTable: Record<string, unknown> = {};
-/** 表ごとに読み取りのエラーを返す (single だけ) */
-const errorsByTable: Record<string, unknown> = {};
-function fakeFrom(table: string) {
-  const builder: Record<string, unknown> = {};
-  builder.select = () => builder;
-  builder.eq = () => builder;
-  builder.single = async () =>
-    errorsByTable[table]
-      ? { data: null, error: errorsByTable[table] }
-      : { data: rowsByTable[table], error: null };
-  builder.maybeSingle = async () => ({ data: rowsByTable[table] ?? null, error: null });
-  return builder;
-}
-
 const MEMBER = { ok: true, profileId: 'profile-1' } as const;
 const GUEST = { ok: false, reason: 'unauthenticated' } as const;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (createAdminClient as jest.Mock).mockReturnValue({ rpc: adminRpc, from: fakeFrom });
-  (createPublicClient as jest.Mock).mockReturnValue({ rpc: publicRpc, from: fakeFrom });
+  (createAdminClient as jest.Mock).mockReturnValue({ rpc: adminRpc });
+  (createPublicClient as jest.Mock).mockReturnValue({ rpc: publicRpc });
   (getCurrentMember as jest.Mock).mockResolvedValue(MEMBER);
-  rowsByTable.profiles = {
-    display_name: 'あにめ花子',
-    username: 'hanako',
-    avatar_public_key: null,
-    published_review_count: 0,
-  };
-  rowsByTable.events = { primaryCategory: { slug: 'collabo-cafe' } };
-  delete errorsByTable.profiles;
   cookieStore.get.mockReturnValue(undefined);
 });
 
@@ -77,6 +53,11 @@ const created = (overrides: Record<string, unknown> = {}) => ({
       comment_id: 5,
       retry_after_seconds: null,
       reached_daily_limit: false,
+      category_slug: 'collabo-cafe',
+      author_name: 'あにめ花子',
+      author_username: 'hanako',
+      author_avatar_key: null,
+      author_public_profile: false,
       ...overrides,
     },
   ],
@@ -197,21 +178,14 @@ describe('postEventComment', () => {
     await expect(postEventComment({ eventId: 11, body: 'a' })).resolves.toMatchObject({ ok: true });
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
-
-  it('書いた後に本人の名前を読めなくても、成功として返す (送り直すと二重になるため)', async () => {
-    adminRpc.mockResolvedValue(created());
-    errorsByTable.profiles = { code: 'XX000', message: 'down' };
-    await expect(postEventComment({ eventId: 11, body: 'a' })).resolves.toMatchObject({
-      ok: true,
-      comment: { id: 5, author: { name: null, username: null, hasPublicProfile: false } },
-    });
-    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('editEventComment / deleteEventComment', () => {
   it('直したら、整えた本文を返して企画のページを作り直す', async () => {
-    adminRpc.mockResolvedValue({ data: [{ result: 'updated', event_id: 11 }], error: null });
+    adminRpc.mockResolvedValue({
+      data: [{ result: 'updated', event_id: 11, category_slug: 'collabo-cafe' }],
+      error: null,
+    });
     await expect(editEventComment(5, ' 直した ')).resolves.toEqual({ ok: true, body: '直した' });
     expect(adminRpc).toHaveBeenCalledWith('edit_event_comment', {
       p_profile_id: 'profile-1',
@@ -230,7 +204,10 @@ describe('editEventComment / deleteEventComment', () => {
   });
 
   it('消したら、企画のページを作り直す', async () => {
-    adminRpc.mockResolvedValue({ data: [{ result: 'deleted', event_id: 11 }], error: null });
+    adminRpc.mockResolvedValue({
+      data: [{ result: 'deleted', event_id: 11, category_slug: 'collabo-cafe' }],
+      error: null,
+    });
     await expect(deleteEventComment(5)).resolves.toEqual({ ok: true });
     expect(revalidatePath).toHaveBeenCalledWith('/collabo-cafe/11');
   });
@@ -288,7 +265,9 @@ describe('reportEventComment', () => {
 
   it('自動で非表示にした時は、知らせに書き、企画のページを作り直す', async () => {
     adminRpc.mockResolvedValue({
-      data: [{ result: 'accepted', auto_hidden: true, event_id: 11 }],
+      data: [
+        { result: 'accepted', auto_hidden: true, event_id: 11, category_slug: 'collabo-cafe' },
+      ],
       error: null,
     });
     await reportEventComment(5, 'abuse');

@@ -24,7 +24,6 @@ import { z } from 'zod';
 import { getCurrentMember, memberRedirect } from '@/lib/auth/member';
 import {
   emptyEventCommentViewerState,
-  type EventCommentAuthor,
   type EventCommentPage,
   type EventCommentReply,
   type EventCommentViewerState,
@@ -36,11 +35,11 @@ import {
   fetchEventComments,
   fetchEventCommentViewerState,
   fetchMyEventComments,
+  toAuthor,
 } from '@/lib/event/comments';
-import { PRIMARY_CATEGORY_EMBED } from '@/lib/event/contracts';
 import { getEventUrl } from '@/lib/event/event-url';
 import { getReviewNotifier } from '@/lib/reviews/notifier';
-import { reporterDeviceId } from '@/lib/reviews/reporter-device';
+import { currentReporter } from '@/lib/reviews/reporter-device';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createPublicClient } from '@/lib/supabase/public';
 import { notifyAboutEventComment } from '@revolution/reviews/notifications';
@@ -54,7 +53,13 @@ import {
 const FAILED = '送れませんでした。時間をおいて、もう一度お試しください';
 const NOT_FOUND = 'このコメントは見つかりません (消されたか、表示をやめた可能性があります)';
 
+const LOAD_INVALID = '読み込めませんでした';
+const LOAD_FAILED = '読み込めませんでした。時間をおいて、もう一度お試しください';
+
 const IdSchema = z.number().int().positive();
+
+/** 直す・消す・通報の関数が返す行 (企画と URL の種別は、ページを作り直すため) */
+type EventRow = { result: string; event_id: number | null; category_slug: string | null };
 
 /**
  * 一覧の読み飛ばす件数。上限は 1 つの企画で現実にありうる数より十分に大きく、DB の integer に収まる値
@@ -100,54 +105,19 @@ function adminClient(): SupabaseClient {
 }
 
 /**
- * 企画のページを作り直す (URL の種別を読んでから)。失敗しても操作は成功として返す (Sentry に残す。
+ * 企画のページを作り直す (URL の種別は、DB の関数が返す)。失敗しても操作は成功として返す (Sentry に残す。
  * ページは 2 分ごとに作り直る)
  */
-async function revalidateEventPage(eventId: number, action: string): Promise<void> {
+function revalidateEventPage(
+  eventId: number | null,
+  categorySlug: string | null,
+  action: string
+): void {
+  if (eventId === null || !categorySlug) return;
   try {
-    const { data, error } = await createPublicClient()
-      .from('events')
-      .select(PRIMARY_CATEGORY_EMBED)
-      .eq('id', eventId)
-      .maybeSingle();
-    if (error) throw error;
-    const slug = (data as { primaryCategory: { slug: string } | null } | null)?.primaryCategory
-      ?.slug;
-    if (slug) revalidatePath(getEventUrl({ id: eventId, primaryCategory: { slug } }));
+    revalidatePath(getEventUrl({ id: eventId, primaryCategory: { slug: categorySlug } }));
   } catch (error) {
     Sentry.captureException(error, { tags: { action, part: 'revalidate' } });
-  }
-}
-
-/** 書いた本人の表示 (書いた直後の画面に足すため) */
-async function ownAuthor(db: SupabaseClient, profileId: string): Promise<EventCommentAuthor> {
-  const { data, error } = await db
-    .from('profiles')
-    .select('display_name, username, avatar_public_key, published_review_count')
-    .eq('id', profileId)
-    .single();
-  if (error) throw error;
-  return {
-    name: (data.display_name as string | null) || (data.username as string | null),
-    username: data.username as string | null,
-    avatarKey: data.avatar_public_key as string | null,
-    hasPublicProfile: (data.published_review_count as number) > 0,
-  };
-}
-
-/**
- * 書いた直後の表示用。コメントはもう保存されているので、読み取りに失敗しても「送れませんでした」にしない
- * (送り直すと二重に投稿される)。名前の無い表示で返し、次の読み込みで正しい名前になる
- */
-async function ownAuthorOrAnonymous(
-  db: SupabaseClient,
-  profileId: string
-): Promise<EventCommentAuthor> {
-  try {
-    return await ownAuthor(db, profileId);
-  } catch (error) {
-    Sentry.captureException(error, { tags: { action: 'postEventComment', part: 'author' } });
-    return { name: null, username: null, avatarKey: null, hasPublicProfile: false };
   }
 }
 
@@ -186,6 +156,11 @@ export async function postEventComment(input: {
         comment_id: number | null;
         retry_after_seconds: number | null;
         reached_daily_limit: boolean;
+        category_slug: string | null;
+        author_name: string | null;
+        author_username: string | null;
+        author_avatar_key: string | null;
+        author_public_profile: boolean;
       }>
     )[0];
 
@@ -220,7 +195,7 @@ export async function postEventComment(input: {
     }
 
     const commentId = row.comment_id!;
-    await revalidateEventPage(input.eventId, 'postEventComment');
+    revalidateEventPage(input.eventId, row.category_slug, 'postEventComment');
     if (row.reached_daily_limit) {
       after(() =>
         notifyAboutEventComment({ notifier: getReviewNotifier(), db }, commentId, comment => ({
@@ -239,7 +214,7 @@ export async function postEventComment(input: {
         createdAt: new Date().toISOString(),
         edited: false,
         likeCount: 0,
-        author: await ownAuthorOrAnonymous(db, member.profileId),
+        author: toAuthor(row),
       },
     };
   } catch (error) {
@@ -266,11 +241,11 @@ export async function editEventComment(
       p_body: body.data,
     });
     if (error) throw error;
-    const row = (data as Array<{ result: string; event_id: number | null }>)[0];
+    const row = (data as Array<EventRow>)[0];
     if (row?.result === 'invalid_body') return { ok: false, error: 'コメントを入力してください' };
     if (row?.result !== 'updated') return { ok: false, error: NOT_FOUND };
 
-    await revalidateEventPage(row.event_id!, 'editEventComment');
+    revalidateEventPage(row.event_id, row.category_slug, 'editEventComment');
     return { ok: true, body: body.data };
   } catch (error) {
     Sentry.captureException(error, { tags: { action: 'editEventComment' } });
@@ -290,10 +265,10 @@ export async function deleteEventComment(commentId: number): Promise<SimpleResul
       p_comment_id: commentId,
     });
     if (error) throw error;
-    const row = (data as Array<{ result: string; event_id: number | null }>)[0];
+    const row = (data as Array<EventRow>)[0];
     if (row?.result !== 'deleted') return { ok: false, error: NOT_FOUND };
 
-    await revalidateEventPage(row.event_id!, 'deleteEventComment');
+    revalidateEventPage(row.event_id, row.category_slug, 'deleteEventComment');
     return { ok: true };
   } catch (error) {
     Sentry.captureException(error, { tags: { action: 'deleteEventComment' } });
@@ -343,10 +318,7 @@ export async function reportEventComment(
   }
   try {
     const db = adminClient();
-    const member = await getCurrentMember();
-    const reporter = member.ok
-      ? { profileId: member.profileId, deviceId: null }
-      : { profileId: null, deviceId: await reporterDeviceId() };
+    const reporter = await currentReporter();
 
     const { data, error } = await db.rpc('submit_event_comment_report', {
       p_comment_id: commentId,
@@ -355,9 +327,7 @@ export async function reportEventComment(
       p_reporter_device_id: reporter.deviceId,
     });
     if (error) throw error;
-    const row = (
-      data as Array<{ result: string; auto_hidden: boolean; event_id: number | null }>
-    )[0];
+    const row = (data as Array<EventRow & { auto_hidden: boolean }>)[0];
     if (row?.result === 'not_found') {
       return {
         ok: false,
@@ -373,9 +343,8 @@ export async function reportEventComment(
           autoHidden: row.auto_hidden,
         }))
       );
-      if (row.auto_hidden && row.event_id !== null) {
-        await revalidateEventPage(row.event_id, 'reportEventComment');
-      }
+      if (row.auto_hidden)
+        revalidateEventPage(row.event_id, row.category_slug, 'reportEventComment');
     }
     return { ok: true };
   } catch (error) {
@@ -396,7 +365,7 @@ export async function loadEventComments(
     !parsedSort.success ||
     !OffsetSchema.safeParse(offset).success
   ) {
-    return { ok: false, error: '読み込めませんでした' };
+    return { ok: false, error: LOAD_INVALID };
   }
   try {
     return {
@@ -405,7 +374,7 @@ export async function loadEventComments(
     };
   } catch (error) {
     Sentry.captureException(error, { tags: { action: 'loadEventComments' } });
-    return { ok: false, error: '読み込めませんでした。時間をおいて、もう一度お試しください' };
+    return { ok: false, error: LOAD_FAILED };
   }
 }
 
@@ -413,7 +382,7 @@ export async function loadEventComments(
 export async function loadEventCommentReplies(
   parentId: number
 ): Promise<LoadResult<EventCommentReply[]>> {
-  if (!IdSchema.safeParse(parentId).success) return { ok: false, error: '読み込めませんでした' };
+  if (!IdSchema.safeParse(parentId).success) return { ok: false, error: LOAD_INVALID };
   try {
     return {
       ok: true,
@@ -421,7 +390,7 @@ export async function loadEventCommentReplies(
     };
   } catch (error) {
     Sentry.captureException(error, { tags: { action: 'loadEventCommentReplies' } });
-    return { ok: false, error: '読み込めませんでした。時間をおいて、もう一度お試しください' };
+    return { ok: false, error: LOAD_FAILED };
   }
 }
 
@@ -448,14 +417,13 @@ export async function getEventCommentViewerState(
 export async function loadMyEventComments(
   offset: number
 ): Promise<LoadResult<MyEventCommentPage> | NeedsMember> {
-  if (!OffsetSchema.safeParse(offset).success)
-    return { ok: false, error: '読み込めませんでした' };
+  if (!OffsetSchema.safeParse(offset).success) return { ok: false, error: LOAD_INVALID };
   try {
     const member = await requireMember();
     if (!member.ok) return member;
     return { ok: true, data: await fetchMyEventComments(adminClient(), member.profileId, offset) };
   } catch (error) {
     Sentry.captureException(error, { tags: { action: 'loadMyEventComments' } });
-    return { ok: false, error: '読み込めませんでした。時間をおいて、もう一度お試しください' };
+    return { ok: false, error: LOAD_FAILED };
   }
 }

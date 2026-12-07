@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
 
 import {
+  fetchEventCommentCount,
   fetchEventComments,
   fetchEventCommentViewerState,
   fetchMyEventComments,
@@ -72,6 +73,10 @@ describe('企画のコメント', () => {
     comment_id: number | null;
     retry_after_seconds: number | null;
     reached_daily_limit: boolean;
+    category_slug: string | null;
+    author_name: string | null;
+    author_username: string | null;
+    author_public_profile: boolean;
   };
 
   /** 書く。続けて書けるよう、書いた後に時刻を間隔より前へずらす (keepInterval で、ずらさない) */
@@ -137,12 +142,9 @@ describe('企画のコメント', () => {
     return rows as Array<{ id: number; parent_id: number; body: string }>;
   }
 
-  async function count(eventId: number) {
-    const { data: value, error } = await anonClient().rpc('count_event_comments', {
-      p_event_id: eventId,
-    });
-    if (error) throw error;
-    return value as number;
+  /** 見出しの件数 (画面と同じく、公開のクライアントで lib の関数から読む) */
+  function count(eventId: number) {
+    return fetchEventCommentCount(anonClient(), eventId);
   }
 
   async function report(commentId: number, reporter: { profileId?: string; deviceId?: string }) {
@@ -154,8 +156,10 @@ describe('企画のコメント', () => {
     });
     if (error) throw error;
     const row = (
-      rows as Array<{ result: string; auto_hidden: boolean; event_id: number | null }>
+      rows as Array<{ result: string; auto_hidden: boolean; category_slug: string | null }>
     )[0];
+    // 種別は、自動で非表示にした時だけ返る (ページを作り直すため)
+    expect(row.category_slug !== null).toBe(row.auto_hidden);
     return { result: row.result, auto_hidden: row.auto_hidden };
   }
 
@@ -165,7 +169,9 @@ describe('企画のコメント', () => {
       p_comment_id: commentId,
     });
     if (error) throw error;
-    return (rows as Array<{ result: string; event_id: number | null }>)[0];
+    return (
+      rows as Array<{ result: string; event_id: number | null; category_slug: string | null }>
+    )[0];
   }
 
   async function like(member: TestMember, commentId: number, liked = true) {
@@ -180,9 +186,16 @@ describe('企画のコメント', () => {
 
   describe('書く', () => {
     it('書いたコメントを、ログインしていない人も読める。会員の ID は返さない', async () => {
-      const { id: eventId } = await event();
+      const { id: eventId, categorySlug } = await event();
       const member = await data.createMember();
-      await created(member, eventId, '  開催が楽しみです  '.trim());
+      // 書いた時に、ページを作り直すための種別と、画面に足すための本人の表示を返す
+      expect(await write(member, eventId, '開催が楽しみです')).toMatchObject({
+        result: 'created',
+        category_slug: categorySlug,
+        author_name: member.username,
+        author_username: member.username,
+        author_public_profile: false,
+      });
 
       const rows = await list(eventId);
       expect(rows).toHaveLength(1);
@@ -308,14 +321,18 @@ describe('企画のコメント', () => {
 
   describe('消す・直す・非表示', () => {
     it('返信が残っているコメントは、消しても置き換えの行だけを返す (本文・書いた人は返さない)', async () => {
-      const { id: eventId } = await event();
+      const { id: eventId, categorySlug } = await event();
       const member = await data.createMember();
       const withReply = await created(member, eventId, '返信のある親');
       await created(await data.createMember(), eventId, '返信', withReply);
       const alone = await created(member, eventId, '返信の無いコメント');
 
       for (const id of [withReply, alone]) {
-        expect(await remove(member, id)).toEqual({ result: 'deleted', event_id: eventId });
+        expect(await remove(member, id)).toEqual({
+          result: 'deleted',
+          event_id: eventId,
+          category_slug: categorySlug,
+        });
       }
 
       const rows = await list(eventId);
@@ -335,7 +352,7 @@ describe('企画のコメント', () => {
     });
 
     it('消せる・直せるのは本人だけ。非表示のコメントは直せない (消すことはできる)', async () => {
-      const { id: eventId } = await event();
+      const { id: eventId, categorySlug } = await event();
       const author = await data.createMember();
       const other = await data.createMember();
       const id = await created(author, eventId, 'はじめの文');
@@ -347,12 +364,19 @@ describe('企画のコメント', () => {
           p_body: body,
         });
         if (error) throw error;
-        return (rows as Array<{ result: string; event_id: number | null }>)[0];
+        return (
+          rows as Array<{ result: string; event_id: number | null; category_slug: string | null }>
+        )[0];
       };
-      expect(await edit(other, '他人が直す')).toEqual({ result: 'not_found', event_id: null });
-      expect(await remove(other, id)).toEqual({ result: 'not_found', event_id: null });
+      const notFound = { result: 'not_found', event_id: null, category_slug: null };
+      expect(await edit(other, '他人が直す')).toEqual(notFound);
+      expect(await remove(other, id)).toEqual(notFound);
 
-      expect(await edit(author, 'はじめの文')).toEqual({ result: 'updated', event_id: eventId });
+      expect(await edit(author, 'はじめの文')).toEqual({
+        result: 'updated',
+        event_id: eventId,
+        category_slug: categorySlug,
+      });
       expect((await list(eventId))[0].edited).toBe(false);
       expect((await edit(author, '直した文')).result).toBe('updated');
       expect((await list(eventId))[0]).toMatchObject({ body: '直した文', edited: true });
@@ -362,7 +386,11 @@ describe('企画のコメント', () => {
 
       await sql`UPDATE public.event_comments SET hidden_at = now(), hidden_reason = 'boss' WHERE id = ${id}`;
       expect((await edit(author, '非表示を直す')).result).toBe('not_found');
-      expect(await remove(author, id)).toEqual({ result: 'deleted', event_id: eventId });
+      expect(await remove(author, id)).toEqual({
+        result: 'deleted',
+        event_id: eventId,
+        category_slug: categorySlug,
+      });
     });
 
     it('退会した会員のコメントは残し、書いた人の名前を返さない', async () => {

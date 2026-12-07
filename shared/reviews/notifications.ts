@@ -174,13 +174,15 @@ function describe(
           excerpt: false,
         }
       );
-    case 'event_comment_reported':
+    case 'event_comment_reported': {
+      const reason = EVENT_COMMENT_REPORT_REASON_LABELS[notification.reasonCode];
       return commentMessage(
         notification.autoHidden
-          ? `コメントが通報され、自動で非表示にしました (${EVENT_COMMENT_REPORT_REASON_LABELS[notification.reasonCode]})`
-          : `コメントが通報されました (${EVENT_COMMENT_REPORT_REASON_LABELS[notification.reasonCode]})`,
+          ? `コメントが通報され、自動で非表示にしました (${reason})`
+          : `コメントが通報されました (${reason})`,
         notification.comment
       );
+    }
     case 'event_comment_daily_limit':
       return commentMessage('コメントの 1 日の上限に達した会員がいます', notification.comment);
     case 'member_joined':
@@ -217,19 +219,17 @@ function reviewMessage(
   const adminPath =
     options.adminPath === undefined ? `reviews/${review.reviewId}` : options.adminPath;
   const place = [review.eventName, review.venueName].filter(Boolean).join(' ');
-  const meta = [
-    text(review.authorName ?? DELETED_MEMBER),
-    text(place),
-    review.rating ? `星 ${review.rating}` : null,
-  ].filter(Boolean);
-  const excerpt = options.excerpt === false ? null : review.body?.replace(/\s+/g, ' ').trim();
   return {
     destination,
     headline,
-    lines: [
-      meta.join(' ・ '),
-      excerpt ? `> ${escapeAndTruncate(excerpt, BODY_EXCERPT_CHARS)}` : null,
-    ].filter((line): line is string => Boolean(line)),
+    lines: memberActivityLines(
+      [
+        text(review.authorName ?? DELETED_MEMBER),
+        text(place),
+        review.rating ? `星 ${review.rating}` : null,
+      ],
+      options.excerpt === false ? null : review.body
+    ),
     link: adminUrl && adminPath ? `<${adminUrl}/${adminPath}|管理アプリで開く>` : null,
   };
 }
@@ -239,22 +239,28 @@ function reviewMessage(
  * (one-more-time の企画ページのブラッシュアップの PR3 で足す)
  */
 function commentMessage(headline: string, comment: EventCommentSummary) {
-  const excerpt = comment.body.replace(/\s+/g, ' ').trim();
   return {
     destination: 'attention' as const,
     headline,
-    lines: [
+    lines: memberActivityLines(
       [
         text(comment.authorName ?? DELETED_MEMBER),
         text(comment.eventName),
         comment.isReply ? '返信' : null,
-      ]
-        .filter(Boolean)
-        .join(' ・ '),
-      excerpt ? `> ${escapeAndTruncate(excerpt, BODY_EXCERPT_CHARS)}` : null,
-    ].filter((line): line is string => Boolean(line)),
+      ],
+      comment.body
+    ),
     link: null,
   };
+}
+
+/** 会員の動作の通知の本文: 「名前 ・ 場所 ・ …」の 1 行と、本文の冒頭 (あれば) */
+function memberActivityLines(meta: Array<string | null>, body: string | null | undefined) {
+  const excerpt = body?.replace(/\s+/g, ' ').trim();
+  return [
+    meta.filter(Boolean).join(' ・ '),
+    excerpt ? `> ${escapeAndTruncate(excerpt, BODY_EXCERPT_CHARS)}` : null,
+  ].filter((line): line is string => Boolean(line));
 }
 
 /** 外から来た 1 項目 (表示名・開催名・記事のタイトル)。切り詰めてからエスケープする */
@@ -339,37 +345,47 @@ export function createSlackNotifier(
  * 口コミについて知らせる。中身を読んでから通知を作る。読めなかった・送れなかった時も例外を外へ出さない
  * (入口の `after()` から呼ぶ)
  */
-export async function notifyAboutReview(
-  deps: { notifier: ReviewNotifier; db: SupabaseClient },
+export function notifyAboutReview(
+  deps: NotifyDeps,
   reviewId: number,
   build: (review: ReviewSummary) => ReviewNotification
 ): Promise<void> {
-  if (!deps.notifier.enabled) return;
-  try {
-    const review = await loadReviewSummary(deps.db, reviewId);
-    if (!review) return;
-    await deps.notifier.notify(build(review));
-  } catch (error) {
-    reportNotifyError(error, 'review');
-  }
+  return notifyAbout(deps, 'review', () => loadReviewSummary(deps.db, reviewId), build);
 }
 
 /**
  * 企画のコメントについて知らせる。中身を読んでから通知を作る。読めなかった・送れなかった時も例外を外へ出さない
  * (入口の `after()` から呼ぶ)
  */
-export async function notifyAboutEventComment(
-  deps: { notifier: ReviewNotifier; db: SupabaseClient },
+export function notifyAboutEventComment(
+  deps: NotifyDeps,
   commentId: number,
   build: (comment: EventCommentSummary) => ReviewNotification
 ): Promise<void> {
+  return notifyAbout(
+    deps,
+    'event_comment',
+    () => loadEventCommentSummary(deps.db, commentId),
+    build
+  );
+}
+
+type NotifyDeps = { notifier: ReviewNotifier; db: SupabaseClient };
+
+/** 中身を読んでから通知を作って送る。読めなかった・送れなかった時も例外を外へ出さない (Sentry に残す) */
+async function notifyAbout<T>(
+  deps: NotifyDeps,
+  kind: string,
+  load: () => Promise<T | null>,
+  build: (summary: T) => ReviewNotification
+): Promise<void> {
   if (!deps.notifier.enabled) return;
   try {
-    const comment = await loadEventCommentSummary(deps.db, commentId);
-    if (!comment) return;
-    await deps.notifier.notify(build(comment));
+    const summary = await load();
+    if (!summary) return;
+    await deps.notifier.notify(build(summary));
   } catch (error) {
-    reportNotifyError(error, 'event_comment');
+    reportNotifyError(error, kind);
   }
 }
 
