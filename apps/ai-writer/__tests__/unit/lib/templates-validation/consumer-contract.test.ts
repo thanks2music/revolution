@@ -39,6 +39,11 @@ jest.mock('@/lib/services/lead-modifier-config', () => ({
   loadCharacterOwners: fake('character-owners'),
 }));
 jest.mock('@/lib/archive-source/config', () => ({ loadArchiveSources: fake('archive-sources') }));
+jest.mock('@/lib/services/character-master', () => ({
+  // the schema stays real (layer B reads it)
+  ...jest.requireActual('@/lib/services/character-master'),
+  loadCharacterMaster: fake('character-master'),
+}));
 jest.mock('@/lib/scheduled/writing-scope', () => ({ loadWritingScope: fake('writing-scope') }));
 jest.mock('@/lib/ai/cost/cost-alerts', () => ({ loadCostAlerts: fake('cost-alerts') }));
 jest.mock('@/lib/services/media-type-mapper.service', () => ({
@@ -131,6 +136,7 @@ describe('checkConsumerContract', () => {
       'media-form-resolver',
       'store-url-patterns',
       'archive-sources',
+      'character-master',
       'writing-scope',
       'cost-alerts',
       'vision',
@@ -155,6 +161,7 @@ describe('checkConsumerContract', () => {
     expect(args['character-owners']).toEqual([layout.configDir]);
     expect(args['store-url-patterns']).toEqual([layout.configDir]);
     expect(args['archive-sources']).toEqual(['/t/ai-writer/config/archive-sources.yaml']);
+    expect(args['character-master']).toEqual(['/t/ai-writer/config/character-master.yaml']);
     expect(args['writing-scope']).toEqual(['/t/ai-writer/config/writing-scope.yaml']);
     expect(args['cost-alerts']).toEqual(['/t/ai-writer/config/cost-alerts.yaml']);
     expect(args['pipeline 3-title']).toEqual([layout.templatesDir, 'collabo-cafe']);
@@ -172,7 +179,7 @@ describe('checkConsumerContract', () => {
       },
       { rule: 'contract/pipeline', file: 'ai-writer/posts/yaml/collabo-cafe/pipeline/3-title.yaml', message: 'pipeline 3-title failed' },
     ]);
-    expect(calls).toHaveLength(27);
+    expect(calls).toHaveLength(28);
   });
 
   it('still loads every service pipeline when _meta.yaml is missing (production fails on it too)', async () => {

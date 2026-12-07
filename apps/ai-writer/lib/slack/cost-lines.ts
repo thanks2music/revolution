@@ -4,7 +4,8 @@
  * @module lib/slack/cost-lines
  */
 import type { RunCostReport } from '../ai/cost/run-cost-report';
-import { describeVisionReads, usedVisionReads } from '../services/vision-api/vision-reads';
+import { escapeAndTruncate } from '@revolution/slack/text';
+import { describeUnconfirmedCharacters, describeVisionReads, usedVisionReads } from '../services/vision-api/vision-reads';
 
 /** `¥0.42` / `¥12.3` / `¥1,234` (small amounts keep their decimals, so a cheap run does not read as free) */
 export function formatYen(jpy: number): string {
@@ -47,13 +48,21 @@ export function visionCappedText(cost: Pick<RunCostReport, 'visionCapped'>): str
   );
 }
 
+/** The longest list of unconfirmed names put in a notification (characters) */
+const UNCONFIRMED_MAX = 300;
+
 /**
  * The article used what Vision read from images: a person checks it against the images (Vision misreads
  * characters at times). Not an alert: it does not call anyone on its own. Empty when nothing was used
  */
 export function visionReadsText(cost: Pick<RunCostReport, 'visionReads'>): string | undefined {
   if (!cost.visionReads || !usedVisionReads(cost.visionReads)) return undefined;
-  return `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
+  const line = `👁️ 画像から読んだ品目 (Vision): ${describeVisionReads(cost.visionReads)}。画像と照らして確かめてください`;
+  const unconfirmed = describeUnconfirmedCharacters(cost.visionReads);
+  if (!unconfirmed) return line;
+  // the names come from images: escape them without cutting an entity in half. No redaction (redactSecrets
+  // lives in messages.ts, which imports this file): a name read from an image carries no secret
+  return `${line}\n⚠️ 名前の辞書にも公式の文章にも無いキャラクター名: ${escapeAndTruncate(unconfirmed, UNCONFIRMED_MAX)}`;
 }
 
 export const RECORD_FAILED_TEXT = '⚠️ 費用を記録できませんでした (今月の累計と段階の知らせが抜けます)';

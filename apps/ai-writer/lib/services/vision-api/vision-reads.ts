@@ -14,6 +14,11 @@ export interface VisionReadCounts {
   goods: number;
   novelty: number;
   characters: number;
+  /**
+   * Vision が読んだキャラクター名のうち、名前の辞書にも公式の文章にも無い物 (`findUnconfirmedNames`)。
+   * 読み違いのおそれが高いので、名前を挙げて知らせる
+   */
+  unconfirmedCharacters?: string[];
 }
 
 /** 何も使わなかった時の数 */
@@ -35,11 +40,28 @@ export function describeVisionReads(counts: VisionReadCounts): string {
   return parts.filter((part): part is string => part !== undefined).join('・');
 }
 
+/** 「名前 A、名前 B」(未確認の名前が無ければ undefined) */
+export function describeUnconfirmedCharacters(counts: Pick<VisionReadCounts, 'unconfirmedCharacters'>): string | undefined {
+  const names = counts.unconfirmedCharacters ?? [];
+  return names.length > 0 ? names.join('、') : undefined;
+}
+
+/** PR 本文に出す名前 1 つの長さの上限 (画像から読んだ文字列が長くても本文を埋めないように) */
+const UNCONFIRMED_NAME_MAX = 40;
+
 /** 記事 PR の本文の先頭に置く注意。Vision の物を使っていなければ空 */
 export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): string {
   if (!counts || !usedVisionReads(counts)) return '';
+  // 画像から読んだ名前は、1 つずつコードの形で出す (改行・Markdown の記号・`@` のメンションで本文を崩さないように)
+  const unconfirmed = (counts.unconfirmedCharacters ?? [])
+    .map((name) => `\`${name.replace(/[`\r\n]+/g, ' ').trim().slice(0, UNCONFIRMED_NAME_MAX)}\``)
+    .join('、');
   return (
     `> 👁️ **画像から読んだ品目があります** (Vision: ${describeVisionReads(counts)})。` +
-    '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n\n'
+    '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n' +
+    (unconfirmed
+      ? `>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: ${unconfirmed}。読み違いのおそれがあります\n`
+      : '') +
+    '\n'
   );
 }

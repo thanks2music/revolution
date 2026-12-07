@@ -342,6 +342,9 @@ export const COST_ALERTS_PATH = resolve(CONFIG_DIR, 'cost-alerts.yaml');
 /** Archive sources (optional). Read by `loadArchiveSources` (`lib/archive-source/config.ts`) */
 export const ARCHIVE_SOURCES_PATH = resolve(CONFIG_DIR, 'archive-sources.yaml');
 
+/** Character names of each work (optional). Read by `loadCharacterMaster` (`lib/services/character-master.ts`) */
+export const CHARACTER_MASTER_PATH = resolve(CONFIG_DIR, 'character-master.yaml');
+
 /**
  * Configuration key type for type-safe config loading
  */

@@ -10,6 +10,7 @@ import { IndustryLexiconConfigSchema } from '@revolution/schemas/industry-lexico
 import { StyleGuideConfigSchema } from '@revolution/schemas/style-guide';
 import { loadCostAlerts } from '@/lib/ai/cost/cost-alerts';
 import { loadArchiveSources } from '@/lib/archive-source/config';
+import { CHARACTER_MASTER_FILE, loadCharacterMaster } from '@/lib/services/character-master';
 import { loadWritingScope } from '@/lib/scheduled/writing-scope';
 import { loadPointsFormat } from '@/lib/services/article-points';
 import { ConfigLoaderService } from '@/lib/services/config-loader.service';
@@ -122,6 +123,13 @@ export async function checkConsumerContract(
       name: 'archive-sources',
       file: path.join(configDir, 'archive-sources.yaml'),
       run: () => loadArchiveSources(path.join(configDir, 'archive-sources.yaml')),
+    },
+    {
+      // optional file: an absent file leaves the names as written; a malformed one, or a name that means two
+      // characters of a work, throws
+      name: 'character-master',
+      file: path.join(configDir, CHARACTER_MASTER_FILE),
+      run: () => loadCharacterMaster(path.join(configDir, CHARACTER_MASTER_FILE)),
     },
     {
       // required: scheduled runs read it to decide what to write from RSS

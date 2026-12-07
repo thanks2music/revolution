@@ -28,6 +28,14 @@ import {
   type ShrinkCheck,
 } from '../mdx/article-counts';
 import { describeKeptNames, keepPublishedNames, type KeptName } from '../mdx/keep-published-names';
+import { loadCharacterMaster } from './character-master';
+import {
+  addedCharacterNames,
+  characterNamesForArticle,
+  findUnconfirmedNames,
+  normalizeCharacterNames,
+  normalizeItemCharacters,
+} from './character-names';
 import {
   describeItemNameDiffs,
   diffArticleItems,
@@ -1021,6 +1029,8 @@ export class ArticleGenerationMdxService {
       console.log(`\n${getStepDisplay('vision-api')} Vision API統合（HTML で書けない項目の画像だけを読む）...`);
 
       let visionApiResult: VisionStepResult = { called: false, merged: false };
+      // Vision の段で記事に加わったキャラクター名 (辞書と公式の文章で確かめる。下の slug-generation の後)
+      let visionCharacterNames: string[] = [];
       if (!detailedExtraction) {
         console.log(`${getStepContext('vision-api')} detailedExtraction がないため、Vision API をスキップ`);
       } else {
@@ -1031,6 +1041,7 @@ export class ArticleGenerationMdxService {
           costTracker,
           selectionResult.primary_official_url,
         );
+        visionCharacterNames = addedCharacterNames(detailedExtraction, visionStep.extraction);
         detailedExtraction = visionStep.extraction;
         visionApiResult = visionStep.result;
         if (visionStep.result.budgetCapped) judged.visionCapped = visionStep.result.budgetCapped;
@@ -1074,17 +1085,6 @@ export class ArticleGenerationMdxService {
         categoryImages = { ...categoryImages, novelty: [] };
       }
 
-      // 記事の更新: 品名は公開中の記事を正にする (Vision や抽出の LLM の読み違いで、人が直した品名を誤りに戻さない。
-      // 2026-10-25 BOSS 決定)。当てるのは、同じキャラクター・同じ価格の組の中で 1 品どうしだけ残った品目
-      let keptNames: KeptName[] = [];
-      if (update && detailedExtraction) {
-        const kept = keepPublishedNames(detailedExtraction, readArticleItems(update.article.content));
-        detailedExtraction = kept.extraction;
-        keptNames = kept.kept;
-        const ctx = getStepContext('vision-api', '公開中の記事の品名');
-        for (const line of describeKeptNames(keptNames)) console.log(`${ctx} ${line}`);
-      }
-
       // slug-generation step: Resolve slugs (YAML config → AI API → ASCII fallback)
       console.log(`\n${getStepDisplay('slug-generation')} YAMLコンフィグでslugを解決...`);
 
@@ -1115,6 +1115,43 @@ export class ArticleGenerationMdxService {
           console.error(`❌ ${message}`);
           return { success: false, error: message };
         }
+      }
+
+      // キャラクター名を、名前の辞書 (Templates) の正しい表記にそろえる。短い名前・全名・ローマ字の書き分けを 1 つにし、
+      // Vision が読んだ名前のうち辞書にも公式の文章にも無い物を、PR 本文と Slack で知らせる (2026-12-07)
+      let characterNames: ReadonlyMap<string, string> | undefined;
+      if (detailedExtraction) {
+        const ctx = getStepContext('slug-generation', 'キャラクター名');
+        const found = characterNamesForArticle(loadCharacterMaster(), resolveCanonicalTitleSlug(workSlug) ?? workSlug, detailedExtraction);
+        characterNames = found.names;
+        if (found.skipped) console.log(`${ctx} ${found.skipped}`);
+        const normalized = normalizeCharacterNames(detailedExtraction, characterNames);
+        detailedExtraction = normalized.extraction;
+        for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
+        if (visionCharacterNames.length > 0 && judged.visionReads) {
+          const unconfirmed = findUnconfirmedNames(visionCharacterNames, characterNames, [
+            officialHtml,
+            rawContent,
+            ...(categoryImages?.pages ?? []).map((page) => page.text),
+          ]);
+          if (unconfirmed.length > 0) {
+            console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${unconfirmed.join('、')}`);
+            judged.visionReads = { ...judged.visionReads, unconfirmedCharacters: unconfirmed };
+          }
+        }
+      }
+
+      // 記事の更新: 品名は公開中の記事を正にする (Vision や抽出の LLM の読み違いで、人が直した品名を誤りに戻さない。
+      // 2026-10-25 BOSS 決定)。当てるのは、同じキャラクター・同じ価格の組の中で 1 品どうしだけ残った品目
+      let keptNames: KeptName[] = [];
+      if (update && detailedExtraction) {
+        // 公開中の記事のキャラクター名も同じ辞書でそろえてから組を合わせる (辞書を入れる前に書いた記事でも組が合うように)
+        const published = normalizeItemCharacters(readArticleItems(update.article.content), characterNames);
+        const kept = keepPublishedNames(detailedExtraction, published);
+        detailedExtraction = kept.extraction;
+        keptNames = kept.kept;
+        const ctx = getStepContext('vision-api', '公開中の記事の品名');
+        for (const line of describeKeptNames(keptNames)) console.log(`${ctx} ${line}`);
       }
 
       // Create resolved slugs object to pass to subsequent functions
