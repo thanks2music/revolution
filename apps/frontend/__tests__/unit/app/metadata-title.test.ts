@@ -44,6 +44,10 @@ jest.mock('@/lib/mdx/articles', () => ({
   getAllArticles: () => [],
 }));
 
+// 規約のページ (`/privacy` など) は MDX を描く。next-mdx-remote は ESM だけで jest (CJS) では読めず、
+// ここで見るのは metadata だけなので、描画の部品は空にする。
+jest.mock('@/components/mdx', () => ({ CustomMDX: () => null }));
+
 jest.mock('@/lib/env', () => ({
   env: {
     NEXT_PUBLIC_SITE_NAME: 'テストサイト名',
@@ -69,6 +73,9 @@ describe('metadata の title 合成', () => {
       '@/app/mypage/page',
       '@/app/login/page',
       '@/app/onboarding/page',
+      '@/app/privacy/page',
+      '@/app/terms/page',
+      '@/app/guidelines/page',
     ];
 
     for (const path of pages) {
