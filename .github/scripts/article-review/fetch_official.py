@@ -21,6 +21,7 @@ bad arguments.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import re
 import sys
 import urllib.error
@@ -44,6 +45,8 @@ IMAGE_TYPES = {
     "image/webp": "webp",
     "image/gif": "gif",
 }
+# A broken page or image is skipped, not fatal
+FETCH_ERRORS = (urllib.error.URLError, http.client.HTTPException, ValueError, LookupError, TimeoutError, OSError)
 SKIP_TEXT_TAGS = {"script", "style", "noscript", "template", "svg"}
 BLOCK_TAGS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "dt", "dd", "table"}
 
@@ -129,7 +132,10 @@ def decode(body: bytes, content_type: str) -> str:
     if not charset:
         meta = re.search(rb"<meta[^>]+charset=[\"']?([A-Za-z0-9_-]+)", body[:4096], re.IGNORECASE)
         charset = meta.group(1).decode("ascii") if meta else "utf-8"
-    return body.decode(charset, errors="replace")
+    try:
+        return body.decode(charset, errors="replace")
+    except LookupError:  # a charset Python does not know (x-sjis and the like)
+        return body.decode("utf-8", errors="replace")
 
 
 def is_child_page(link: str, parent: str) -> bool:
@@ -165,12 +171,12 @@ def main() -> int:
         seen_pages.add(url)
         try:
             body, content_type = fetch(url, MAX_PAGE_BYTES)
-        except (urllib.error.URLError, ValueError, TimeoutError, OSError) as error:
+            parser = PageParser(url)
+            parser.feed(decode(body, content_type))
+        except FETCH_ERRORS as error:
             index.append(f"- page FAILED {url} ({type(error).__name__})")
             continue
         page_no += 1
-        parser = PageParser(url)
-        parser.feed(decode(body, content_type))
         page_file = out_dir / "pages" / f"{page_no:02d}.txt"
         page_file.write_text(f"URL: {url}\n\n{parser.visible_text()}\n", encoding="utf-8")
         index.append(f"- page `pages/{page_file.name}` {url}")
@@ -194,7 +200,7 @@ def main() -> int:
         seen_images.add(image_url)
         try:
             body, content_type = fetch(image_url, MAX_IMAGE_BYTES)
-        except (urllib.error.URLError, ValueError, TimeoutError, OSError) as error:
+        except FETCH_ERRORS as error:
             index.append(f"- image FAILED {image_url} ({type(error).__name__})")
             continue
         extension = IMAGE_TYPES.get(content_type.split(";", 1)[0])

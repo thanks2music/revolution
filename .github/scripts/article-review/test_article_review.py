@@ -1,4 +1,4 @@
-"""Tests for the article review scripts (run: python3 -m unittest discover -s .github/scripts -p 'test_*.py')."""
+"""Tests for the article review scripts (run: python3 -B -m unittest discover -s .github/scripts/article-review -p 'test_*.py')."""
 
 from __future__ import annotations
 
@@ -92,6 +92,25 @@ class RenderCommentTest(unittest.TestCase):
         self.assertNotIn("javascript:", comment)
 
 
+class ScrubTest(unittest.TestCase):
+    def test_hides_the_domain_name_part_in_any_spelling(self) -> None:
+        scrub = render.scrubber("my-site.org", "")
+        self.assertEqual(scrub("images.my-site.org/a.jpg"), "images.{DOMAIN}/a.jpg")
+        self.assertEqual(scrub("My Site and MY_SITE and mysite"), "{SITE_NAME} and {SITE_NAME} and {SITE_NAME}")
+
+
+class CopiesCriteriaTest(unittest.TestCase):
+    def test_detects_a_copied_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            criteria = Path(tmp) / "criteria.md"
+            criteria.write_text("# Title\n- a rule that is long enough to count as a copy\n- short\n", encoding="utf-8")
+            copied = {**REVIEW, "summary": "x a rule that is long enough to count as a copy y"}
+            self.assertTrue(render.copies_criteria(copied, str(criteria)))
+            self.assertFalse(render.copies_criteria(REVIEW, str(criteria)))
+            self.assertFalse(render.copies_criteria({**REVIEW, "summary": "short"}, str(criteria)))
+        self.assertFalse(render.copies_criteria(REVIEW, ""))
+
+
 class RenderSlackTest(unittest.TestCase):
     def test_blocking_findings_notify(self) -> None:
         notify, text, body = render.render_slack({"block": 2, "fix": 1, "note": 0}, False, env())
@@ -109,6 +128,10 @@ class RenderSlackTest(unittest.TestCase):
         self.assertTrue(notify)
         self.assertIn("失敗", text)
 
+    def test_cuts_the_title_before_escaping(self) -> None:
+        _, _, body = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_TITLE="a" * 199 + "&b"))
+        self.assertIn("a&amp;\n", body)
+
     def test_text_has_no_outside_values(self) -> None:
         _, text, _ = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_NUMBER="12; rm"))
         self.assertIn("#?", text)
@@ -122,47 +145,89 @@ class ParseReviewTest(unittest.TestCase):
         self.assertIsNone(render.parse_review("[1, 2]"))
 
 
+def run_main(values: dict[str, str]) -> int:
+    old = dict(os.environ)
+    os.environ.update(values)
+    try:
+        return render.main()
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+
+
 class MainTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = Path(self.tmp.name)
+        env_ts = self.out / "env.ts"
+        env_ts.write_text("NEXT_PUBLIC_SITE_NAME: z.string().default('SiteX'),\n", encoding="utf-8")
+        self.site_name_file = str(env_ts)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_refuses_to_post_without_names_to_hide(self) -> None:
+        out = self.out
+        values = env(
+            SITE_DOMAIN="",
+            SITE_NAME_FILE=self.site_name_file,
+            REVIEW_JSON=json.dumps(REVIEW),
+            REVIEW_OUTCOME="success",
+            COMMENT_FILE=str(out / "comment.md"),
+            SLACK_BODY_FILE=str(out / "slack.txt"),
+            GITHUB_OUTPUT=str(out / "output"),
+        )
+        self.assertEqual(run_main(values), 1)
+        self.assertFalse((out / "comment.md").exists())
+        self.assertEqual(run_main({**values, "SITE_DOMAIN": "example.org", "SITE_NAME_FILE": str(out / "none.ts")}), 1)
+
+    def test_does_not_post_a_copy_of_the_criteria(self) -> None:
+        out = self.out
+        criteria = out / "criteria.md"
+        criteria.write_text("- Name A is written as Name B\n", encoding="utf-8")
+        values = env(
+            SITE_NAME_FILE=self.site_name_file,
+            CRITERIA_FILE=str(criteria),
+            REVIEW_JSON=json.dumps(REVIEW),
+            REVIEW_OUTCOME="success",
+            COMMENT_FILE=str(out / "comment.md"),
+            SLACK_BODY_FILE=str(out / "slack.txt"),
+            GITHUB_OUTPUT=str(out / "output"),
+        )
+        self.assertEqual(run_main(values), 0)
+        comment = (out / "comment.md").read_text(encoding="utf-8")
+        self.assertNotIn("Name A is written as Name B", comment)
+        self.assertIn("copied-criteria", comment)
+        self.assertIn("failed=true\n", (out / "output").read_text(encoding="utf-8"))
+
     def test_writes_files_and_outputs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            values = env(
-                REVIEW_JSON=json.dumps(REVIEW),
-                REVIEW_OUTCOME="success",
-                COMMENT_FILE=str(out / "comment.md"),
-                SLACK_BODY_FILE=str(out / "slack.txt"),
-                GITHUB_OUTPUT=str(out / "output"),
-            )
-            old = dict(os.environ)
-            os.environ.update(values)
-            try:
-                render.main()
-            finally:
-                os.environ.clear()
-                os.environ.update(old)
-            self.assertTrue((out / "comment.md").read_text(encoding="utf-8").startswith(render.MARKER))
-            output = (out / "output").read_text(encoding="utf-8")
+        out = self.out
+        values = env(
+            SITE_NAME_FILE=self.site_name_file,
+            REVIEW_JSON=json.dumps(REVIEW),
+            REVIEW_OUTCOME="success",
+            COMMENT_FILE=str(out / "comment.md"),
+            SLACK_BODY_FILE=str(out / "slack.txt"),
+            GITHUB_OUTPUT=str(out / "output"),
+        )
+        self.assertEqual(run_main(values), 0)
+        self.assertTrue((out / "comment.md").read_text(encoding="utf-8").startswith(render.MARKER))
+        output = (out / "output").read_text(encoding="utf-8")
         self.assertIn("notify=true\n", output)
         self.assertIn("failed=false\n", output)
 
     def test_ignores_json_when_the_step_failed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            values = env(
-                REVIEW_JSON=json.dumps(REVIEW),
-                REVIEW_OUTCOME="failure",
-                COMMENT_FILE=str(out / "comment.md"),
-                SLACK_BODY_FILE=str(out / "slack.txt"),
-                GITHUB_OUTPUT=str(out / "output"),
-            )
-            old = dict(os.environ)
-            os.environ.update(values)
-            try:
-                render.main()
-            finally:
-                os.environ.clear()
-                os.environ.update(old)
-            output = (out / "output").read_text(encoding="utf-8")
+        out = self.out
+        values = env(
+            SITE_NAME_FILE=self.site_name_file,
+            REVIEW_JSON=json.dumps(REVIEW),
+            REVIEW_OUTCOME="failure",
+            COMMENT_FILE=str(out / "comment.md"),
+            SLACK_BODY_FILE=str(out / "slack.txt"),
+            GITHUB_OUTPUT=str(out / "output"),
+        )
+        self.assertEqual(run_main(values), 0)
+        output = (out / "output").read_text(encoding="utf-8")
         self.assertIn("failed=true\n", output)
 
 
@@ -219,6 +284,9 @@ class FetchOfficialTest(unittest.TestCase):
         self.assertTrue(fetch_official.is_child_page("https://example.com/event/a/goods", "https://example.com/event/a"))
         self.assertFalse(fetch_official.is_child_page("https://example.com/event/b", "https://example.com/event/a"))
         self.assertFalse(fetch_official.is_child_page("https://example.com/event/", "https://example.com/event/a"))
+
+    def test_decode_falls_back_on_unknown_charset(self) -> None:
+        self.assertEqual(fetch_official.decode(b'<meta charset="x-sjis">ok', "text/html;"), '<meta charset="x-sjis">ok')
 
     def test_decode_uses_meta_charset(self) -> None:
         body = '<meta charset="shift_jis"><p>メニュー</p>'.encode("shift_jis")

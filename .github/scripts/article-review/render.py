@@ -7,9 +7,12 @@ Input (env):
   REVIEW_JSON      The bot's structured output (JSON). Empty when the bot step failed.
   REVIEW_OUTCOME   Outcome of the bot step (success / failure / cancelled / skipped).
   PR_NUMBER, PR_URL, PR_TITLE, HEAD_SHA, RUN_URL
-  SITE_DOMAIN      The site's production domain. Replaced by {DOMAIN} in everything written.
+  SITE_DOMAIN      The site's production domain. Replaced by {DOMAIN} in everything written, and so is
+                   its name part (`my-site` of my-site.com, also written `My Site`).
   SITE_NAME_FILE   File that holds the site name as `NEXT_PUBLIC_SITE_NAME: ...default('<name>')`.
                    The name is replaced by {SITE_NAME}.
+                   Without the domain or the name nothing could be hidden, so the script fails.
+  CRITERIA_FILE    The private review criteria. An answer that copies a line of it is not posted.
   COMMENT_FILE     Where to write the PR comment (Markdown).
   SLACK_BODY_FILE  Where to write the Slack body (mrkdwn).
 
@@ -50,10 +53,15 @@ def site_name(path: str) -> str:
 
 def scrubber(domain: str, name: str):
     """Hide the site's domain and name, and keep the bot's text from pinging anyone."""
+    # my-site.com -> my-site, which also matches "My Site" and "MySite"
+    label = domain.split(".")[0]
+    label_pattern = r"[\s_-]?".join(re.escape(part) for part in re.split(r"[-_]", label) if part)
 
     def scrub(text: str) -> str:
         if domain:
             text = re.sub(re.escape(domain), "{DOMAIN}", text, flags=re.IGNORECASE)
+        if label_pattern:
+            text = re.sub(label_pattern, "{SITE_NAME}", text, flags=re.IGNORECASE)
         if name:
             text = text.replace(name, "{SITE_NAME}")
         # @user / @org/team would notify people from a bot comment
@@ -66,6 +74,19 @@ def scrubber(domain: str, name: str):
 
 def one_line(text: str) -> str:
     return " ".join(str(text).split())
+
+
+def copies_criteria(review: dict, criteria_file: str) -> bool:
+    """True when the answer repeats a line of the private criteria word for word."""
+    if not criteria_file:
+        return False
+    try:
+        criteria = Path(criteria_file).read_text(encoding="utf-8")
+    except OSError:
+        return False
+    answer = json.dumps(review, ensure_ascii=False)
+    lines = {line.strip(" -|#>`*") for line in criteria.splitlines()}
+    return any(len(line) >= 20 and line in answer for line in lines)
 
 
 def render_comment(review: dict | None, outcome: str, env: dict[str, str]) -> tuple[str, dict[str, int]]:
@@ -132,7 +153,8 @@ def render_slack(counts: dict[str, int], failed: bool, env: dict[str, str]) -> t
     if not re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]+/pull/[0-9]+", pr_url):
         pr_url = ""
     scrub = scrubber(env.get("SITE_DOMAIN", ""), site_name(env.get("SITE_NAME_FILE", "")))
-    title = slack_escape(scrub(one_line(env.get("PR_TITLE", ""))))[:200]
+    # Cut before escaping, so an entity is never cut in half
+    title = slack_escape(scrub(one_line(env.get("PR_TITLE", "")))[:200])
     link = f"<{pr_url}|#{number}>" if pr_url else f"#{number}"
 
     if failed:
@@ -162,8 +184,15 @@ def parse_review(raw: str) -> dict | None:
 
 def main() -> int:
     env = dict(os.environ)
+    if not env.get("SITE_DOMAIN") or not site_name(env.get("SITE_NAME_FILE", "")):
+        # Posting without hiding them would put the site's name on a public PR
+        print("::error::The site domain or name is unknown, so the answer cannot be cleaned. Not posting.")
+        return 1
     outcome = env.get("REVIEW_OUTCOME", "")
     review = parse_review(env.get("REVIEW_JSON", "")) if outcome == "success" else None
+    if review is not None and copies_criteria(review, env.get("CRITERIA_FILE", "")):
+        print("::error::The answer copies the private review criteria. Not posting it.")
+        outcome, review = "copied-criteria", None
     comment, counts = render_comment(review, outcome, env)
     notify, text, body = render_slack(counts, review is None, env)
 
