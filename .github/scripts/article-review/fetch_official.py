@@ -21,6 +21,7 @@ bad arguments.
 from __future__ import annotations
 
 import hashlib
+import time
 import http.client
 import re
 import sys
@@ -37,6 +38,10 @@ MAX_CHILD_PAGES = 8
 MAX_PAGE_BYTES = 3 * 1024 * 1024
 MAX_IMAGES = 60
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# Failed and skipped fetches count too, so a page full of icons cannot stall the job
+MAX_IMAGE_ATTEMPTS = 2 * MAX_IMAGES
+# The whole script; the workflow step has a longer limit
+DEADLINE_SECONDS = 6 * 60
 # Icons, spacers and buttons. Menu and goods images are much larger.
 MIN_IMAGE_BYTES = 8 * 1024
 IMAGE_TYPES = {
@@ -51,19 +56,22 @@ SKIP_TEXT_TAGS = {"script", "style", "noscript", "template", "svg"}
 BLOCK_TAGS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "dt", "dd", "table"}
 
 OFFICIAL_URL_LINE = re.compile(r"^\s*(?:-\s*)?official_url:\s*[\"']?(https?://[^\s\"']+)", re.MULTILINE)
+FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*$", re.MULTILINE | re.DOTALL)
 
 
-def official_urls(article_dir: Path) -> list[str]:
+def all_official_urls(article_dir: Path) -> list[str]:
     urls: list[str] = []
     for mdx in sorted(article_dir.glob("*.mdx")):
-        text = mdx.read_text(encoding="utf-8")
-        parts = text.split("---", 2)
-        frontmatter = parts[1] if len(parts) == 3 else ""
-        for url in OFFICIAL_URL_LINE.findall(frontmatter):
+        match = FRONTMATTER.match(mdx.read_text(encoding="utf-8"))
+        for url in OFFICIAL_URL_LINE.findall(match.group(1) if match else ""):
             url = urldefrag(url)[0]
             if url not in urls:
                 urls.append(url)
-    return urls[:MAX_OFFICIAL_PAGES]
+    return urls
+
+
+def official_urls(article_dir: Path) -> list[str]:
+    return all_official_urls(article_dir)[:MAX_OFFICIAL_PAGES]
 
 
 class PageParser(HTMLParser):
@@ -113,7 +121,8 @@ class PageParser(HTMLParser):
         return "\n".join(line for line in lines if line)
 
 
-def fetch(url: str, limit: int) -> tuple[bytes, str]:
+def fetch(url: str, limit: int) -> tuple[bytes, str, str]:
+    """Return the body, `<content type>;<charset>` and the final URL (after redirects)."""
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
     # Pages often link files with Japanese names; urllib only sends ASCII
@@ -122,9 +131,10 @@ def fetch(url: str, limit: int) -> tuple[bytes, str]:
         content_type = response.headers.get_content_type()
         body = response.read(limit + 1)
         charset = response.headers.get_content_charset() or ""
+        final_url = response.geturl()
     if len(body) > limit:
         raise ValueError(f"larger than {limit} bytes")
-    return body, f"{content_type};{charset}"
+    return body, f"{content_type};{charset}", final_url
 
 
 def decode(body: bytes, content_type: str) -> str:
@@ -144,6 +154,8 @@ def is_child_page(link: str, parent: str) -> bool:
     if c.netloc != p.netloc or c.scheme not in ("http", "https"):
         return False
     prefix = p.path.rstrip("/") + "/"
+    if prefix == "/":  # a site's top page: everything on the host would count
+        return False
     return c.path.startswith(prefix) and c.path.rstrip("/") != p.path.rstrip("/") and not c.path.endswith((".pdf", ".zip"))
 
 
@@ -156,9 +168,14 @@ def main() -> int:
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
 
     index = ["# Official pages and images", ""]
-    queue = official_urls(article_dir)
+    started = time.monotonic()
+    every_url = all_official_urls(article_dir)
+    queue = every_url[:MAX_OFFICIAL_PAGES]
+    official = set(queue)
     if not queue:
         index.append("No official_url in the article frontmatter.")
+    for url in every_url[MAX_OFFICIAL_PAGES:]:
+        index.append(f"- page NOT FETCHED (limit of {MAX_OFFICIAL_PAGES} official pages) {url}")
     seen_pages: set[str] = set()
     child_budget = MAX_CHILD_PAGES
     images: list[tuple[str, str, str]] = []  # (url, alt, page)
@@ -169,9 +186,13 @@ def main() -> int:
         if url in seen_pages:
             continue
         seen_pages.add(url)
+        if time.monotonic() - started > DEADLINE_SECONDS:
+            index.append(f"- page NOT FETCHED (time limit) {url}")
+            continue
         try:
-            body, content_type = fetch(url, MAX_PAGE_BYTES)
-            parser = PageParser(url)
+            body, content_type, final_url = fetch(url, MAX_PAGE_BYTES)
+            # Resolve links against where the page really is (a redirect can add a trailing slash)
+            parser = PageParser(final_url)
             parser.feed(decode(body, content_type))
         except FETCH_ERRORS as error:
             index.append(f"- page FAILED {url} ({type(error).__name__})")
@@ -182,24 +203,30 @@ def main() -> int:
         index.append(f"- page `pages/{page_file.name}` {url}")
         for image_url, alt in parser.images:
             images.append((image_url, alt, page_file.name))
-        if url in official_urls(article_dir):
+        if url in official:
             for link in parser.links:
-                if child_budget and link not in seen_pages and link not in queue and is_child_page(link, url):
+                if link in seen_pages or link in queue or not is_child_page(link, final_url):
+                    continue
+                if child_budget:
                     queue.append(link)
                     child_budget -= 1
+                else:
+                    index.append(f"- page NOT FETCHED (limit of {MAX_CHILD_PAGES} child pages) {link}")
+                    seen_pages.add(link)
 
     index.append("")
-    saved = 0
+    saved = attempts = 0
     seen_images: set[str] = set()
     for image_url, alt, page in images:
-        if saved >= MAX_IMAGES:
-            index.append(f"- image limit ({MAX_IMAGES}) reached; later images were not saved")
+        if saved >= MAX_IMAGES or attempts >= MAX_IMAGE_ATTEMPTS or time.monotonic() - started > DEADLINE_SECONDS:
+            index.append("- image limit (count or time) reached; later images were not saved")
             break
         if image_url in seen_images:
             continue
         seen_images.add(image_url)
+        attempts += 1
         try:
-            body, content_type = fetch(image_url, MAX_IMAGE_BYTES)
+            body, content_type, _ = fetch(image_url, MAX_IMAGE_BYTES)
         except FETCH_ERRORS as error:
             index.append(f"- image FAILED {image_url} ({type(error).__name__})")
             continue

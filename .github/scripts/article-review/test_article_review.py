@@ -99,7 +99,24 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("My Site and MY_SITE and mysite"), "{SITE_NAME} and {SITE_NAME} and {SITE_NAME}")
 
 
+class RedactTest(unittest.TestCase):
+    def test_redacts_tokens(self) -> None:
+        scrub = render.scrubber("", "")
+        self.assertEqual(scrub("token ghs_" + "A" * 36 + " end"), "token [REDACTED] end")
+        self.assertEqual(scrub("key sk-ant-oat01-" + "x" * 30), "key [REDACTED]")
+        self.assertEqual(scrub("images/01-5311a663.jpg"), "images/01-5311a663.jpg")
+
+
 class CopiesCriteriaTest(unittest.TestCase):
+    def test_detects_a_copied_cell_or_sentence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            criteria = Path(tmp) / "criteria.md"
+            criteria.write_text("| `item_name` | 公式に無い品目があるかどうかを、画像と照らして見る | 止める |\n", encoding="utf-8")
+            copied = {**REVIEW, "checked": ["公式に無い品目があるかどうかを、画像と照らして見る"]}
+            self.assertTrue(render.copies_criteria(copied, str(criteria)))
+            # Naming a category is allowed
+            self.assertFalse(render.copies_criteria({**REVIEW, "summary": "`item_name` 1 件"}, str(criteria)))
+
     def test_detects_a_copied_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             criteria = Path(tmp) / "criteria.md"
@@ -129,8 +146,8 @@ class RenderSlackTest(unittest.TestCase):
         self.assertIn("失敗", text)
 
     def test_cuts_the_title_before_escaping(self) -> None:
-        _, _, body = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_TITLE="a" * 199 + "&b"))
-        self.assertIn("a&amp;\n", body)
+        _, _, body = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_TITLE="あ" * 199 + "&b"))
+        self.assertIn("あ&amp;\n", body)
 
     def test_text_has_no_outside_values(self) -> None:
         _, text, _ = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_NUMBER="12; rm"))

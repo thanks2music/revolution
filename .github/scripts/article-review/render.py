@@ -38,6 +38,14 @@ SEVERITIES = [
     ("note", "💡 参考"),
 ]
 SEVERITY_LABEL = dict(SEVERITIES)
+# GitHub, Anthropic and Slack tokens, private keys, and long base64 / hex runs
+TOKEN = re.compile(
+    r"(?:gh[opsur]_|github_pat_|sk-ant-|xox[abposr]-)[A-Za-z0-9_\-]{10,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"|[A-Za-z0-9+/=_\-]{40,}"
+)
+# GitHub refuses comments over 65,536 characters
+MAX_COMMENT_CHARS = 60_000
 
 
 def site_name(path: str) -> str:
@@ -64,6 +72,8 @@ def scrubber(domain: str, name: str):
             text = re.sub(label_pattern, "{SITE_NAME}", text, flags=re.IGNORECASE)
         if name:
             text = text.replace(name, "{SITE_NAME}")
+        # Tokens must never reach a public comment, even if a planted instruction made the bot print one
+        text = TOKEN.sub("[REDACTED]", text)
         # @user / @org/team would notify people from a bot comment
         text = re.sub(r"@(?=[A-Za-z0-9])", "@​", text)
         # A fake marker would make the workflow update the wrong comment
@@ -76,17 +86,38 @@ def one_line(text: str) -> str:
     return " ".join(str(text).split())
 
 
+def answer_text(value) -> str:
+    if isinstance(value, dict):
+        return "\n".join(answer_text(v) for v in value.values())
+    if isinstance(value, list):
+        return "\n".join(answer_text(v) for v in value)
+    return str(value)
+
+
+def criteria_fragments(criteria: str) -> set[str]:
+    """Sentences of the criteria long enough that repeating one is a copy, not a coincidence."""
+    fragments: set[str] = set()
+    for line in criteria.splitlines():
+        for cell in line.split("|"):
+            cell = re.sub(r"^\s*(?:[-*>#]+|\d+\.)\s*", "", cell).replace("**", "").strip()
+            for sentence in re.split(r"(?<=[。.])\s*", cell):
+                sentence = sentence.strip()
+                # 20 characters of Japanese is a whole clause; identifiers like `item_name` are allowed
+                if len(sentence) >= 20 and not re.fullmatch(r"`?[\w.]+`?", sentence, re.ASCII):
+                    fragments.add(sentence)
+    return fragments
+
+
 def copies_criteria(review: dict, criteria_file: str) -> bool:
-    """True when the answer repeats a line of the private criteria word for word."""
+    """True when the answer repeats a sentence of the private criteria word for word."""
     if not criteria_file:
         return False
     try:
         criteria = Path(criteria_file).read_text(encoding="utf-8")
     except OSError:
         return False
-    answer = json.dumps(review, ensure_ascii=False)
-    lines = {line.strip(" -|#>`*") for line in criteria.splitlines()}
-    return any(len(line) >= 20 and line in answer for line in lines)
+    answer = answer_text(review)
+    return any(fragment in answer for fragment in criteria_fragments(criteria))
 
 
 def render_comment(review: dict | None, outcome: str, env: dict[str, str]) -> tuple[str, dict[str, int]]:
@@ -138,8 +169,11 @@ def render_comment(review: dict | None, outcome: str, env: dict[str, str]) -> tu
             lines += [f"- {scrub(v)}" for v in values]
             lines += ["", "</details>", ""]
 
-    lines += ["---", f"この bot は指摘だけをする。記事は直さない。{log_link}"]
-    return "\n".join(lines) + "\n", counts
+    footer = ["---", f"この bot は指摘だけをする。記事は直さない。{log_link}"]
+    body = "\n".join(lines)
+    if len(body) > MAX_COMMENT_CHARS:
+        body = body[:MAX_COMMENT_CHARS] + "\n\n…(長すぎるので、ここで切った)\n"
+    return body + "\n" + "\n".join(footer) + "\n", counts
 
 
 def slack_escape(text: str) -> str:
