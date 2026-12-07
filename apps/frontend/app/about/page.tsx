@@ -1,20 +1,19 @@
 /**
  * サイトについて `/about` (Figma v5 `129:332`、2026-11-29)。
  *
- * 記事を AI が書いていること、口コミを審査していること、運営者を明記する。
- * まだページの無い所 (お問い合わせ・利用規約・プライバシーポリシー・アップデート情報・投稿ガイドライン・
- * ご要望・不具合の報告) は、リンクにせず名前だけを出す。ページができたらリンクにする
+ * 記事を編集部が確かめて公開していること、口コミを審査していること、運営事務局を明記する。
+ * まだページの無い所は、リンクにせず名前だけを出す (`SitePageLink`)。ページができたら `lib/site-pages.ts` に
+ * `href` を足すとリンクになる
  */
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { BookOpenText, Search, Star, type LucideIcon } from 'lucide-react';
 
+import { SitePageLink } from '@/components/molecules/SitePageLink';
 import Layout from '@/components/templates/Layout';
 import { generateContentMetadata, siteConfig } from '@/lib/metadata';
 import { CATCH_COPY_LONG_TEXT } from '@/lib/site-copy';
-import { SITE_PAGES, type SitePageKey } from '@/lib/site-pages';
 import logo from '@/public/images/logo-compact.svg';
 
 const SITE = siteConfig.name;
@@ -52,19 +51,6 @@ function Card({ children }: { children: ReactNode }) {
     <div className="rounded-2xl border border-(--line-soft) bg-bg-elevated p-4 md:p-5">
       {children}
     </div>
-  );
-}
-
-/** サイトの案内のページ。ページがあればリンク、まだ無ければ (押せる色にもせず) 名前だけを出す */
-function SitePageLink({ page, label }: { page: SitePageKey; label?: string }) {
-  const { name, href } = SITE_PAGES[page] as { name: string; href?: string };
-  const text = label ?? name;
-  return href ? (
-    <Link href={href} className="font-bold text-primary-600 hover:underline">
-      {text}
-    </Link>
-  ) : (
-    <span className="font-bold text-ink-strong">{text}</span>
   );
 }
 
@@ -114,8 +100,8 @@ export default function AboutPage() {
           <h2 className="mb-3 font-display text-lg font-black text-ink-strong">記事の作り方</h2>
           <Card>
             <p className="text-sm leading-relaxed text-ink-body">
-              {SITE}の記事の多くは、イベントの公式サイトの情報をもとに AI
-              が書き、運営事務局が確かめてから公開しています。内容は主催者の都合で変わることがあるので、お出かけの前に公式の情報もご確認ください。
+              {SITE}
+              の記事は、イベントの公式サイトなどの情報をもとに、編集部が確かめてから公開しています。内容は主催者の都合で変わることがあるので、お出かけの前に公式の情報もご確認ください。
             </p>
             <p className="mt-3 text-sm">
               誤りに気づいた時は <SitePageLink page="feedback" />
@@ -137,10 +123,10 @@ export default function AboutPage() {
         </section>
 
         <section>
-          <h2 className="mb-3 font-display text-lg font-black text-ink-strong">運営者</h2>
+          <h2 className="mb-3 font-display text-lg font-black text-ink-strong">運営事務局</h2>
           <Card>
             <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-3 text-sm">
-              <dt className="text-ink-muted">運営者</dt>
+              <dt className="text-ink-muted">名前</dt>
               <dd className="text-ink-strong">{SITE}運営事務局</dd>
               <dt className="text-ink-muted">お問い合わせ</dt>
               <dd>
@@ -150,7 +136,7 @@ export default function AboutPage() {
               <dd>
                 <SitePageLink page="terms" /> ・ <SitePageLink page="privacy" />
               </dd>
-              <dt className="text-ink-muted">お知らせ</dt>
+              <dt className="text-ink-muted">アップデート</dt>
               <dd>
                 <SitePageLink page="updates" />
               </dd>
