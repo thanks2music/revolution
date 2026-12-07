@@ -392,3 +392,7 @@ jobs:
 
       - name: Run actionlint
         run: ./actionlint -color
+
+      # workflow から呼ぶ Python のスクリプトのテスト (標準ライブラリだけで動く)
+      - name: Test the workflow scripts
+        run: python3 -B -m unittest discover -s .github/scripts/article-review -p 'test_*.py'
