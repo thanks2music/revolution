@@ -51,9 +51,12 @@ def env(**extra: str) -> dict[str, str]:
     return base
 
 
+SCRUB = render.scrubber("example.org", "SiteX")
+
+
 class RenderCommentTest(unittest.TestCase):
     def test_counts_and_sections(self) -> None:
-        comment, counts = render.render_comment(REVIEW, "success", env())
+        comment, counts = render.render_comment(REVIEW, "success", env(), SCRUB)
         self.assertEqual(counts, {"block": 1, "fix": 1, "note": 0})
         self.assertTrue(comment.startswith(render.MARKER + "\n"))
         self.assertIn("commit `0123456`", comment)
@@ -65,34 +68,38 @@ class RenderCommentTest(unittest.TestCase):
         self.assertNotIn("確かめられなかった物", comment)
 
     def test_hides_domain_and_mentions_and_markers(self) -> None:
-        comment, _ = render.render_comment(REVIEW, "success", env())
+        comment, _ = render.render_comment(REVIEW, "success", env(), SCRUB)
         self.assertNotIn("example.org", comment)
         self.assertIn("{DOMAIN}", comment)
         self.assertNotIn("@someone", comment)
         self.assertEqual(comment.count(render.MARKER), 1)
 
-    def test_hides_site_name_read_from_env_file(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            env_ts = Path(tmp) / "env.ts"
-            env_ts.write_text("  NEXT_PUBLIC_SITE_NAME: z.string().min(1).default('SiteX'),\n", encoding="utf-8")
-            review = {**REVIEW, "summary": "SiteX article"}
-            comment, _ = render.render_comment(review, "success", env(SITE_NAME_FILE=str(env_ts)))
+    def test_hides_site_name(self) -> None:
+        review = {**REVIEW, "summary": "SiteX article"}
+        comment, _ = render.render_comment(review, "success", env(), SCRUB)
         self.assertNotIn("SiteX", comment)
         self.assertIn("{SITE_NAME} article", comment)
 
     def test_failed_run(self) -> None:
-        comment, counts = render.render_comment(None, "failure", env())
+        comment, counts = render.render_comment(None, "failure", env(), SCRUB)
         self.assertTrue(comment.startswith(render.MARKER))
         self.assertIn("確かめられなかった", comment)
         self.assertIn("`failure`", comment)
         self.assertEqual(sum(counts.values()), 0)
 
     def test_rejects_odd_run_url(self) -> None:
-        comment, _ = render.render_comment(None, "failure", env(RUN_URL="javascript:alert(1)"))
+        comment, _ = render.render_comment(None, "failure", env(RUN_URL="javascript:alert(1)"), SCRUB)
         self.assertNotIn("javascript:", comment)
 
 
 class ScrubTest(unittest.TestCase):
+    def test_reads_the_site_name_from_env_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_ts = Path(tmp) / "env.ts"
+            env_ts.write_text("  NEXT_PUBLIC_SITE_NAME: z.string().min(1).default('SiteX'),\n", encoding="utf-8")
+            self.assertEqual(render.site_name(str(env_ts)), "SiteX")
+        self.assertEqual(render.site_name(""), "")
+
     def test_hides_the_domain_name_part_in_any_spelling(self) -> None:
         scrub = render.scrubber("my-site.org", "")
         self.assertEqual(scrub("images.my-site.org/a.jpg"), "images.{DOMAIN}/a.jpg")
@@ -114,6 +121,9 @@ class CopiesCriteriaTest(unittest.TestCase):
             criteria.write_text("| `item_name` | 公式に無い品目があるかどうかを、画像と照らして見る | 止める |\n", encoding="utf-8")
             copied = {**REVIEW, "checked": ["公式に無い品目があるかどうかを、画像と照らして見る"]}
             self.assertTrue(render.copies_criteria(copied, str(criteria)))
+            # Line breaks and spaces inserted into the copy do not hide it
+            split = {**REVIEW, "summary": "公式に無い品目があるか\nどうかを、 画像と照らして見る"}
+            self.assertTrue(render.copies_criteria(split, str(criteria)))
             # Naming a category is allowed
             self.assertFalse(render.copies_criteria({**REVIEW, "summary": "`item_name` 1 件"}, str(criteria)))
 
@@ -130,27 +140,25 @@ class CopiesCriteriaTest(unittest.TestCase):
 
 class RenderSlackTest(unittest.TestCase):
     def test_blocking_findings_notify(self) -> None:
-        notify, text, body = render.render_slack({"block": 2, "fix": 1, "note": 0}, False, env())
-        self.assertTrue(notify)
+        text, body = render.render_slack({"block": 2, "fix": 1, "note": 0}, False, env(), SCRUB)
         self.assertEqual(text, "記事の確認で、止める指摘が 2 件 (PR #12)")
         self.assertIn("<https://github.com/owner/repo/pull/12|#12>", body)
         # The title comes from outside: escaped so it cannot become a mention
         self.assertIn("&lt;!here&gt;", body)
 
     def test_no_blocking_findings_stay_quiet(self) -> None:
-        self.assertEqual(render.render_slack({"block": 0, "fix": 3, "note": 1}, False, env()), (False, "", ""))
+        self.assertEqual(render.render_slack({"block": 0, "fix": 3, "note": 1}, False, env(), SCRUB), ("", ""))
 
     def test_failure_notifies(self) -> None:
-        notify, text, _ = render.render_slack({"block": 0, "fix": 0, "note": 0}, True, env())
-        self.assertTrue(notify)
+        text, _ = render.render_slack({"block": 0, "fix": 0, "note": 0}, True, env(), SCRUB)
         self.assertIn("失敗", text)
 
     def test_cuts_the_title_before_escaping(self) -> None:
-        _, _, body = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_TITLE="あ" * 199 + "&b"))
+        _, body = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_TITLE="あ" * 199 + "&b"), SCRUB)
         self.assertIn("あ&amp;\n", body)
 
     def test_text_has_no_outside_values(self) -> None:
-        _, text, _ = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_NUMBER="12; rm"))
+        text, _ = render.render_slack({"block": 1, "fix": 0, "note": 0}, False, env(PR_NUMBER="12; rm"), SCRUB)
         self.assertIn("#?", text)
 
 
@@ -264,7 +272,7 @@ class FetchOfficialTest(unittest.TestCase):
                 "official_url: https://example.com/not-frontmatter\n",
                 encoding="utf-8",
             )
-            urls = fetch_official.official_urls(Path(tmp))
+            urls = fetch_official.all_official_urls(Path(tmp))
         self.assertEqual(urls, ["https://example.com/event/a", "https://example.com/event/b"])
 
     def test_page_parser(self) -> None:

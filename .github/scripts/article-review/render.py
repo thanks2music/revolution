@@ -37,7 +37,6 @@ SEVERITIES = [
     ("fix", "✏️ 直す"),
     ("note", "💡 参考"),
 ]
-SEVERITY_LABEL = dict(SEVERITIES)
 # GitHub, Anthropic and Slack tokens, private keys, and long base64 / hex runs
 TOKEN = re.compile(
     r"(?:gh[opsur]_|github_pat_|sk-ant-|xox[abposr]-)[A-Za-z0-9_\-]{10,}"
@@ -94,6 +93,10 @@ def answer_text(value) -> str:
     return str(value)
 
 
+def without_spaces(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
 def criteria_fragments(criteria: str) -> set[str]:
     """Sentences of the criteria long enough that repeating one is a copy, not a coincidence."""
     fragments: set[str] = set()
@@ -104,7 +107,7 @@ def criteria_fragments(criteria: str) -> set[str]:
                 sentence = sentence.strip()
                 # 20 characters of Japanese is a whole clause; identifiers like `item_name` are allowed
                 if len(sentence) >= 20 and not re.fullmatch(r"`?[\w.]+`?", sentence, re.ASCII):
-                    fragments.add(sentence)
+                    fragments.add(without_spaces(sentence))
     return fragments
 
 
@@ -116,12 +119,12 @@ def copies_criteria(review: dict, criteria_file: str) -> bool:
         criteria = Path(criteria_file).read_text(encoding="utf-8")
     except OSError:
         return False
-    answer = answer_text(review)
+    # The comment collapses whitespace, so a copy broken up by line breaks or spaces must still count
+    answer = without_spaces(answer_text(review))
     return any(fragment in answer for fragment in criteria_fragments(criteria))
 
 
-def render_comment(review: dict | None, outcome: str, env: dict[str, str]) -> tuple[str, dict[str, int]]:
-    scrub = scrubber(env.get("SITE_DOMAIN", ""), site_name(env.get("SITE_NAME_FILE", "")))
+def render_comment(review: dict | None, outcome: str, env: dict[str, str], scrub) -> tuple[str, dict[str, int]]:
     short_sha = re.sub(r"[^0-9a-f]", "", env.get("HEAD_SHA", ""))[:7] or "?"
     run_url = env.get("RUN_URL", "")
     if not re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]+", run_url):
@@ -180,13 +183,13 @@ def slack_escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def render_slack(counts: dict[str, int], failed: bool, env: dict[str, str]) -> tuple[bool, str, str]:
+def render_slack(counts: dict[str, int], failed: bool, env: dict[str, str], scrub) -> tuple[str, str]:
+    """Slack's summary and body. An empty summary means Slack is not told."""
     number = env.get("PR_NUMBER", "")
     number = number if number.isdigit() else "?"
     pr_url = env.get("PR_URL", "")
     if not re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]+/pull/[0-9]+", pr_url):
         pr_url = ""
-    scrub = scrubber(env.get("SITE_DOMAIN", ""), site_name(env.get("SITE_NAME_FILE", "")))
     # Cut before escaping, so an entity is never cut in half
     title = slack_escape(scrub(one_line(env.get("PR_TITLE", "")))[:200])
     link = f"<{pr_url}|#{number}>" if pr_url else f"#{number}"
@@ -194,7 +197,7 @@ def render_slack(counts: dict[str, int], failed: bool, env: dict[str, str]) -> t
     if failed:
         text = f"記事の確認 bot が失敗した (PR #{number})"
         body = f"{link} {title}\n記事は確かめられていない。PR のコメントの実行のログを見る。"
-        return True, text, body
+        return text, body
     if counts["block"]:
         text = f"記事の確認で、止める指摘が {counts['block']} 件 (PR #{number})"
         body = (
@@ -202,8 +205,8 @@ def render_slack(counts: dict[str, int], failed: bool, env: dict[str, str]) -> t
             f"止める {counts['block']} 件 / 直す {counts['fix']} 件 / 参考 {counts['note']} 件。"
             "マージする前に PR のコメントを見る。"
         )
-        return True, text, body
-    return False, "", ""
+        return text, body
+    return "", ""
 
 
 def parse_review(raw: str) -> dict | None:
@@ -218,7 +221,8 @@ def parse_review(raw: str) -> dict | None:
 
 def main() -> int:
     env = dict(os.environ)
-    if not env.get("SITE_DOMAIN") or not site_name(env.get("SITE_NAME_FILE", "")):
+    name = site_name(env.get("SITE_NAME_FILE", ""))
+    if not env.get("SITE_DOMAIN") or not name:
         # Posting without hiding them would put the site's name on a public PR
         print("::error::The site domain or name is unknown, so the answer cannot be cleaned. Not posting.")
         return 1
@@ -227,17 +231,19 @@ def main() -> int:
     if review is not None and copies_criteria(review, env.get("CRITERIA_FILE", "")):
         print("::error::The answer copies the private review criteria. Not posting it.")
         outcome, review = "copied-criteria", None
-    comment, counts = render_comment(review, outcome, env)
-    notify, text, body = render_slack(counts, review is None, env)
+    scrub = scrubber(env["SITE_DOMAIN"], name)
+    failed = review is None
+    comment, counts = render_comment(review, outcome, env, scrub)
+    text, body = render_slack(counts, failed, env, scrub)
 
     Path(env["COMMENT_FILE"]).write_text(comment, encoding="utf-8")
     Path(env["SLACK_BODY_FILE"]).write_text(body, encoding="utf-8")
     output = env.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as fh:
-            fh.write(f"notify={'true' if notify else 'false'}\n")
+            fh.write(f"notify={'true' if text else 'false'}\n")
             fh.write(f"text={text}\n")
-            fh.write(f"failed={'true' if review is None else 'false'}\n")
+            fh.write(f"failed={'true' if failed else 'false'}\n")
     return 0
 
 

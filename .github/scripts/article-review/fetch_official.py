@@ -70,10 +70,6 @@ def all_official_urls(article_dir: Path) -> list[str]:
     return urls
 
 
-def official_urls(article_dir: Path) -> list[str]:
-    return all_official_urls(article_dir)[:MAX_OFFICIAL_PAGES]
-
-
 class PageParser(HTMLParser):
     """Collects visible text, image URLs (with alt) and links of one page."""
 

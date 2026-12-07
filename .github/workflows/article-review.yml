@@ -191,6 +191,7 @@ jobs:
           export PR_TITLE
           python3 -I .github/scripts/article-review/render.py
 
+      # 目印のコメントを探して上書きする形は vercel-preview.yml と同じ。直す時は両方を直す
       - name: Find this PR's article review comment
         id: comment
         if: ${{ !cancelled() && steps.msg.outcome == 'success' }}
