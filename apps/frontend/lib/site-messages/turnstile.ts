@@ -1,0 +1,47 @@
+import 'server-only';
+
+/**
+ * Cloudflare Turnstile のトークンをサーバーで確かめる (お問い合わせ・ご要望のフォーム、one-more-time #288)。
+ *
+ * - ブラウザのウィジェットが作ったトークンを siteverify に送り、`success` を見る
+ *   (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+ * - トークンは 5 分で切れ、1 回しか使えない。切れた時も false になるので、フォームはウィジェットを作り直す
+ * - 確かめられない時 (鍵が無い・Cloudflare に届かない) は false にして送信を断る (通す側に倒さない)
+ *
+ * ローカルと Preview は Cloudflare のテスト用の鍵 (いつも通る) を env に入れる
+ * (https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+ */
+
+const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const TIMEOUT_MS = 10_000;
+/** トークンの最大の長さ (公式の Token characteristics) */
+const TOKEN_MAX_CHARS = 2048;
+
+export type TurnstileResult =
+  | { ok: true }
+  | { ok: false; reason: 'missing_token' | 'not_configured' | 'rejected' | 'unreachable' };
+
+export async function verifyTurnstileToken(
+  token: string | null | undefined,
+  remoteIp: string | null,
+  secret: string | undefined = process.env.TURNSTILE_SECRET_KEY
+): Promise<TurnstileResult> {
+  if (!token || token.length > TOKEN_MAX_CHARS) return { ok: false, reason: 'missing_token' };
+  if (!secret) return { ok: false, reason: 'not_configured' };
+
+  const form = new URLSearchParams({ secret, response: token });
+  if (remoteIp) form.set('remoteip', remoteIp);
+
+  try {
+    const response = await fetch(SITEVERIFY_URL, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) return { ok: false, reason: 'unreachable' };
+    const body = (await response.json()) as { success?: unknown };
+    return body.success === true ? { ok: true } : { ok: false, reason: 'rejected' };
+  } catch {
+    return { ok: false, reason: 'unreachable' };
+  }
+}

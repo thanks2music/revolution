@@ -10,9 +10,9 @@ export const SITE_PAGES = {
   terms: { name: '利用規約', href: '/terms' },
   privacy: { name: 'プライバシーポリシー', href: '/privacy' },
   guidelines: { name: '投稿ガイドライン', href: '/guidelines' },
-  contact: { name: 'お問い合わせ' },
+  contact: { name: 'お問い合わせ', href: '/contact' },
   updates: { name: 'アップデート情報', href: '/updates' },
-  feedback: { name: 'ご要望・不具合の報告' },
+  feedback: { name: 'ご要望・不具合の報告', href: '/feedback' },
 } as const satisfies Record<string, { name: string; href?: string }>;
 
 export type SitePageKey = keyof typeof SITE_PAGES;
