@@ -495,6 +495,8 @@ interface ArticlePointsInput {
   works: string[];
   /** 記事を作った時点で終わっていたイベントか */
   ended: boolean;
+  /** 終わったイベントの、年付きの期間 (タイトルと同じ値)。特徴の指示 (4.5-article-points.yaml の ended_event_note) に入れる */
+  endedPeriod: string | null;
   costTracker: CostTrackerService;
 }
 
@@ -1597,6 +1599,8 @@ export class ArticleGenerationMdxService {
         グループ区分: detailedExtraction.グループ区分,
         性別: detailedExtraction.性別,
         ゲーム実況: detailedExtraction.ゲーム実況,
+        // 終わったイベントは、組み立てたリード文の文末を終わった形に置き換える (01-lead.yaml の ended_rewrites)
+        ended: eventEnded,
       });
 
       console.log('✅ リード文生成完了:', {
@@ -1640,6 +1644,8 @@ export class ArticleGenerationMdxService {
           officialHtml: officialHtml, // detail-extraction step で取得済みのHTMLを再利用
           // 本文の LLM は、この語があるときだけ「描き下ろし」「描き起こし」と書く (4-content.yaml)
           描き下ろし表記,
+          // 終わったイベントは、本文も終わった形で書かせる (4-content.yaml の ended_event_note。タイトルと同じ期間)
+          endedPeriod: endedPeriod ?? undefined,
           categoryImages: categoryImages ? {
             menu: categoryImages.menu,
             novelty: categoryImages.novelty,
@@ -1696,6 +1702,7 @@ export class ArticleGenerationMdxService {
             ? detailedExtraction.works!.map((work) => work.title)
             : [canonicalWorkTitle].filter(Boolean),
         ended: eventEnded,
+        endedPeriod,
         costTracker,
       });
       // メニューの品名が取れないときは、リード文の 2 段落目をキャラクター名を挙げない文にする
@@ -1712,7 +1719,9 @@ export class ArticleGenerationMdxService {
           hasNovelty: hasNoveltySection(contentGeneration.content),
           noveltyNames: detailedExtraction.ノベルティ名,
         };
-        const paragraph = buildNoNoveltySecondParagraph(leadSecondParagraph, input);
+        const built = buildNoNoveltySecondParagraph(leadSecondParagraph, input);
+        // 2 段落目は 01-lead.yaml の文面で、リード文の書き換えの後に組み立てる。終わったイベントは同じ置き換えをかける
+        const paragraph = built !== null && eventEnded ? leadGenerator.rewriteForEnded(built) : built;
         const replaced = paragraph === null ? leadMdx : replaceSecondParagraph(leadMdx, paragraph);
         if (replaced !== leadMdx) {
           leadSecondInput = input;
@@ -1925,7 +1934,8 @@ export class ArticleGenerationMdxService {
         const hasGoods = hasGoodsSection(finalContent);
         const hasNovelty = hasNoveltySection(finalContent);
         if (leadSecondInput && (leadSecondInput.hasGoods !== hasGoods || leadSecondInput.hasNovelty !== hasNovelty)) {
-          const rebuilt = buildNoNoveltySecondParagraph(leadSecondParagraph, { ...leadSecondInput, hasGoods, hasNovelty });
+          const rebuiltRaw = buildNoNoveltySecondParagraph(leadSecondParagraph, { ...leadSecondInput, hasGoods, hasNovelty });
+          const rebuilt = rebuiltRaw !== null && eventEnded ? leadGenerator.rewriteForEnded(rebuiltRaw) : rebuiltRaw;
           if (rebuilt) {
             finalContent = replaceSecondParagraph(finalContent, rebuilt);
             console.log(`${getStepContext('image-placeholder-replacement', 'リード文')} 画像の無い節が消えたため、2 段落目を組み直した: ${rebuilt}`);
@@ -1992,6 +2002,8 @@ export class ArticleGenerationMdxService {
           goodsListConfig,
           goodsItemImages.tags,
           goodsRest.trailing,
+          // 終わったイベントは、オンライン限定の 1 文も終わった形 (04-goods.yaml の online_only_note_ended)
+          eventEnded,
         );
         const withGoodsList = insertIntoGoodsSection(finalContent, goodsList);
         if (withGoodsList !== finalContent) {
@@ -2094,7 +2106,8 @@ export class ArticleGenerationMdxService {
         ];
         for (const target of imageOnlyTargets) {
           if (!target.noNames || !findSection(finalContent, target.heading)) continue;
-          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat);
+          // 終わったイベントは image_only_sentence_ended (終了日が読めなければ LLM の文を残す)
+          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat, eventEnded);
           if (!sentence) continue;
           finalContent = replaceSectionSentence(finalContent, target.heading, sentence);
           console.log(`${getStepContext('text-placeholder-replacement', target.label)} 品名が無いため、導入の文を期間だけの文にした`);
@@ -2713,6 +2726,8 @@ export class ArticleGenerationMdxService {
             : []),
           ...pages,
         ],
+        // 終わったイベントは、特徴も終わった形で書かせる (事実の行の 1 項目目は schedule_line_ended で、すでにその形)
+        endedPeriod: input.ended ? (input.endedPeriod ?? undefined) : undefined,
       });
       if (points.usage) input.costTracker.recordUsage('article-points', points.model, points.usage);
       return cleanFeatures(points.features);

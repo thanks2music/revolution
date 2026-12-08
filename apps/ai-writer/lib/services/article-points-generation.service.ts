@@ -15,7 +15,7 @@ import { YamlTemplateLoaderService } from '@/lib/services/yaml-template-loader.s
 import { menuItemsOf } from '@/lib/services/vision-api/merge-vision-into-extraction';
 import { formatPagesForPrompt, parseJson, type PromptPage } from '@/lib/services/subpage-extraction.service';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
-import { PIPELINE_PROMPTS } from './pipeline-prompts';
+import { endedEventNote, PIPELINE_PROMPTS, withEndedEventNote } from './pipeline-prompts';
 
 const ARTICLE_POINTS_OPENAI_SCHEMA = zodToOpenAiSchema(ArticlePointsResponseSchema, 'ArticlePointsResponse');
 
@@ -29,6 +29,11 @@ export interface ArticlePointsRequest {
   extraction: ExtractionResult;
   /** 根拠にするページ (トップ・下層・会場の案内ページの順。予算を超えると後ろから切り詰められる) */
   pages: PromptPage[];
+  /**
+   * 記事を作った時点で終わっていたイベントの、年付きの期間 (タイトルと同じ値)。あれば `prompts.ended_event_note` に
+   * 期間を入れてプロンプトの最後に足し、特徴を終わった形で書かせる
+   */
+  endedPeriod?: string;
 }
 
 export interface ArticlePointsResult {
@@ -93,6 +98,7 @@ export class ArticlePointsGenerationService {
     if (!instruction) {
       throw new Error(`${this.pipelineId}.yaml に prompts.${PIPELINE_PROMPTS.articlePoints.promptKey} がありません。pnpm sync:templates で Templates を同期してください`);
     }
+    const endedNote = endedEventNote(template.prompts, this.pipelineId, request.endedPeriod);
     // 1 回で置き換える (作品名などに `{{pages}}` の文字列が含まれていても、そこへ展開しない)
     const values: Record<'作品名' | 'facts' | 'extraction' | 'pages', string> = {
       作品名: request.作品名 ?? '(不明)',
@@ -100,7 +106,10 @@ export class ArticlePointsGenerationService {
       extraction: JSON.stringify(summarizeExtraction(request.extraction), null, 2),
       pages: request.pages.length > 0 ? formatPagesForPrompt(request.pages) : '(なし)',
     };
-    const prompt = instruction.replace(/\{\{(作品名|facts|extraction|pages)\}\}/g, (_, key: keyof typeof values) => values[key]);
+    const prompt = withEndedEventNote(
+      instruction.replace(/\{\{(作品名|facts|extraction|pages)\}\}/g, (_, key: keyof typeof values) => values[key]),
+      endedNote
+    );
     const response = await this.aiProvider.sendMessage(prompt, {
       stepId: 'article-points',
       maxTokens: MAX_OUTPUT_TOKENS,

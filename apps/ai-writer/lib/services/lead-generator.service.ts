@@ -38,7 +38,7 @@ import {
 } from '@revolution/schemas/lead-response';
 
 import type { AiProvider } from '../ai/providers/ai-provider.interface';
-import type { SectionTemplate } from '../types/modular-template';
+import type { EndedRewrite, SectionTemplate } from '../types/modular-template';
 // Sprint C-β P11 Phase 2f (2026-07-19): LLM Fallback path で使用
 import { zodToOpenAiSchema } from '../utils/zod-to-openai-schema';
 
@@ -110,6 +110,12 @@ export interface LeadGeneratorInput {
   グループ区分?: LeadModifierFacts['グループ区分'];
   性別?: LeadModifierFacts['性別'];
   ゲーム実況?: LeadModifierFacts['ゲーム実況'];
+
+  /**
+   * 記事を作った時点で終わっていたイベントか (タイトル・抜粋と同じ判定)。true なら、組み立てたリード文に
+   * 01-lead.yaml の `ended_rewrites` をかける
+   */
+  ended?: boolean;
 }
 
 /** Templates を同期した場所 (apps/ai-writer/templates) */
@@ -181,10 +187,54 @@ export interface EnrichedData extends TextPlaceholderData {
 // ============================================================================
 
 /**
+ * Applies each rewrite in order, replacing every occurrence of `from` with `to`
+ * (a later rewrite sees the result of an earlier one).
+ */
+export function applyEndedRewrites(text: string, rewrites: readonly EndedRewrite[]): string {
+  return rewrites.reduce((result, { from, to }) => result.split(from).join(to), text);
+}
+
+/** Why `value` is not a valid `ended_rewrites` (a list of `{ from, to }` with non-empty strings), or null when it is */
+function endedRewritesProblem(value: unknown): string | null {
+  if (!Array.isArray(value)) return 'ended_rewrites must be a list of { from, to }';
+  const index = value.findIndex(
+    (entry) =>
+      typeof entry !== 'object' ||
+      entry === null ||
+      typeof (entry as Record<string, unknown>).from !== 'string' ||
+      (entry as Record<string, unknown>).from === '' ||
+      typeof (entry as Record<string, unknown>).to !== 'string'
+  );
+  return index === -1 ? null : `ended_rewrites[${index}] must have a non-empty string from and a string to`;
+}
+
+/** The `ended_rewrites` of a lead section, or throws when they are missing or empty (the Templates need syncing) */
+function requireEndedRewrites(section: SectionTemplate, yamlPath: string): EndedRewrite[] {
+  const rewrites = section.ended_rewrites;
+  if (!rewrites || rewrites.length === 0) {
+    throw new Error(
+      `Lead section YAML at ${yamlPath} has no ended_rewrites (needed for an event that has ended). ` +
+        'Please sync the Templates with `pnpm sync:templates`.'
+    );
+  }
+  return rewrites;
+}
+
+/**
+ * Reads the `ended_rewrites` of `sections/01-lead.yaml`. The templates validator calls it so that a missing key
+ * fails validation (the generator needs it only for an event that has ended).
+ *
+ * @throws when the file cannot be read (see {@link readLeadSectionYaml}) or the rewrites are missing or empty
+ */
+export function readLeadEndedRewrites(yamlPath: string): EndedRewrite[] {
+  return requireEndedRewrites(readLeadSectionYaml(yamlPath), yamlPath);
+}
+
+/**
  * Reads `sections/01-lead.yaml` and checks the fields the lead generator needs.
  * Also used by the templates validator (`lib/templates-validation/`).
  *
- * @throws when the file is missing, is not YAML, or lacks `templates` / `section`
+ * @throws when the file is missing, is not YAML, lacks `templates` / `section`, or has malformed `ended_rewrites`
  */
 export function readLeadSectionYaml(yamlPath: string): SectionTemplate {
   if (!fs.existsSync(yamlPath)) {
@@ -197,6 +247,10 @@ export function readLeadSectionYaml(yamlPath: string): SectionTemplate {
   const parsed = yaml.load(fs.readFileSync(yamlPath, 'utf-8')) as SectionTemplate;
   if (!parsed?.templates || !parsed?.section) {
     throw new Error(`Invalid lead section YAML at ${yamlPath}: missing 'templates' or 'section' field.`);
+  }
+  if (parsed.ended_rewrites !== undefined && parsed.ended_rewrites !== null) {
+    const problem = endedRewritesProblem(parsed.ended_rewrites);
+    if (problem) throw new Error(`Invalid lead section YAML at ${yamlPath}: ${problem}.`);
   }
   return parsed;
 }
@@ -217,10 +271,30 @@ export class LeadGeneratorService {
   /**
    * リード文を生成する (rule-driven + optional LLM Fallback)。
    *
+   * 終わったイベント (`input.ended`) は、組み立てたリード文 (LLM Fallback の文も) に `ended_rewrites` をかける。
+   *
    * @param input 抽出済み記事情報 (works / store / 開催期間 + オプション各種)
    * @returns leadMdx + usedTemplate + slots (+ fallbackReason if Fallback fired)
+   * @throws 終わったイベントなのに 01-lead.yaml に `ended_rewrites` が無いとき (`pnpm sync:templates` が要る)
    */
   async generate(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
+    const result = await this.assemble(input);
+    return input.ended ? { ...result, leadMdx: this.rewriteForEnded(result.leadMdx) } : result;
+  }
+
+  /**
+   * 終わったイベントの文にする (01-lead.yaml の `ended_rewrites` を上から順にかける)。リード文の外で組み立てた
+   * 段落 (メニューの品名が無いときの 2 段落目など、01-lead.yaml の文面) にも使う
+   *
+   * @throws 01-lead.yaml に `ended_rewrites` が無いとき (`pnpm sync:templates` が要る)
+   */
+  rewriteForEnded(text: string): string {
+    const rewrites = requireEndedRewrites(this.getLeadSection(), this.deps.yamlPath ?? DEFAULT_LEAD_YAML_PATH);
+    return applyEndedRewrites(text, rewrites);
+  }
+
+  /** リード文を組み立てる (rule-driven + optional LLM Fallback)。終わったイベントの書き換えは {@link generate} が行う */
+  private async assemble(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
     const section = this.getLeadSection();
     const enriched = this.computeEnrichedData(input);
 
