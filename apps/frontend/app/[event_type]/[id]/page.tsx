@@ -21,9 +21,10 @@
  * ## 並びと PC の 2 カラム (Figma 5 の 2026-12 改訂: SP `328:1665` / PC `334:3211`)
  *
  * SP は 1 列で パンくず → h1・アイキャッチ・最新の記事・説明 → 企画全体のサマリ → 行った人のデータと抜粋
- * → 会場を選ぶ → この企画の記事 → 関連リンク → 他の企画。
+ * → 会場を選ぶ → コメント → この企画の記事 → 関連リンク → 他の企画。
  * PC は企画ページだけ 2 カラムにし (2026-12-07 BOSS 決定。方針書 D-10 を同日に改訂)、右の列に
- * 口コミを書く → サマリ → 関連リンク を追従させる。2 カラムは `lg` から (`md` では本文の列が約 340px に
+ * 口コミを書く → サマリ → コメントへのジャンプ → 関連リンク を追従させる。コメントの欄はどの企画にもあるので、
+ * 右の列も常にある。2 カラムは `lg` から (`md` では本文の列が約 340px に
  * なり、中の 2 列のカードが潰れる)。md〜lg は 1 列で、CTA と関連リンクは PC と同じ物を出す。
  *
  * DOM は SP の読む順 (ヘッダー → 右の列 → 本文の残り) に並べ、PC は grid の明示の配置で右の列に寄せる。
@@ -34,6 +35,8 @@
  * - 記事は `event_data.event_slug` で企画に結び付ける (`selectEventArticles`)。最新の 1 本は h1 の下の大きなカード、
  *   2 本目からは「この企画の記事」。アイキャッチは最新の記事の `ogImage` が R2 の画像の時だけ出す
  * - 公式サイトは h1 の下に出さず、注意書きを添えて「関連リンク」に置く (開催の後に失効しやすいため)
+ * - コメントは最初の 10 件と件数をここで読み (公開のクライアント、ISR のまま)、閲覧者ごとの状態は島が
+ *   マウントの後に取る (`components/molecules/event/comments/`)
  * - 全会場共通情報タブは、データ源 (`event_attributes`) がまだ無いので出さない (`lib/event/queries.ts`)
  */
 
@@ -42,6 +45,8 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 
 import { ArticleImage } from '@/components/molecules/ArticleImage';
+import { EventComments } from '@/components/molecules/event/comments/EventComments';
+import { EventCommentsJump } from '@/components/molecules/event/comments/EventCommentsJump';
 import { EventArticles, EventLatestArticle } from '@/components/molecules/event/EventArticles';
 import { EventRelatedLinks } from '@/components/molecules/event/EventRelatedLinks';
 import { OccurrenceCard } from '@/components/molecules/OccurrenceCard';
@@ -60,6 +65,7 @@ import Layout from '@/components/templates/Layout';
 import { getEventUrl } from '@/lib/event/event-url';
 import { getTitleUrl } from '@/lib/title/title-url';
 import { eventEyecatch, selectEventArticles } from '@/lib/event/articles';
+import { fetchEventCommentsForPage } from '@/lib/event/comments';
 import { groupOccurrencesByStatus, soonestOngoingDaysLeft } from '@/lib/event/grouping';
 import { getEventDetail, listEventParams } from '@/lib/event/queries';
 import { generateContentMetadata } from '@/lib/metadata';
@@ -125,28 +131,22 @@ export default async function EventPage(props: EventPageProps) {
   const { event, titles, occurrences, relatedEvents } = data;
   const groups = groupOccurrencesByStatus(occurrences);
   // 書ける (開催中・終了の) 会場が 1 つも無ければ、口コミの欄も固定ボタンも出さない
-  const canReview = occurrences.some(
-    (occurrence) => reviewSectionMode(occurrence.status) === 'full',
-  );
-  // 口コミ (one-more-time #173)。全会場の合算・行った人のデータ・抜粋
-  const reviewSummary = canReview ? await getEventReviewSummary(event.id, occurrences) : null;
-  const ongoingCount = occurrences.filter((occurrence) => occurrence.status === 'ongoing').length;
+  const canReview = occurrences.some(occurrence => reviewSectionMode(occurrence.status) === 'full');
+  // 口コミ (one-more-time #173。全会場の合算・行った人のデータ・抜粋) と、コメントの最初のページ
+  const [reviewSummary, comments] = await Promise.all([
+    canReview ? getEventReviewSummary(event.id, occurrences) : null,
+    fetchEventCommentsForPage(event.id),
+  ]);
+  const ongoingCount = occurrences.filter(occurrence => occurrence.status === 'ongoing').length;
   const articles = selectEventArticles(getAllArticles(), event.slug);
   const [latestArticle, ...olderArticles] = articles;
   const eyecatch = eventEyecatch(articles);
   // スキーム検証の理由は `lib/url-safety.ts` を参照
   const officialUrl = isSafeHttpUrl(event.officialUrl) ? event.officialUrl : null;
 
-  // 右の列に出す物が 1 つも無い企画 (開催前・日程未発表・中止だけで、公式サイトも無い) は、PC も 1 列にする
-  const hasAside = canReview || officialUrl !== null;
-
   return (
     <Layout bottomBar={canReview ? <EventReviewBar ongoingCount={ongoingCount} /> : undefined}>
-      <article
-        className={`mx-auto w-main py-section-sp md:py-section-pc ${
-          hasAside ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8' : ''
-        }`}
-      >
+      <article className="mx-auto w-main py-section-sp md:py-section-pc lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8">
         <nav aria-label="パンくず" className="mb-6 text-sm text-ink-muted lg:col-span-2">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
@@ -154,7 +154,7 @@ export default async function EventPage(props: EventPageProps) {
                 ホーム
               </Link>
             </li>
-            {titles.map((title) => (
+            {titles.map(title => (
               <li key={title.slug} className="flex items-center gap-2">
                 <span aria-hidden="true">/</span>
                 <Link href={getTitleUrl(title.slug)} className="hover:underline">
@@ -185,35 +185,42 @@ export default async function EventPage(props: EventPageProps) {
             </div>
           )}
           {event.description && (
-            <p className={`text-ink-body ${latestArticle ? 'mt-6' : 'mt-4'}`}>{event.description}</p>
+            <p className={`text-ink-body ${latestArticle ? 'mt-6' : 'mt-4'}`}>
+              {event.description}
+            </p>
           )}
         </header>
 
         {/* 右の列。DOM はヘッダーの直後 (SP はここでサマリを読む)。lg 以上は 2 行にまたがせ、本文の終わりまで追従させる。
-            ヘッダーは追従しないので、画面の上端から少し空けて止める。md〜lg は 1 列のまま、PC の CTA と関連リンクをここに出す */}
-        {hasAside && (
-          <aside
-            aria-label="この企画の要点"
-            // SP で中身があるのはサマリ (口コミを書ける会場がある時) だけ。無ければ空の欄にせず隠す。
-            // 追従する時に画面より高ければ、列の中でスクロールさせる (下の関連リンクが隠れたままにならない)
-            className={`${canReview ? '' : 'hidden'} mb-12 md:flex md:flex-col md:gap-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mb-0 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto`}
-          >
-            {/* SP は画面下の固定ボタン (`EventReviewBar`) が同じ役目なので、PC だけ */}
-            {canReview && (
-              <div className="hidden md:block">
-                <EventReviewPanel ongoingCount={ongoingCount} daysLeft={soonestOngoingDaysLeft(occurrences)} />
-              </div>
-            )}
-            {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
-            {reviewSummary && <EventSummaryCard summary={reviewSummary} />}
-            {/* 関連リンクは SP では本文の終わり近く (下) に出す。PC 用はこちら */}
-            {officialUrl && (
-              <div className="hidden md:block">
-                <EventRelatedLinks officialUrl={officialUrl} />
-              </div>
-            )}
-          </aside>
-        )}
+            ヘッダーは追従しないので、画面の上端から少し空けて止める。md〜lg は 1 列のまま、PC の CTA・コメントへのジャンプ・関連リンクをここに出す */}
+        <aside
+          aria-label="この企画の要点"
+          // SP で中身があるのはサマリ (口コミを書ける会場がある時) だけ。無ければ空の欄にせず隠す。
+          // 追従する時に画面より高ければ、列の中でスクロールさせる (下の関連リンクが隠れたままにならない)
+          className={`${canReview ? '' : 'hidden'} mb-12 md:flex md:flex-col md:gap-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mb-0 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto`}
+        >
+          {/* SP は画面下の固定ボタン (`EventReviewBar`) が同じ役目なので、PC だけ */}
+          {canReview && (
+            <div className="hidden md:block">
+              <EventReviewPanel
+                ongoingCount={ongoingCount}
+                daysLeft={soonestOngoingDaysLeft(occurrences)}
+              />
+            </div>
+          )}
+          {/* 口コミを書ける会場が無い企画 (開催前・日程未発表・中止だけ) は、評価の欄を出さない (カードと同じ) */}
+          {reviewSummary && <EventSummaryCard summary={reviewSummary} />}
+          {/* SP はコメントの欄が本文のすぐ下にあるので、PC だけ */}
+          <div className="hidden md:block">
+            <EventCommentsJump count={comments?.count ?? 0} />
+          </div>
+          {/* 関連リンクは SP では本文の終わり近く (下) に出す。PC 用はこちら */}
+          {officialUrl && (
+            <div className="hidden md:block">
+              <EventRelatedLinks officialUrl={officialUrl} />
+            </div>
+          )}
+        </aside>
 
         <div className="flex min-w-0 flex-col lg:col-start-1 lg:row-start-3">
           {reviewSummary && <EventReviewsDetail summary={reviewSummary} className="mb-12" />}
@@ -226,7 +233,7 @@ export default async function EventPage(props: EventPageProps) {
                 : 'この企画の開催情報はまだ登録されていません。'}
             </p>
 
-            {groups.map((group) => (
+            {groups.map(group => (
               <div key={group.key} className="mb-8">
                 <h3 className="mb-3 font-display text-sm font-bold tracking-wide text-ink-muted">
                   {group.label}
@@ -234,9 +241,13 @@ export default async function EventPage(props: EventPageProps) {
                 </h3>
                 {/* 横 1 行型のカードなので 2 列止まり (理由は `OccurrenceCard` の docstring)。 */}
                 <ul className="grid gap-3 md:grid-cols-2" data-grid-layout="row">
-                  {group.items.map((occurrence) => (
+                  {group.items.map(occurrence => (
                     <li key={occurrence.id}>
-                      <OccurrenceCard event={event} occurrence={occurrence} rating={occurrence.rating} />
+                      <OccurrenceCard
+                        event={event}
+                        occurrence={occurrence}
+                        rating={occurrence.rating}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -244,10 +255,14 @@ export default async function EventPage(props: EventPageProps) {
             ))}
           </section>
 
+          <EventComments eventId={event.id} initial={comments} className="mb-12" />
+
           {olderArticles.length > 0 && <EventArticles articles={olderArticles} className="mb-12" />}
 
           {/* SP 用の関連リンク (PC は右の列)。どの幅でも片方は display: none なので、読み上げには 1 つだけ出る */}
-          {officialUrl && <EventRelatedLinks officialUrl={officialUrl} className="mb-12 md:hidden" />}
+          {officialUrl && (
+            <EventRelatedLinks officialUrl={officialUrl} className="mb-12 md:hidden" />
+          )}
 
           {relatedEvents.length > 0 && (
             <section>
@@ -255,7 +270,7 @@ export default async function EventPage(props: EventPageProps) {
                 同じ作品の他の企画
               </h2>
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-grid-layout="block">
-                {relatedEvents.map((related) => (
+                {relatedEvents.map(related => (
                   <li key={related.id}>
                     <Link
                       href={getEventUrl(related)}

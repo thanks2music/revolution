@@ -58,6 +58,8 @@
   --color-status-ended-ink: var(--status-ended-ink);
   --color-status-cancelled-surface: var(--status-cancelled-surface);
   --color-status-cancelled: var(--status-cancelled);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-ink: var(--warning-ink);
   --color-status-unscheduled-line: var(--status-unscheduled-line);
   --color-success-surface: var(--success-surface);
   --color-success-ink: var(--success-ink);
@@ -294,6 +296,12 @@
   --success-surface: #e3f6ea;
   /* Figma の #1e8a4c は淡い地に対して 3.89:1 で AA に届かないため、近い色で 4.77:1 にした */
   --success-ink: #197a43;
+  /*
+   * 注意を促す黄色 (Figma の color/warning-*)。最初の使い道は、企画のコメントの「1 日の上限」の案内と、
+   * 本人にだけ見える非表示のコメントの枠。2026-12-09 追加。地に対する文字は 4.78:1
+   */
+  --warning-surface: #fff8e1;
+  --warning-ink: #8a6a00;
 
   /*
    * 残日数の色。**v6 の指定と完全一致**していたため変更なし。

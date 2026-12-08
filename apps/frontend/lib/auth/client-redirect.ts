@@ -5,9 +5,10 @@
  * ページ送り・アンカー) へ戻す。値はログインのページの sanitizeNextPath が同じオリジンの内部の
  * パスに正規化する (lib/auth/safe-redirect.ts)。
  */
-export function goToLogin() {
+export function goToLogin(hash?: `#${string}`) {
+  // hash を渡すと、ログインの後にそこへ戻る (コメントの欄など。渡さなければ今の hash)
   const next = encodeURIComponent(
-    window.location.pathname + window.location.search + window.location.hash
+    window.location.pathname + window.location.search + (hash ?? window.location.hash)
   );
   window.location.assign(`/login?next=${next}`);
 }

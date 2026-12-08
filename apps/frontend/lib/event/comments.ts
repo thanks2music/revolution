@@ -1,8 +1,13 @@
 import 'server-only';
 
+import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 
+import { env } from '@/lib/env';
+import { createPublicClient, hasPublicSupabaseCredentials } from '@/lib/supabase/public';
+import { toAvatarView } from '@revolution/reviews/avatar/view';
+import { publicMediaBaseUrl } from '@revolution/reviews/photos/public';
 import {
   EVENT_COMMENT_PAGE_SIZE,
   EVENT_COMMENT_REPLY_PREVIEW,
@@ -90,11 +95,16 @@ export function toAuthor(row: {
   author_avatar_key: string | null;
   author_public_profile: boolean;
 }): EventCommentAuthor {
+  // 画像は配信側の URL にして渡す (基点はサーバーの env にしか無い)。基点が無ければ頭文字にする
+  const mediaBaseUrl = publicMediaBaseUrl(env.REVIEW_PUBLIC_MEDIA_BASE_URL);
   return {
     // 退会した会員は null (画面では「退会済みユーザー」)
     name: row.author_name,
     username: row.author_username,
-    avatarKey: row.author_avatar_key,
+    avatar:
+      mediaBaseUrl && row.author_avatar_key
+        ? toAvatarView(mediaBaseUrl, row.author_avatar_key)
+        : null,
     hasPublicProfile: row.author_public_profile,
   };
 }
@@ -150,6 +160,28 @@ export async function fetchEventComments(
   }));
   // 最後のページの先を読んだ時は行が無く、件数も来ない。読み飛ばした数を件数とする (「もっと見る」を閉じる)
   return { comments, total: rows[0]?.total_count ?? offset };
+}
+
+/**
+ * 企画のページに描く最初のページ (新しい順) と見出しの件数。公開のクライアントで読む (ページは ISR のまま)。
+ * 資格情報の無いビルド (CI の Build Apps) では 0 件。読めなかった時は null (Sentry に残し、ページの残りは
+ * 出す。島がマウントの後に読み直す)
+ */
+export async function fetchEventCommentsForPage(
+  eventId: number
+): Promise<{ page: EventCommentPage; count: number } | null> {
+  if (!hasPublicSupabaseCredentials()) return { page: { comments: [], total: 0 }, count: 0 };
+  try {
+    const db = createPublicClient();
+    const [page, count] = await Promise.all([
+      fetchEventComments(db, eventId, 'new'),
+      fetchEventCommentCount(db, eventId),
+    ]);
+    return { page, count };
+  } catch (error) {
+    Sentry.captureException(error, { tags: { page: 'event', part: 'comments' } });
+    return null;
+  }
 }
 
 /** 返信 (見える物だけ) を、返信先ごとに古い順に limitPerParent 件まで */
