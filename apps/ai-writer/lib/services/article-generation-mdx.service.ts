@@ -215,7 +215,7 @@ import {
   type ExcerptRequest,
 } from './excerpt-generation.service';
 import { ArticlePointsGenerationService, ArticlePointsParseError } from './article-points-generation.service';
-import { sameSiteOfficialUrls } from '@/lib/utils/same-site-official-urls';
+import { venuePageUrls } from '@/lib/utils/same-site-official-urls';
 import { isEmptyList } from '@/lib/utils/llm-values';
 import { SubpageExtractionService, type SubpageFacts } from './subpage-extraction.service';
 import { applySupportedAuthors, extractCopyrightNotices } from '@/lib/utils/copyright-notices';
@@ -982,11 +982,9 @@ export class ArticleGenerationMdxService {
             selectionResult.primary_official_url,
             officialHtml,
             subpageDetection.categoryUrls,
-            // 記事選別の公式 URL を先に、トップページのリンクを後に (上限は画像の抽出の側で 10 件)
-            sameSiteOfficialUrls(selectionResult.primary_official_url, [
-              ...(selectionResult.official_urls ?? []),
-              ...pageLinks,
-            ]),
+            // 記事選別の公式 URL を先に、トップページのリンクのうちトップの下にあるページを後に
+            // (同じサイトの別のイベントのページを読まないため。上限は画像の抽出の側で 10 件)
+            venuePageUrls(selectionResult.primary_official_url, selectionResult.official_urls, pageLinks),
             officialRawHtml
           );
 
