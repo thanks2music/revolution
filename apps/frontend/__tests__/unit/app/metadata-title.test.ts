@@ -76,6 +76,7 @@ describe('metadata の title 合成', () => {
       '@/app/privacy/page',
       '@/app/terms/page',
       '@/app/guidelines/page',
+      '@/app/updates/page',
     ];
 
     for (const path of pages) {
@@ -102,6 +103,24 @@ describe('metadata の title 合成', () => {
     expect(typeof title).toBe('string');
     expect(title.startsWith(`${siteConfig.name} | `)).toBe(true);
     expect(title.split(siteConfig.name).length - 1).toBe(1);
+  });
+
+  it('アップデート情報の 1 件の title は記事の見出しで、サイト名を含まない', async () => {
+    const { siteConfig } = await import('@/lib/metadata');
+    const page = (await import('@/app/updates/[slug]/page')) as {
+      generateStaticParams: () => { slug: string }[];
+      generateMetadata: (p: unknown) => Promise<{ title?: unknown }>;
+    };
+
+    const [first] = page.generateStaticParams();
+    const meta = await page.generateMetadata({ params: Promise.resolve(first) });
+    expect(typeof meta.title).toBe('string');
+    expect(meta.title as string).not.toContain(siteConfig.name);
+
+    // ファイルの無い slug は metadata を作らない (ページは dynamicParams = false で 404)
+    expect(
+      await page.generateMetadata({ params: Promise.resolve({ slug: 'no-such-update' }) }),
+    ).toEqual({});
   });
 
   /**
