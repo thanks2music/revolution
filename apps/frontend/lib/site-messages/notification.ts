@@ -1,5 +1,5 @@
 import type { SlackMessage } from '@revolution/slack/post-message';
-import { escapeSlackText } from '@revolution/slack/text';
+import { chunkSlackText, escapeSlackText } from '@revolution/slack/text';
 import type { SlackDestination } from '@revolution/reviews/notify-slack';
 import {
   CONTACT_CATEGORIES,
@@ -16,8 +16,11 @@ import {
  * - 送り手が書いた値はエスケープする (`<!channel>` などを効かせない)。切り詰めず、section の上限を超える分は次の section に分ける
  */
 
-/** 1 つの section に入れる長さ (字)。Slack の 3,000 字から、メンションを足す余白を引いた長さ */
-const SECTION_MAX_CHARS = 2900;
+/**
+ * 1 つの section に入れる長さ (字)。Slack の section の text の上限
+ * (https://docs.slack.dev/reference/block-kit/blocks/section-block)。メンションは別のブロックで先頭に足される
+ */
+const SECTION_MAX_CHARS = 3000;
 
 export type SiteMessageNotification =
   | { kind: 'contact'; message: ContactMessage; member: boolean }
@@ -41,38 +44,12 @@ export function buildSiteMessageNotification(notification: SiteMessageNotificati
     destination,
     message: {
       text: headline,
-      blocks: chunk(text, SECTION_MAX_CHARS).map(part => ({
+      blocks: chunkSlackText(text, SECTION_MAX_CHARS).map(part => ({
         type: 'section',
         text: { type: 'mrkdwn', text: part },
       })),
     },
   };
-}
-
-/**
- * max 字以下に分ける。コードポイントで数え、`&amp;` などの entity の途中では切らない。
- * 区切りの近くに改行があれば、そこで切る
- */
-export function chunk(text: string, max: number): string[] {
-  const chars = Array.from(text);
-  const parts: string[] = [];
-  let start = 0;
-  while (chars.length - start > max) {
-    let end = start + max;
-    const window = chars.slice(start, end).join('');
-    const amp = window.lastIndexOf('&');
-    if (amp !== -1 && !window.slice(amp).includes(';') && window.length - amp < 5) {
-      end = start + Array.from(window.slice(0, amp)).length;
-    }
-    const newline = chars.slice(start, end).lastIndexOf('\n');
-    if (newline > 0 && newline > max - 200) end = start + newline + 1;
-    // entity は 5 字までなので、上限がそれより小さくても 1 字は進める (止まらないように)
-    if (end <= start) end = start + 1;
-    parts.push(chars.slice(start, end).join(''));
-    start = end;
-  }
-  parts.push(chars.slice(start).join(''));
-  return parts.filter(part => part.trim() !== '');
 }
 
 function describe(notification: SiteMessageNotification): {
@@ -88,7 +65,7 @@ function describe(notification: SiteMessageNotification): {
       headline: `お問い合わせが届きました (${CONTACT_CATEGORIES[message.category]})`,
       fields: [
         ['返信先', message.email],
-        ['該当するページ', message.pageUrl],
+        ['該当するページ', message.url],
         ['送り手', sender],
       ],
     };

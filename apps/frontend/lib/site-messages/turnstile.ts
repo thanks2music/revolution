@@ -8,7 +8,7 @@ import 'server-only';
  * - トークンは 5 分で切れ、1 回しか使えない。切れた時も false になるので、フォームはウィジェットを作り直す
  * - 確かめられない時 (鍵が無い・Cloudflare に届かない) は false にして送信を断る (通す側に倒さない)
  * - 断られた理由が鍵や Cloudflare 側 (`invalid-input-secret`・`internal-error` など) なら、利用者の操作ではないので
- *   `misconfigured` にして呼び出し側が Sentry に送る。トークンの期限切れ・使い回しなどは `rejected`
+ *   `misconfigured` にする ({@link isUserError} が false になり、呼び出し側が Sentry に送る)。トークンの期限切れ・使い回しなどは `rejected`
  *
  * ローカルと Preview は Cloudflare のテスト用の鍵 (いつも通る) を env に入れる
  * (https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
@@ -25,6 +25,11 @@ export type TurnstileResult =
       ok: false;
       reason: 'missing_token' | 'not_configured' | 'rejected' | 'misconfigured' | 'unreachable';
     };
+
+/** 利用者の操作 (トークンが無い・切れた・使い回した) で断られたか。それ以外は鍵や Cloudflare 側の問題で、Sentry に送る */
+export function isUserError(reason: Extract<TurnstileResult, { ok: false }>['reason']): boolean {
+  return reason === 'missing_token' || reason === 'rejected';
+}
 
 /** 利用者の操作ではなく、鍵や Cloudflare 側に原因がある error-codes (公式の Error codes reference) */
 const CONFIGURATION_ERRORS = new Set([

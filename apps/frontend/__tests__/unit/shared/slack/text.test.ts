@@ -3,7 +3,12 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { presentEnvValue } from '@revolution/slack/env';
-import { escapeAndTruncate, escapeSlackText, truncate } from '@revolution/slack/text';
+import {
+  chunkSlackText,
+  escapeAndTruncate,
+  escapeSlackText,
+  truncate,
+} from '@revolution/slack/text';
 
 describe('escapeSlackText', () => {
   it('Slack の制御文字 & < > をエスケープする (<!channel> で全員に通知が飛ぶのを防ぐ)', () => {
@@ -51,5 +56,25 @@ describe('escapeAndTruncate', () => {
 
   it('末尾で entity を割らない', () => {
     expect(escapeAndTruncate('ab&cd', 5)).toBe('ab…');
+  });
+});
+
+describe('chunkSlackText', () => {
+  it('上限以下に分け、entity の途中では切らない', () => {
+    const escaped = 'x' + '&amp;'.repeat(10);
+    const parts = chunkSlackText(escaped, 8);
+    expect(parts.join('')).toBe(escaped);
+    for (const part of parts) {
+      expect(Array.from(part).length).toBeLessThanOrEqual(8);
+      expect(part).not.toMatch(/&[a-z]{0,3}$/);
+    }
+  });
+
+  it('上限の近くに改行があれば、そこで切る', () => {
+    expect(chunkSlackText('あいう\nえお', 5)).toEqual(['あいう\n', 'えお']);
+  });
+
+  it('上限以下ならそのまま 1 つで返す', () => {
+    expect(chunkSlackText('あいう', 3)).toEqual(['あいう']);
   });
 });

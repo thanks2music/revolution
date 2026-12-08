@@ -28,6 +28,9 @@ jest.mock('next/server', () => ({
 jest.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: mockRpc }) }));
 jest.mock('@/lib/auth/member', () => ({ getCurrentMember: () => mockGetCurrentMember() }));
 jest.mock('@/lib/site-messages/turnstile', () => ({
+  ...jest.requireActual<typeof import('@/lib/site-messages/turnstile')>(
+    '@/lib/site-messages/turnstile'
+  ),
   verifyTurnstileToken: (token: string, ip: string | null) => mockVerify(token, ip),
 }));
 jest.mock('@revolution/reviews/notify-slack', () => ({
@@ -50,7 +53,7 @@ function form(values: Record<string, string>): FormData {
 const contact = {
   category: 'account',
   email: 'taro@example.com',
-  pageUrl: '',
+  url: '',
   body: 'ログインできません',
   hp_check: '',
   'cf-turnstile-response': 'token',

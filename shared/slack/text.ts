@@ -32,3 +32,35 @@ export function escapeAndTruncate(value: string, max: number): string {
   if (Array.from(escaped).length <= max) return escaped;
   return truncate(escaped, max).replace(/&[a-z]{0,3}…$/, '…');
 }
+
+/**
+ * 末尾で割れた entity (`&`・`&am`・`&lt` など。{@link escapeSlackText} が作る物は `&amp;` の 5 字が最長)。
+ * {@link escapeAndTruncate} の末尾の処理と同じ形
+ */
+const PARTIAL_ENTITY = /&[a-z]{0,3}$/;
+
+/** 改行で切る時に、上限からどこまで戻ってよいか (字)。これより前にしか改行が無ければ上限で切る */
+const NEWLINE_LOOKBACK = 200;
+
+/**
+ * エスケープ済みの文を、それぞれ max 字以下に分ける (Block Kit の section を何個かに分けて、全文を載せる時)。
+ * コードポイントで数え、entity の途中では切らない。上限の近くに改行があれば、そこで切る
+ */
+export function chunkSlackText(escaped: string, max: number): string[] {
+  const chars = Array.from(escaped);
+  const parts: string[] = [];
+  let start = 0;
+  while (chars.length - start > max) {
+    let end = start + max;
+    const partial = chars.slice(start, end).join('').match(PARTIAL_ENTITY);
+    if (partial) end -= partial[0].length;
+    const newline = chars.slice(start, end).lastIndexOf('\n');
+    if (newline > 0 && newline > max - NEWLINE_LOOKBACK) end = start + newline + 1;
+    // 上限が entity より短くても、1 字は進める (止まらないように)
+    if (end <= start) end = start + 1;
+    parts.push(chars.slice(start, end).join(''));
+    start = end;
+  }
+  parts.push(chars.slice(start).join(''));
+  return parts.filter(part => part.trim() !== '');
+}

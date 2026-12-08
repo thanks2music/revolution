@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { buildSiteMessageNotification, chunk } from '@/lib/site-messages/notification';
+import { buildSiteMessageNotification } from '@/lib/site-messages/notification';
 
 /** お問い合わせ・ご要望を Slack で知らせる文 (one-more-time #288) */
 const textOf = (message: { blocks?: unknown[] }) =>
@@ -14,7 +14,7 @@ describe('buildSiteMessageNotification', () => {
       message: {
         category: 'privacy',
         email: 'taro@example.com',
-        pageUrl: 'https://example.com/a',
+        url: 'https://example.com/a',
         body: '消してください',
       },
     });
@@ -94,20 +94,9 @@ describe('buildSiteMessageNotification', () => {
     const blocks = message.blocks as { text: { text: string } }[];
     expect(blocks.length).toBeGreaterThan(1);
     for (const block of blocks)
-      expect(Array.from(block.text.text).length).toBeLessThanOrEqual(2900);
+      expect(Array.from(block.text.text).length).toBeLessThanOrEqual(3000);
     const joined = blocks.map(block => block.text.text).join('');
     expect(joined).toContain(url);
     expect(joined).toContain('&amp;'.repeat(1500) + 'おわり');
-  });
-});
-
-describe('chunk', () => {
-  it('上限以下に分け、entity の途中では切らない', () => {
-    const parts = chunk('x' + '&amp;'.repeat(10), 8);
-    expect(parts.join('')).toBe('x' + '&amp;'.repeat(10));
-    for (const part of parts) {
-      expect(Array.from(part).length).toBeLessThanOrEqual(8);
-      expect(part).not.toMatch(/&[a-z]{0,3}$/);
-    }
   });
 });

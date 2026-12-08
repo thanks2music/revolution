@@ -10,13 +10,13 @@ import {
 
 /** お問い合わせとご要望・不具合の報告の入力の契約 (one-more-time #288) */
 describe('お問い合わせの入力', () => {
-  const valid = { category: 'review', email: ' taro@example.com ', pageUrl: '', body: ' 本文 ' };
+  const valid = { category: 'review', email: ' taro@example.com ', url: '', body: ' 本文 ' };
 
   it('前後の空白を落とし、空の URL は無しにする', () => {
     expect(ContactMessageSchema.parse(valid)).toEqual({
       category: 'review',
       email: 'taro@example.com',
-      pageUrl: undefined,
+      url: undefined,
       body: '本文',
     });
   });
@@ -32,11 +32,11 @@ describe('お問い合わせの入力', () => {
   });
 
   it('URL は http(s) だけを受ける', () => {
-    for (const pageUrl of ['javascript:alert(1)', 'ftp://example.com/a', 'example.com']) {
-      const result = ContactMessageSchema.safeParse({ ...valid, pageUrl });
-      expect(fieldErrorsOf(result.error!)).toEqual({ pageUrl: SITE_MESSAGE_ERRORS.url });
+    for (const url of ['javascript:alert(1)', 'ftp://example.com/a', 'example.com']) {
+      const result = ContactMessageSchema.safeParse({ ...valid, url });
+      expect(fieldErrorsOf(result.error!)).toEqual({ url: SITE_MESSAGE_ERRORS.url });
     }
-    expect(ContactMessageSchema.parse({ ...valid, pageUrl: 'http://example.com/a' }).pageUrl).toBe(
+    expect(ContactMessageSchema.parse({ ...valid, url: 'http://example.com/a' }).url).toBe(
       'http://example.com/a'
     );
   });
