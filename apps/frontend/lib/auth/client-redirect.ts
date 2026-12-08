@@ -17,3 +17,11 @@ export function goToLogin(hash?: `#${string}`) {
 export function goToOnboarding() {
   window.location.assign('/onboarding');
 }
+
+/**
+ * 会員でない結果 (Server Action の結果の needs) を受けた時の案内。hash はログインの後の戻り先 (goToLogin と同じ)
+ */
+export function redirectForMember(needs: 'login' | 'onboarding', hash?: `#${string}`) {
+  if (needs === 'login') goToLogin(hash);
+  else goToOnboarding();
+}

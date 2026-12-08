@@ -230,7 +230,6 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
               <CommentItem
                 comment={{ ...item, author: null, edited: false, likeCount: 0 }}
                 hiddenOwn
-                onDeleted={() => undefined}
               />
             </HiddenOwnFrame>
           </li>
@@ -433,14 +432,10 @@ function CommentThread({
               <li key={reply.id}>
                 {body !== null ? (
                   <HiddenOwnFrame>
-                    <CommentItem
-                      comment={{ ...reply, body }}
-                      hiddenOwn
-                      onDeleted={() => undefined}
-                    />
+                    <CommentItem comment={{ ...reply, body }} hiddenOwn />
                   </HiddenOwnFrame>
                 ) : (
-                  <CommentItem comment={reply} onDeleted={() => undefined} />
+                  <CommentItem comment={reply} />
                 )}
               </li>
             );
@@ -451,7 +446,6 @@ function CommentThread({
                 <CommentItem
                   comment={{ ...item, author: null, edited: false, likeCount: 0 }}
                   hiddenOwn
-                  onDeleted={() => undefined}
                 />
               </HiddenOwnFrame>
             </li>

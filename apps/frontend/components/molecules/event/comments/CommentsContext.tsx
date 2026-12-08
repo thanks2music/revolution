@@ -21,7 +21,7 @@ import {
 } from 'react';
 
 import { getEventCommentViewerState, setEventCommentLike } from '@/actions/event-comment';
-import { goToLogin, goToOnboarding } from '@/lib/auth/client-redirect';
+import { redirectForMember as redirectToMemberPage } from '@/lib/auth/client-redirect';
 import {
   emptyEventCommentViewerState,
   type EventCommentViewerState,
@@ -69,10 +69,9 @@ export function useComments(): CommentsContextValue {
   return value;
 }
 
-/** 会員でない結果を受けた時の案内 (Server Action の結果の needs) */
+/** 会員でない結果を受けた時の案内。ログインの後はコメントの欄へ戻す */
 export function redirectForMember(needs: 'login' | 'onboarding'): void {
-  if (needs === 'login') goToLogin(`#${EVENT_COMMENTS_ANCHOR}`);
-  else goToOnboarding();
+  redirectToMemberPage(needs, `#${EVENT_COMMENTS_ANCHOR}`);
 }
 
 export function CommentsProvider(props: {
@@ -86,13 +85,13 @@ export function CommentsProvider(props: {
   const [now, setNow] = useState<number | null>(null);
   const [likes, setLikes] = useState<Map<number, LikeEntry>>(new Map());
   const [edited, setEdited] = useState<Map<number, string>>(new Map());
-  const [deleted, setDeleted] = useState<Set<number>>(new Set());
+  // 消した物と、見出しの件数に数えていたか (非表示の物は数えていない)。同じ id を 2 度消しても 1 度だけ引く
+  const [deleted, setDeleted] = useState<Map<number, boolean>>(new Map());
   const [posted, setPosted] = useState<Set<number>>(new Set());
   // 見出しの件数は、最初に描いた値に、この画面で書いた・消した数を足し引きする。書く・直す・消すの Server Action は
   // revalidatePath でこのページを読み直させ、props の件数も新しくなる。それに足し引きすると二重に数えるので、
   // 最初の値で止める (一覧も同じく、最初に受け取った物から始めて、この画面で変えた物を重ねる)
   const [baseCount] = useState(props.initialCount);
-  const [countDelta, setCountDelta] = useState(0);
   const [dailyLimitReached, setDailyLimit] = useState(false);
   const inFlight = useRef(new Set<number>());
 
@@ -167,15 +166,12 @@ export function CommentsProvider(props: {
       editedBody: id => edited.get(id),
       setEditedBody: (id, body) => setEdited(current => new Map(current).set(id, body)),
       isDeleted: id => deleted.has(id),
-      markDeleted: (id, counted) => {
-        setDeleted(current => new Set(current).add(id));
-        if (counted) setCountDelta(delta => delta - 1);
-      },
-      markPosted: id => {
-        setPosted(current => new Set(current).add(id));
-        setCountDelta(delta => delta + 1);
-      },
-      count: baseCount === null ? null : Math.max(0, baseCount + countDelta),
+      markDeleted: (id, counted) => setDeleted(current => new Map(current).set(id, counted)),
+      markPosted: id => setPosted(current => new Set(current).add(id)),
+      count:
+        baseCount === null
+          ? null
+          : Math.max(0, baseCount + posted.size - [...deleted.values()].filter(Boolean).length),
       dailyLimitReached,
       setDailyLimitReached: () => setDailyLimit(true),
       ensureMember,
@@ -192,7 +188,7 @@ export function CommentsProvider(props: {
       edited,
       deleted,
       baseCount,
-      countDelta,
+      posted,
       dailyLimitReached,
       ensureMember,
     ]

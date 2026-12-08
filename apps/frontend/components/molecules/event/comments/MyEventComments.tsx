@@ -12,20 +12,13 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { deleteEventComment, editEventComment, loadMyEventComments } from '@/actions/event-comment';
-import { goToLogin, goToOnboarding } from '@/lib/auth/client-redirect';
+import { redirectForMember } from '@/lib/auth/client-redirect';
 import type { MyEventComment, MyEventCommentPage } from '@/lib/event/comment-types';
-import { formatCommentTime, remainingComments } from '@/lib/event/comment-view';
+import { formatCommentTime, mergeCommentPages, remainingComments } from '@/lib/event/comment-view';
 import { getEventUrl } from '@/lib/event/event-url';
 import { WITHDRAWN_AUTHOR_NAME } from '@/lib/reviews/author';
 
 import { CommentComposer } from './CommentComposer';
-
-/** セッションが切れた・プロフィールが無い時は、ログインか登録の画面へ送る (戻り先はこのページ) */
-function redirectIfNeeded(result: object) {
-  if (!('needs' in result)) return;
-  if (result.needs === 'login') goToLogin();
-  else if (result.needs === 'onboarding') goToOnboarding();
-}
 
 export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
   const [comments, setComments] = useState(initial.comments);
@@ -43,14 +36,11 @@ export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
     try {
       const result = await loadMyEventComments(read);
       if (!result.ok) {
-        redirectIfNeeded(result);
+        if ('needs' in result) redirectForMember(result.needs);
         setError(result.error);
         return;
       }
-      setComments(current => {
-        const shown = new Set(current.map(comment => comment.id));
-        return [...current, ...result.data.comments.filter(comment => !shown.has(comment.id))];
-      });
+      setComments(current => mergeCommentPages(current, result.data.comments));
       // 読み込みの間に消した分を上書きしないよう、今の値に足す
       setRead(current => current + result.data.comments.length);
       setTotal(result.data.total);
@@ -141,7 +131,7 @@ function MyCommentItem(props: {
         props.onDeleted();
         return;
       }
-      redirectIfNeeded(result);
+      if ('needs' in result) redirectForMember(result.needs);
       setError(result.error);
     } catch {
       setError('削除できませんでした。通信を確かめて、もう一度お試しください');
@@ -194,7 +184,7 @@ function MyCommentItem(props: {
               setMode('view');
               return { ok: true };
             }
-            redirectIfNeeded(result);
+            if ('needs' in result) redirectForMember(result.needs);
             return { ok: false, error: result.error };
           }}
         />

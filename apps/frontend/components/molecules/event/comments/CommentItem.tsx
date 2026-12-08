@@ -57,9 +57,8 @@ export function CommentItem(props: {
   hiddenOwn?: boolean;
   /** 返信の欄を開く (返信でないコメントだけ) */
   onReply?: () => void;
-  /** 消した後 (一覧から外すか、置き換えの表示にする) */
-  onDeleted: () => void;
-  avatarSize?: number;
+  /** 消した後 (返信の欄を閉じるなど)。表示は消した印 (ctx) から決まる */
+  onDeleted?: () => void;
 }) {
   const ctx = useComments();
   const { comment, hiddenOwn = false } = props;
@@ -81,7 +80,7 @@ export function CommentItem(props: {
       const result = await deleteEventComment(comment.id);
       if (result.ok) {
         ctx.markDeleted(comment.id, !hiddenOwn);
-        props.onDeleted();
+        props.onDeleted?.();
         return;
       }
       if ('needs' in result) redirectForMember(result.needs);
@@ -98,7 +97,7 @@ export function CommentItem(props: {
       <Avatar
         name={comment.author ? comment.author.name : SELF_NAME}
         view={comment.author?.avatar ?? null}
-        size={props.avatarSize ?? 32}
+        size={32}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <header className="flex items-center gap-2">
