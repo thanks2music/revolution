@@ -32,6 +32,7 @@ export const APP_ROUTE_SEGMENTS = [
   'search',
   'terms',
   'titles',
+  'updates',
   'venues',
 ] as const;
 

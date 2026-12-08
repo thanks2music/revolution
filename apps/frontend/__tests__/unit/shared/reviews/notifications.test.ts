@@ -5,7 +5,9 @@ import {
   BODY_EXCERPT_CHARS,
   buildSlackMessage,
   createSlackNotifier,
+  notifyAboutEventComment,
   notifyAboutReview,
+  type EventCommentSummary,
   type ReviewNotification,
   type ReviewSummary,
 } from '@revolution/reviews/notifications';
@@ -23,6 +25,13 @@ const REVIEW: ReviewSummary = {
   body: '楽しかった。\nまた行きたい',
 };
 const ADMIN = 'https://admin.example.test/';
+const COMMENT: EventCommentSummary = {
+  commentId: 7,
+  authorName: 'あにめ花子',
+  eventName: 'コラボカフェ',
+  body: '楽しみ。\n<!channel> 宣伝です',
+  isReply: false,
+};
 
 const sectionText = (notification: ReviewNotification) => {
   const { message } = buildSlackMessage(notification, { adminUrl: ADMIN });
@@ -46,6 +55,11 @@ describe('buildSlackMessage の宛先', () => {
     ],
     [{ type: 'review_reported', review: REVIEW, reasonCode: 'resale' }, 'attention'],
     [{ type: 'profile_image_reported', review: REVIEW, reasonCode: 'spam' }, 'attention'],
+    [
+      { type: 'event_comment_reported', comment: COMMENT, reasonCode: 'spam', autoHidden: false },
+      'attention',
+    ],
+    [{ type: 'event_comment_daily_limit', comment: COMMENT }, 'attention'],
     [{ type: 'member_joined', displayName: 'あにめ太郎' }, 'notice'],
     [{ type: 'article_liked', displayName: 'あにめ太郎', articleTitle: '記事' }, 'notice'],
   ])('%o → %s', (notification, destination) => {
@@ -152,6 +166,38 @@ describe('buildSlackMessage の中身', () => {
   });
 });
 
+describe('buildSlackMessage の企画のコメント', () => {
+  it('通報は理由と、自動で非表示にしたかを見出しに書く。書いた人・企画・本文の冒頭を載せ、リンクは付けない', () => {
+    const reported = sectionText({
+      type: 'event_comment_reported',
+      comment: COMMENT,
+      reasonCode: 'spoiler',
+      autoHidden: false,
+    });
+    expect(reported).toContain('*コメントが通報されました (ネタバレ)*');
+    expect(reported).toContain('あにめ花子 ・ コラボカフェ');
+    expect(reported).not.toContain('管理アプリで開く');
+
+    const hidden = sectionText({
+      type: 'event_comment_reported',
+      comment: { ...COMMENT, isReply: true, authorName: null },
+      reasonCode: 'abuse',
+      autoHidden: true,
+    });
+    expect(hidden).toContain(
+      '*コメントが通報され、自動で非表示にしました (誹謗中傷・差別・性的表現)*'
+    );
+    expect(hidden).toContain('退会済みユーザー ・ コラボカフェ ・ 返信');
+  });
+
+  it('1 日の上限は見出しで分かる。本文の Slack の記号は無効にする', () => {
+    const text = sectionText({ type: 'event_comment_daily_limit', comment: COMMENT });
+    expect(text).toContain('*コメントの 1 日の上限に達した会員がいます*');
+    expect(text).toContain('&lt;!channel&gt;');
+    expect(text).not.toContain('<!channel>');
+  });
+});
+
 describe('createSlackNotifier', () => {
   it('env が無ければ送らない (例外も出さない)', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
@@ -222,5 +268,53 @@ describe('notifyAboutReview', () => {
     ).resolves.toBeUndefined();
     expect(notifier.notify).not.toHaveBeenCalled();
     expect(Sentry.captureException).toHaveBeenCalled();
+  });
+});
+
+describe('notifyAboutEventComment', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('関数で中身を読んで通知を作る', async () => {
+    const rpc = jest.fn(async (_fn: string, _args: unknown) => ({
+      data: [{ comment_id: 7, author_name: null, event_name: 'カフェ', body: 'a', is_reply: true }],
+      error: null,
+    }));
+    const notifier = { enabled: true, notify: jest.fn(async (_notification: unknown) => undefined) };
+    await notifyAboutEventComment({ notifier, db: { rpc } as never }, 7, comment => ({
+      type: 'event_comment_daily_limit',
+      comment,
+    }));
+    expect(rpc).toHaveBeenCalledWith('get_event_comment_notice', { p_comment_id: 7 });
+    expect(notifier.notify).toHaveBeenCalledWith({
+      type: 'event_comment_daily_limit',
+      comment: { commentId: 7, authorName: null, eventName: 'カフェ', body: 'a', isReply: true },
+    });
+  });
+
+  it('送り先が無ければ読まない。読めない時も例外を外へ出さず Sentry に残す', async () => {
+    const rpc = jest.fn(async () => ({ data: null, error: new Error('db down') }));
+    await notifyAboutEventComment(
+      {
+        notifier: { enabled: false, notify: jest.fn(async () => undefined) },
+        db: { rpc } as never,
+      },
+      7,
+      comment => ({ type: 'event_comment_daily_limit', comment })
+    );
+    expect(rpc).not.toHaveBeenCalled();
+
+    const notifier = { enabled: true, notify: jest.fn(async () => undefined) };
+    await expect(
+      notifyAboutEventComment({ notifier, db: { rpc } as never }, 7, comment => ({
+        type: 'event_comment_daily_limit',
+        comment,
+      }))
+    ).resolves.toBeUndefined();
+    expect(notifier.notify).not.toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledWith(expect.anything(), {
+      tags: { part: 'slack-notification', kind: 'event_comment' },
+    });
   });
 });

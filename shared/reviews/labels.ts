@@ -1,3 +1,4 @@
+import type { EventCommentReportReason } from '@revolution/schemas/event-comment';
 import {
   REVIEW_REPORT_REASONS,
   REVIEW_SCREENING_REASONS,
@@ -86,6 +87,16 @@ export const PROFILE_IMAGE_REPORT_REASON_LABELS: Record<ProfileImageReportReason
   abuse: '誹謗中傷・差別・性的表現',
   spam: '宣伝・スパム',
   photo_reposted: '写真の無断転載',
+  other: 'その他',
+};
+
+/** 企画のコメントの通報の理由 (Figma の通報のシート `332:1663`)。通報のシートと Slack の知らせに出す */
+export const EVENT_COMMENT_REPORT_REASON_LABELS: Record<EventCommentReportReason, string> = {
+  personal_info: '個人情報',
+  abuse: '誹謗中傷・差別・性的表現',
+  spam: '宣伝・スパム・企画と無関係',
+  resale: 'グッズの譲渡・転売の呼びかけ',
+  spoiler: 'ネタバレ',
   other: 'その他',
 };
 

@@ -11,7 +11,7 @@ export const SITE_PAGES = {
   privacy: { name: 'プライバシーポリシー', href: '/privacy' },
   guidelines: { name: '投稿ガイドライン', href: '/guidelines' },
   contact: { name: 'お問い合わせ' },
-  updates: { name: 'アップデート情報' },
+  updates: { name: 'アップデート情報', href: '/updates' },
   feedback: { name: 'ご要望・不具合の報告' },
 } as const satisfies Record<string, { name: string; href?: string }>;
 

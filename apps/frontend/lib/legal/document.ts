@@ -3,6 +3,7 @@ import path from 'path';
 import { z } from 'zod';
 
 import { resolvePathRelativeToFrontend } from '@/lib/mdx/articles';
+import { fillSiteName } from '@/lib/mdx/site-name';
 import { parseFrontmatter } from '@/lib/mdx/utils';
 import { siteConfig } from '@/lib/metadata';
 
@@ -31,15 +32,13 @@ export type LegalDocument = z.infer<typeof FrontmatterSchema> & {
   sections: LegalSection[];
 };
 
-const SITE_NAME_PLACEHOLDER = /\{\{SITE_NAME\}\}/g;
-
 /**
  * MDX の文面を、frontmatter・前文・見出しごとの節に分ける (Layer 1、純粋関数)。
  * frontmatter が欠けている・形が違う時は throw する (ビルドで止めるため)。
  */
 export function parseLegalDocument(raw: string, siteName: string): LegalDocument {
   // frontmatter (題名・説明) と本文の両方に効くよう、分ける前に 1 回だけ差し込む
-  const { metadata, content } = parseFrontmatter(raw.replace(SITE_NAME_PLACEHOLDER, siteName));
+  const { metadata, content } = parseFrontmatter(fillSiteName(raw, siteName));
   const meta = FrontmatterSchema.parse(metadata);
 
   const intro: string[] = [];
