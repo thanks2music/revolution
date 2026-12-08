@@ -137,6 +137,16 @@ describe('submitContactMessage', () => {
     }
   );
 
+  it('会員の読み取りに失敗しても受け付け、warning で残す', async () => {
+    mockGetCurrentMember.mockRejectedValue(new Error('profiles down'));
+    expect(await submitContactMessage(form(contact))).toEqual({ ok: true });
+    expect(mockRpc.mock.calls[0][1]).toMatchObject({ p_profile_id: null });
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      'Member lookup failed on a site message',
+      expect.objectContaining({ level: 'warning' })
+    );
+  });
+
   it('回数の制限に当たったら知らせず、そう伝える', async () => {
     mockRpc.mockResolvedValue({ data: 'rate_limited', error: null });
     expect(await submitContactMessage(form(contact))).toMatchObject({

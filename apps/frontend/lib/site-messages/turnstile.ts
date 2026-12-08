@@ -37,10 +37,12 @@ const CONFIGURATION_ERRORS = new Set([
 export async function verifyTurnstileToken(
   token: string | null | undefined,
   remoteIp: string | null,
-  secret: string | undefined = process.env.TURNSTILE_SECRET_KEY
+  secret: string | undefined = process.env.TURNSTILE_SECRET_KEY,
+  siteKey: string | undefined = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 ): Promise<TurnstileResult> {
+  // サイトキーが無いとウィジェットが出ず、トークンも送られない。利用者の操作の誤りに見えないよう、先に確かめる
+  if (!secret || !siteKey) return { ok: false, reason: 'not_configured' };
   if (!token || token.length > TOKEN_MAX_CHARS) return { ok: false, reason: 'missing_token' };
-  if (!secret) return { ok: false, reason: 'not_configured' };
 
   const form = new URLSearchParams({ secret, response: token });
   if (remoteIp) form.set('remoteip', remoteIp);

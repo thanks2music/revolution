@@ -10,7 +10,8 @@ import { profiles } from './profiles';
  * - 書き込みは公開サイトのサーバーが service role で呼ぶ関数 `submit_site_message` だけ。anon / authenticated には
  *   表も関数も渡さない (未ログインの送信を受けるため anon に INSERT を与えると、サーバーを通らない書き込みを止められない)。
  *   読み書きは関数だけなので、RLS を有効にし policy は置かない
- * - 同じ送り手からの送信は、IP アドレスの HMAC (`ip_hash`) で数えて 1 時間に 5 件まで (関数が数える)。IP アドレスそのものは持たない
+ * - 同じ送り手からの送信は、IP アドレスの HMAC (`ip_hash`) で数えて、フォームごとに 1 時間に 5 件まで (関数が数える)。
+ *   IP アドレスそのものは持たない
  * - 管理画面の一覧は作らない。新しく入った物は Slack で知らせる (お問い合わせは要対応、ご要望はお知らせ)
  *
  * 種別の値と上限は ../site-message.ts の CONTACT_CATEGORIES / FEEDBACK_CATEGORIES / SITE_MESSAGE_*_MAX_CHARS と揃える

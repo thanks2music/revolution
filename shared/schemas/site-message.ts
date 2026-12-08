@@ -67,13 +67,19 @@ const webUrl = z
   .max(SITE_MESSAGE_URL_MAX_CHARS, SITE_MESSAGE_ERRORS.url)
   .pipe(z.url({ protocol: /^https?$/, error: SITE_MESSAGE_ERRORS.url }));
 
+// ブラウザは FormData の改行を CRLF にして送る。入力欄 (maxLength) は改行を 1 字と数えるので、LF にそろえてから数える
 const body = z
   .string()
-  .trim()
-  .min(1, SITE_MESSAGE_ERRORS.body)
-  .refine(
-    value => Array.from(value).length <= SITE_MESSAGE_BODY_MAX_CHARS,
-    SITE_MESSAGE_ERRORS.bodyTooLong
+  .transform(value => value.replace(/\r\n?/g, '\n'))
+  .pipe(
+    z
+      .string()
+      .trim()
+      .min(1, SITE_MESSAGE_ERRORS.body)
+      .refine(
+        value => Array.from(value).length <= SITE_MESSAGE_BODY_MAX_CHARS,
+        SITE_MESSAGE_ERRORS.bodyTooLong
+      )
   );
 
 export const ContactMessageSchema = z.object({
@@ -92,16 +98,23 @@ export const FeedbackMessageSchema = z
     body,
     email: optional(email),
   })
+  // 公式サイトの URL が要ることは、ほかの欄の誤りと一緒に返す (transform の後に置くと、ほかの欄に誤りがある時に飛ばされる)
+  .check(ctx => {
+    const { category, url } = ctx.value as { category?: string; url?: string };
+    if (category === 'event_request' && !url) {
+      ctx.issues.push({
+        code: 'custom',
+        input: ctx.value,
+        path: ['url'],
+        message: SITE_MESSAGE_ERRORS.officialUrl,
+      });
+    }
+  })
   .transform(value =>
     value.category === 'event_request' || value.category === 'bug'
       ? value
       : { ...value, url: undefined }
-  )
-  .superRefine((value, ctx) => {
-    if (value.category === 'event_request' && !value.url) {
-      ctx.addIssue({ code: 'custom', path: ['url'], message: SITE_MESSAGE_ERRORS.officialUrl });
-    }
-  });
+  );
 export type FeedbackMessage = z.infer<typeof FeedbackMessageSchema>;
 
 /** 欄の名前ごとの最初の誤りの文 (フォームの欄の下に出す) */

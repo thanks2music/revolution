@@ -106,6 +106,14 @@ describe('お問い合わせとご要望の受け付け', () => {
     expect(await submit(newSender(), contact)).toMatchObject({ data: 'accepted' });
   });
 
+  it('回数はフォームごとに数える (ご要望を送り切っても、お問い合わせは送れる)', async () => {
+    const sender = newSender();
+    const feedback: Message = { kind: 'feedback', category: 'feature', email: null };
+    for (let i = 0; i < 5; i += 1) await submit(sender, feedback);
+    expect(await submit(sender, feedback)).toMatchObject({ data: 'rate_limited' });
+    expect(await submit(sender, contact)).toMatchObject({ data: 'accepted' });
+  });
+
   it('同じ送り手の送信が重なっても、5 件を超えて残さない', async () => {
     const sender = newSender();
     const results = await Promise.all(Array.from({ length: 8 }, () => submit(sender, contact)));

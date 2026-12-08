@@ -10,6 +10,7 @@ let fetchMock: jest.Mock<typeof fetch>;
 beforeEach(() => {
   fetchMock = jest.fn<typeof fetch>();
   global.fetch = fetchMock;
+  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = 'site-key';
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -81,6 +82,14 @@ describe('verifyTurnstileToken', () => {
         reason: 'rejected',
       });
     }
+  });
+
+  it('サイトキーが無い時は、トークンが無くても not_configured にする (ウィジェットが出ず、全員が送れない)', async () => {
+    await expect(verifyTurnstileToken('', null, 'secret', '')).resolves.toEqual({
+      ok: false,
+      reason: 'not_configured',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('秘密鍵が無い・Cloudflare に届かない時も通さない', async () => {

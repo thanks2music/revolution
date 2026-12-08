@@ -92,7 +92,16 @@ async function submit(
     const hashKey = process.env.SITE_MESSAGE_IP_HASH_KEY;
     if (!hashKey) throw new Error('SITE_MESSAGE_IP_HASH_KEY is not set');
 
-    const member = await getCurrentMember().catch(() => null);
+    const member = await getCurrentMember().catch(error => {
+      // 会員の紐付けが無くても送信は受ける。どの会員か分からなくなったことは残す
+      Sentry.captureMessage('Member lookup failed on a site message', {
+        level: 'warning',
+        fingerprint: ['site-message-member-lookup'],
+        tags: { action: kind },
+        extra: { error: error instanceof Error ? error.message : String(error) },
+      });
+      return null;
+    });
     const profileId = member?.ok ? member.profileId : null;
     const message = parsed.data;
     const userAgent =
