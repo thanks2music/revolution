@@ -10,7 +10,7 @@
  * - 自分の非表示のコメントは、本人にだけ本文と印を出す (一覧に来ない物は先頭に出す)
  */
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
   loadEventCommentReplies,
@@ -127,7 +127,8 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         offset === 0 ? result.data.comments : mergeCommentPages(current, result.data.comments)
       );
       if (offset === 0) setGeneration(current => current + 1);
-      setRead(offset + result.data.comments.length);
+      // 読み込みの間に消した分 (removedFromList) を上書きしないよう、今の値に足す
+      setRead(current => (offset === 0 ? 0 : current) + result.data.comments.length);
       setTotal(result.data.total);
       setSort(nextSort);
     } catch {
@@ -159,8 +160,9 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
+  // 消した物は、返信が残っていなければ何も出さない。それしか無ければ空の案内を出す
   const empty =
-    comments.length === 0 &&
+    comments.every(comment => ctx.isDeleted(comment.id) && comment.replyCount === 0) &&
     newOnes.every(comment => ctx.isDeleted(comment.id)) &&
     hiddenOwn.length === 0;
 
@@ -233,8 +235,9 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
             </HiddenOwnFrame>
           </li>
         ))}
+        {/* この画面で書いた物は読み直しで作り直さない (返信の state はここにしか無い) */}
         {newOnes.map(comment => (
-          <CommentThread key={`${generation}:${comment.id}`} comment={comment} />
+          <CommentThread key={comment.id} comment={comment} />
         ))}
         {comments.map(comment => (
           <CommentThread
@@ -246,9 +249,19 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
       </ul>
 
       {error && (
-        <p role="alert" className="text-sm text-status-cancelled">
-          {error}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-status-cancelled">
+            {error}
+          </p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void load(sort, comments.length === 0 ? 0 : read)}
+            className="text-sm font-bold text-primary-700 hover:underline disabled:opacity-60"
+          >
+            もう一度読み込む
+          </button>
+        </div>
       )}
       {loading && <p className="text-sm text-ink-muted">読み込んでいます…</p>}
       {!loading && remaining > 0 && (
@@ -342,8 +355,18 @@ function CommentThread({
   const hiddenForOthers = !deleted && !hiddenForMe && comment.state === 'hidden';
   const parentName = comment.author ? (comment.author.name ?? WITHDRAWN_AUTHOR_NAME) : '';
 
-  // 返信も無く消えた・非表示のコメントは、何も出さない
-  if ((deleted || hiddenForOthers) && !hasReplies) return null;
+  // 返信も無く消えた・非表示のコメントは、何も出さない。この画面で消して (本文か、最後の返信を消して) そうなった時は、
+  // サーバーの一覧からも外れるので、一覧の側に知らせる (1 回だけ)
+  const gone = (deleted || hiddenForOthers) && !hasReplies;
+  const goneAtFirst = useRef(gone);
+  const notifyRemoved = useEffectEvent(() => onRemoved?.());
+  useEffect(() => {
+    if (gone && !goneAtFirst.current) {
+      goneAtFirst.current = true;
+      notifyRemoved();
+    }
+  }, [gone]);
+  if (gone) return null;
 
   async function expand() {
     setLoadingReplies(true);
@@ -376,20 +399,14 @@ function CommentThread({
           <CommentItem
             comment={{ ...comment, body: hiddenBody, author: comment.author }}
             hiddenOwn
-            onDeleted={() => {
-              setReplying(false);
-              if (!hasReplies) onRemoved?.();
-            }}
+            onDeleted={() => setReplying(false)}
           />
         </HiddenOwnFrame>
       ) : (
         <CommentItem
           comment={{ ...comment, body: comment.body ?? '' }}
           onReply={() => setReplying(true)}
-          onDeleted={() => {
-            setReplying(false);
-            if (!hasReplies) onRemoved?.();
-          }}
+          onDeleted={() => setReplying(false)}
         />
       )}
 

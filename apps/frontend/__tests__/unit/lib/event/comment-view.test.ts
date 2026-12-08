@@ -28,6 +28,21 @@ describe('formatCommentTime', () => {
     expect(formatCommentTime(new Date(now - 27 * 86_400_000).toISOString(), now)).toBe('3週間前');
   });
 
+  it('says yesterday only for the previous calendar day in Japan time', () => {
+    // 47 hours before 12:00 on the 8th is 13:00 on the 6th: two days ago, not yesterday
+    expect(formatCommentTime(new Date(now - 47 * 3_600_000).toISOString(), now)).toBe('2日前');
+    // 25 hours before is 11:00 on the 7th
+    expect(formatCommentTime(new Date(now - 25 * 3_600_000).toISOString(), now)).toBe('昨日');
+    // 1:00 on the 9th, 26 hours after 23:00 on the 7th: two calendar days apart
+    expect(formatCommentTime('2026-12-07T23:00:00+09:00', JST('2026-12-09T01:00:00'))).toBe(
+      '2日前'
+    );
+    // 6 days and 14 hours that cross 7 calendar days count as a week, never "0週間前"
+    expect(formatCommentTime('2026-12-01T22:00:00+09:00', JST('2026-12-08T12:00:00'))).toBe(
+      '1週間前'
+    );
+  });
+
   it('switches to the date after four weeks, with the year when it differs', () => {
     expect(formatCommentTime('2026-10-01T03:00:00Z', now)).toBe('10月1日');
     expect(formatCommentTime('2025-10-01T03:00:00Z', now)).toBe('2025年10月1日');

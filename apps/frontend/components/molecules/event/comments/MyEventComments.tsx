@@ -12,13 +12,20 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { deleteEventComment, editEventComment, loadMyEventComments } from '@/actions/event-comment';
-import { goToLogin } from '@/lib/auth/client-redirect';
+import { goToLogin, goToOnboarding } from '@/lib/auth/client-redirect';
 import type { MyEventComment, MyEventCommentPage } from '@/lib/event/comment-types';
 import { formatCommentTime, remainingComments } from '@/lib/event/comment-view';
 import { getEventUrl } from '@/lib/event/event-url';
 import { WITHDRAWN_AUTHOR_NAME } from '@/lib/reviews/author';
 
 import { CommentComposer } from './CommentComposer';
+
+/** セッションが切れた・プロフィールが無い時は、ログインか登録の画面へ送る (戻り先はこのページ) */
+function redirectIfNeeded(result: object) {
+  if (!('needs' in result)) return;
+  if (result.needs === 'login') goToLogin();
+  else if (result.needs === 'onboarding') goToOnboarding();
+}
 
 export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
   const [comments, setComments] = useState(initial.comments);
@@ -36,7 +43,7 @@ export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
     try {
       const result = await loadMyEventComments(read);
       if (!result.ok) {
-        if ('needs' in result && result.needs === 'login') goToLogin();
+        redirectIfNeeded(result);
         setError(result.error);
         return;
       }
@@ -44,7 +51,8 @@ export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
         const shown = new Set(current.map(comment => comment.id));
         return [...current, ...result.data.comments.filter(comment => !shown.has(comment.id))];
       });
-      setRead(read + result.data.comments.length);
+      // 読み込みの間に消した分を上書きしないよう、今の値に足す
+      setRead(current => current + result.data.comments.length);
       setTotal(result.data.total);
     } catch {
       setError('読み込めませんでした。時間をおいて、もう一度お試しください');
@@ -64,7 +72,7 @@ export function MyEventComments({ initial }: { initial: MyEventCommentPage }) {
         自分のコメント
         <span className="font-numeric ml-2 text-sm text-ink-muted tabular-nums">{total}</span>
       </h2>
-      {comments.length === 0 ? (
+      {comments.length === 0 && total === 0 ? (
         <div className="mt-6 rounded-xl bg-bg-tinted px-4 py-5 text-center">
           <p className="text-sm font-bold text-ink-strong">まだコメントはありません</p>
           <p className="mt-1 text-[13px] text-ink-muted">企画のページから、気軽に書けます</p>
@@ -133,6 +141,7 @@ function MyCommentItem(props: {
         props.onDeleted();
         return;
       }
+      redirectIfNeeded(result);
       setError(result.error);
     } catch {
       setError('削除できませんでした。通信を確かめて、もう一度お試しください');
@@ -185,6 +194,7 @@ function MyCommentItem(props: {
               setMode('view');
               return { ok: true };
             }
+            redirectIfNeeded(result);
             return { ok: false, error: result.error };
           }}
         />

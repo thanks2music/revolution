@@ -10,7 +10,6 @@ export const EVENT_COMMENTS_ANCHOR = 'comments';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
 
 /** 日本時間の年・月・日 (サーバーとブラウザで時間帯が違っても同じ日にする) */
 function japanDate(time: number): { year: number; month: number; day: number } {
@@ -22,6 +21,11 @@ function japanDate(time: number): { year: number; month: number; day: number } {
   }).formatToParts(new Date(time));
   const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
   return { year: get('year'), month: get('month'), day: get('day') };
+}
+
+/** 暦の日の通し番号 (日の差を数えるため) */
+function dayNumber(date: { year: number; month: number; day: number }): number {
+  return Date.UTC(date.year, date.month - 1, date.day) / DAY;
 }
 
 /**
@@ -39,9 +43,11 @@ export function formatCommentTime(createdAt: string, now: number | null): string
   if (diff < MINUTE) return 'たった今';
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)}分前`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)}時間前`;
-  if (diff < 2 * DAY) return '昨日';
-  if (diff < WEEK) return `${Math.floor(diff / DAY)}日前`;
-  if (diff < 4 * WEEK) return `${Math.floor(diff / WEEK)}週間前`;
+  // 1 日を過ぎたら、日本時間の暦の日の差で言う (47 時間前でも一昨日なら「2日前」)
+  const days = dayNumber(japanDate(now)) - dayNumber(date) || 1;
+  if (days === 1) return '昨日';
+  if (days < 7) return `${days}日前`;
+  if (days < 28) return `${Math.floor(days / 7)}週間前`;
   return date.year === japanDate(now).year
     ? `${date.month}月${date.day}日`
     : `${date.year}年${date.month}月${date.day}日`;
