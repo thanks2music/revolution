@@ -47,6 +47,8 @@ title: Slack 通知
 | Sentry の新規・回帰 issue | 本番系 (本番の priority High) / 開発系 | 本番の High | `sentry-digest.yml` (30 分ごと)。詳細は [sentry.md](./sentry.md) |
 | 記事生成のローカル実行 (`pnpm debug:mdx`) | 開発系 | なし | `apps/ai-writer/scripts/debug-mdx-url.ts` |
 | 公開中の口コミへの新しい通報 (同じ人の重なった通報は送らない) | 本番系 | あり | `apps/frontend/actions/review-report.ts` |
+| 企画のコメントへの新しい通報 (同じ人の重なった通報は送らない)。会員 3 人目の通報で自動で非表示にした時は、同じ 1 通に書く | 本番系 | あり | `apps/frontend/actions/event-comment.ts` |
+| 企画のコメントの 1 日の上限に達した会員 (上限の 1 件を書いた時に 1 回。間隔の制限では送らない) | 本番系 | あり | 同上 |
 | AI の審査で BOSS の確認待ちになった口コミ (迷った / AI の審査の失敗) | 本番系 | あり | 公開サイトの提出 (`apps/frontend/lib/reviews/write-context.ts`) と、管理アプリの「もう一度 AI にかける」(`apps/admin/actions/moderation.ts`) |
 | 口コミの投稿・直して出し直し (写真の追加・削除を含む) と、その AI の審査の結果 (公開・差し戻し)、口コミの削除 | 開発系 | なし | `apps/frontend/actions/review.ts`・`review-photos.ts`。投稿・出し直しは審査の後に結果と 1 通にまとめる (確認待ちになったら本番系へ)。下書きの保存・下書きの削除は送らない |
 | 会員登録 (プロフィールの登録の完了)・記事へのいいね | 開発系 | なし | `apps/frontend/actions/profile.ts`・`favorite.ts`。いいねを外した時は送らない (付け直すと、そのたびに送る。いいねの履歴を持たないため)。「参考になった」は送らない |
@@ -64,6 +66,7 @@ title: Slack 通知
 - AI Writer のメンションは Cloud Run の上 (`K_SERVICE` がある時) だけ付く。`op://` のままの値は未設定として扱う
 - 公開サイト・管理アプリは、env が無い環境 (ローカル・CI) では送らない。Preview は `SLACK_ATTENTION_CHANNEL_ID` にも開発系を入れ、メンションを付けない
 - 会員の動作の通知に載せるのは、表示名・開催名・星・本文の冒頭 (80 字)・管理アプリのリンクだけ。メールアドレス・写真・通報した人は載せない
+- 企画のコメントの通知は、管理アプリにコメントの通報の画面ができるまで、リンクを付けない
 - Slack App のスコープは `chat:write`。bot は 2 つのチャンネルに招待しておく (招待していないと `not_in_channel`)
 
 ## composite action の使い方

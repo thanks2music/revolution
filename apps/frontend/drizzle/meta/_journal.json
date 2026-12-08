@@ -260,6 +260,13 @@
       "when": 1796157163464,
       "tag": "0036_title_merge",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796672490936,
+      "tag": "0037_event_comments",
+      "breakpoints": true
     }
   ]
 }
