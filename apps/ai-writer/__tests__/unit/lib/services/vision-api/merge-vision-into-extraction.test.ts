@@ -183,11 +183,17 @@ describe('mergeVisionIntoExtraction: メニュー', () => {
 });
 
 describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
-  it('HTML が空のときだけ Vision の名前を使う (重複を除く)', () => {
-    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
+  it('HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (重複を除く)', () => {
+    // 本文にはグッズが 1 件だけ書かれ、画像には 6 件載っていた実例 (2026-12) の再現
+    const { extraction: merged, fromVision, changes } = mergeVisionIntoExtraction(
       extraction({ グッズ名: ['アクリルスタンド'] }),
       vision({
-        goodsItems: [{ name: '缶バッジ', characterName: [], isRandomSale: true }],
+        goodsItems: [
+          { name: 'アクリル スタンド', characterName: [], isRandomSale: false },
+          { name: '缶バッジ', characterName: [], isRandomSale: true },
+          { name: 'ｸﾘｱファイル', characterName: [], isRandomSale: false },
+          { name: '缶バッジ', characterName: [], isRandomSale: true },
+        ],
         noveltyItems: [
           { name: 'ステッカー', characterName: [], isRandom: true },
           { name: 'ステッカー', characterName: [], isRandom: true },
@@ -196,9 +202,76 @@ describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
       noRedrawn
     );
 
-    expect(merged.グッズ名).toEqual(['アクリルスタンド']);
+    expect(merged.グッズ名).toEqual(['アクリルスタンド', '缶バッジ', 'ｸﾘｱファイル']);
     expect(merged.ノベルティ名).toEqual(['ステッカー']);
-    expect(fromVision).toEqual({ menu: 0, goods: 0, novelty: 1, characters: 0 });
+    // 数えるのは Vision で加えた件数
+    expect(fromVision).toEqual({ menu: 0, goods: 2, novelty: 1, characters: 0 });
+    expect(changes).toHaveLength(2);
+  });
+
+  it('HTML の名前を含む・含まれる Vision の名前は、同じ品とみなして足さない (短すぎる名前は当てない)', () => {
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
+      extraction({ グッズ名: ['缶バッジ', 'アクリルスタンド（全6種）', 'ペン'] }),
+      vision({
+        goodsItems: [
+          { name: '缶バッジ 全6種', characterName: [], isRandomSale: true },
+          { name: 'アクリルスタンド', characterName: [], isRandomSale: false },
+          // 「ペン」(2 字) は短すぎるので、含む名前でも別の品として足す
+          { name: 'ペンライト', characterName: [], isRandomSale: false },
+        ],
+      }),
+      noRedrawn
+    );
+
+    expect(merged.グッズ名).toEqual(['缶バッジ', 'アクリルスタンド（全6種）', 'ペン', 'ペンライト']);
+    expect(fromVision.goods).toBe(1);
+  });
+
+  it('HTML でノベルティやメニューに書かれた品を、Vision がグッズと読んでも足さない。Vision の名前どうしも含むかで重複を除く', () => {
+    const { extraction: merged } = mergeVisionIntoExtraction(
+      extraction({ グッズ名: ['アクリルスタンド'], ノベルティ名: ['オリジナルコースター'], 具体的なメニュー名リスト: ['スペシャルパフェ'] }),
+      vision({
+        goodsItems: [
+          { name: 'オリジナルコースター（全8種）', characterName: [], isRandomSale: true },
+          { name: 'スペシャルパフェ', characterName: [], isRandomSale: false },
+          { name: 'クリアファイル', characterName: [], isRandomSale: false },
+          { name: 'クリアファイル 全3種', characterName: [], isRandomSale: false },
+        ],
+      }),
+      noRedrawn
+    );
+
+    expect(merged.グッズ名).toEqual(['アクリルスタンド', 'クリアファイル']);
+  });
+
+  it('HTML にノベルティがあっても、Vision の名前のうち無い物を足す', () => {
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
+      extraction({ ノベルティ名: ['ランダムカード'] }),
+      vision({
+        noveltyItems: [
+          { name: '「ランダムカード」', characterName: [], isRandom: true },
+          { name: 'ポストカード', characterName: [], isRandom: false },
+        ],
+      }),
+      noRedrawn
+    );
+
+    expect(merged.ノベルティ名).toEqual(['ランダムカード', 'ポストカード']);
+    expect(fromVision.novelty).toBe(1);
+  });
+
+  it('Vision の名前がすべて HTML にあれば変えない', () => {
+    const input = extraction({ グッズ名: ['アクリルスタンド', '缶バッジ'] });
+
+    const result = mergeVisionIntoExtraction(
+      input,
+      vision({ goodsItems: [{ name: '缶バッジ', characterName: [], isRandomSale: true }] }),
+      noRedrawn
+    );
+
+    expect(result.extraction).toBe(input);
+    expect(result.changes).toEqual([]);
+    expect(result.fromVision.goods).toBe(0);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import {
+  EXCERPT_MAX_LENGTH,
   ExcerptGenerationService,
   ExcerptParseError,
   ExcerptPromptMissingError,
@@ -95,10 +96,39 @@ describe('normalizeExcerpt', () => {
     expect(normalizeExcerpt(`${'あ'.repeat(99)}。${'い'.repeat(60)}`, 150)).toBe(`${'あ'.repeat(99)}。`);
   });
 
-  it('上限を超え、「。」で切ると短くなりすぎるなら、文の途中で切って「…」を付ける (上限の字数に収める)', () => {
+  it('上限を超えたら、最初の文が短くても、上限までにある最後の「。」で切る (並びの途中で切らない)', () => {
+    // 1 文目のあとに長いグッズの並びが続き、上限を超えた実例 (2026-12) の再現
+    const goods = Array.from({ length: 30 }, (_, i) => `グッズ${i + 1}`).join('、');
+    const text = `「Work A」のコラボカフェが開催される。会場では${goods}などが販売される。`;
+    expect(Array.from(text).length).toBeGreaterThan(EXCERPT_MAX_LENGTH);
+
+    expect(normalizeExcerpt(text, EXCERPT_MAX_LENGTH)).toBe('「Work A」のコラボカフェが開催される。');
+  });
+
+  it('括弧の中の「。」では切らない', () => {
+    const text = `「Char B。」のカフェが開催される。${'い'.repeat(200)}`;
+    expect(normalizeExcerpt(text, 150)).toBe('「Char B。」のカフェが開催される。');
+  });
+
+  it('丸括弧 (全角・半角) の中の「。」でも切らない', () => {
+    expect(normalizeExcerpt(`カフェが開催される（数量限定。なくなり次第終了）。${'い'.repeat(200)}`, 150)).toBe(
+      'カフェが開催される（数量限定。なくなり次第終了）。'
+    );
+    expect(normalizeExcerpt(`カフェが開催される(数量限定。)。${'い'.repeat(200)}`, 150)).toBe('カフェが開催される(数量限定。)。');
+  });
+
+  it('上限までに「。」が無ければ、「！」「？」では切らない (作品名の中の記号で終わらないため)', () => {
+    const text = `ワークA！スペシャル!!とカフェのコラボ${'う'.repeat(200)}`;
+    const result = normalizeExcerpt(text, 150);
+    expect(result).toHaveLength(150);
+    expect(result.endsWith('…')).toBe(true);
+  });
+
+  it('上限までに文の終わりが無ければ、文の途中で切って「…」を付ける (上限の字数に収める)', () => {
     const result = normalizeExcerpt('あ'.repeat(200), 150);
     expect(result).toHaveLength(150);
     expect(result.endsWith('…')).toBe(true);
+    expect(normalizeExcerpt('あ、'.repeat(100), 150)).toBe(`${'あ、'.repeat(74)}あ…`);
   });
 });
 
