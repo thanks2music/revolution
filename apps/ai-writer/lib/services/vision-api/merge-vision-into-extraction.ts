@@ -173,7 +173,8 @@ function mergeMenu(
 }
 
 /**
- * HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (`normalizeMenuName` で照合し、重複を除く)。
+ * HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (`normalizeMenuName` で照合し、重複を除く。
+ * HTML の名前を含む・含まれる名前も足さない)。
  * 足した物が無ければ HTML の一覧をそのまま返す。`added` は Vision で足した件数
  */
 function combineNames(
@@ -183,11 +184,15 @@ function combineNames(
   changes: string[]
 ): { names: string[] | null; added: number } {
   const base = htmlNames ?? [];
-  const seen = new Set(base.map(normalizeMenuName));
+  const htmlKeys = base.map(normalizeMenuName);
+  const seen = new Set(htmlKeys);
+  // 一方がもう一方を含む (「缶バッジ」と「缶バッジ 全6種」) なら同じ品とみなす。短い方が短すぎる時は当てない
+  const sameAsHtml = (key: string) =>
+    htmlKeys.some((h) => Math.min(h.length, key.length) >= MIN_CONTAINMENT_MATCH_LENGTH && (h.includes(key) || key.includes(h)));
   const additions: string[] = [];
   for (const { name } of visionItems) {
     const key = normalizeMenuName(name);
-    if (key.length === 0 || seen.has(key)) continue;
+    if (key.length === 0 || seen.has(key) || sameAsHtml(key)) continue;
     seen.add(key);
     additions.push(name);
   }

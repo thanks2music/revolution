@@ -209,6 +209,24 @@ describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
     expect(changes).toHaveLength(2);
   });
 
+  it('HTML の名前を含む・含まれる Vision の名前は、同じ品とみなして足さない (短すぎる名前は当てない)', () => {
+    const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
+      extraction({ グッズ名: ['缶バッジ', 'アクリルスタンド（全6種）', 'ペン'] }),
+      vision({
+        goodsItems: [
+          { name: '缶バッジ 全6種', characterName: [], isRandomSale: true },
+          { name: 'アクリルスタンド', characterName: [], isRandomSale: false },
+          // 「ペン」(2 字) は短すぎるので、含む名前でも別の品として足す
+          { name: 'ペンライト', characterName: [], isRandomSale: false },
+        ],
+      }),
+      noRedrawn
+    );
+
+    expect(merged.グッズ名).toEqual(['缶バッジ', 'アクリルスタンド（全6種）', 'ペン', 'ペンライト']);
+    expect(fromVision.goods).toBe(1);
+  });
+
   it('HTML にノベルティがあっても、Vision の名前のうち無い物を足す', () => {
     const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
       extraction({ ノベルティ名: ['ランダムカード'] }),

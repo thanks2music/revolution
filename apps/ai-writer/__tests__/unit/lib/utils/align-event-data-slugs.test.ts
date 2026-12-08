@@ -285,6 +285,20 @@ describe('alignEventDataSlugs: 差し替えた後の期の番号の重なり', (
     expect(sequel('work-c-20-cafe').eventData.event_slug).toBe('work-c-season-2-20-cafe');
   });
 
+  it('直後の番号の区切りがそれ自体で差し替えの対象なら、重なりでなくても差し替える', () => {
+    // 数字だけの綴り (LLM が書いた作品の slug) が、別の作品の綴りの直後に続く 2 作品のコラボ
+    const result = alignEventDataSlugs({
+      eventData: eventData({ title_slugs: ['alias-a', '86'], event_slug: 'alias-a-86-cafe' }),
+      works: [
+        { title: '作品A', is_primary: true },
+        { title: '作品S', is_primary: false },
+      ],
+      workSlug: 'work-a',
+      dictionary,
+    });
+    expect(result.eventData.event_slug).toBe('work-a-short-alias-work-cafe');
+  });
+
   it('差し替えが無ければ変えない (辞書の slug の後ろの番号は、LLM が書いたまま)', () => {
     const result = sequel('work-c-season-2-2-cafe', '作品C2', 'work-c-season-2');
     expect(result.eventData.event_slug).toBe('work-c-season-2-2-cafe');

@@ -92,7 +92,10 @@ describe('readLeadEndedRewrites', () => {
   });
 });
 
-describe('LeadGeneratorService (ended)', () => {
+// 同期済みの Templates は gitignore されていて CI に無い (ci.yml が lead-generator.service.test.ts を除くのと同じ理由)
+const describeWithSyncedTemplates = fs.existsSync(syncedLeadYaml) ? describe : describe.skip;
+
+describeWithSyncedTemplates('LeadGeneratorService (ended)', () => {
   /** The synced lead YAML with `ended_rewrites` replaced (or removed when null) */
   function serviceWith(rewrites: Array<{ from: string; to: string }> | null): LeadGeneratorService {
     const doc = yaml.load(fs.readFileSync(syncedLeadYaml, 'utf-8')) as Record<string, unknown>;

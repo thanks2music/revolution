@@ -73,7 +73,8 @@ function replaceSegments(value: string, variants: ReadonlyMap<string, string>): 
   return value.replace(pattern, (_, head: string, from: string, next: string | undefined, number: string | undefined) => {
     const to = variants.get(from) ?? from;
     const duplicated = from !== to && number !== undefined && to.endsWith(`-${number}`);
-    return `${head}${to}${duplicated ? '' : (next ?? '')}`;
+    // 重なりでなければ、一緒に読んだ番号の区切りも差し替えの対象にする (数字だけの綴りが別の作品のこともある)
+    return `${head}${to}${duplicated || next === undefined ? '' : replaceSegments(next, variants)}`;
   });
 }
 

@@ -110,6 +110,13 @@ describe('normalizeExcerpt', () => {
     expect(normalizeExcerpt(text, 150)).toBe('「Char B。」のカフェが開催される。');
   });
 
+  it('丸括弧 (全角・半角) の中の「。」でも切らない', () => {
+    expect(normalizeExcerpt(`カフェが開催される（数量限定。なくなり次第終了）。${'い'.repeat(200)}`, 150)).toBe(
+      'カフェが開催される（数量限定。なくなり次第終了）。'
+    );
+    expect(normalizeExcerpt(`カフェが開催される(数量限定。)。${'い'.repeat(200)}`, 150)).toBe('カフェが開催される(数量限定。)。');
+  });
+
   it('上限までに「。」が無ければ、最後の「！」「？」で切る (「、」では切らない)', () => {
     const text = `カフェが開催！グッズも発売？${'う、'.repeat(100)}`;
     expect(normalizeExcerpt(text, 150)).toBe('カフェが開催！グッズも発売？');

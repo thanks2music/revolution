@@ -90,16 +90,16 @@ export function pointsLinesOf(pointsBlock: string): string[] {
 const SENTENCE_STOPS = ['。'] as const;
 const EXCLAMATION_STOPS = ['！', '？', '!', '?'] as const;
 
-/**
- * 括弧 (「」『』) の外にある、最後の文の終わりの位置。`stops` の記号を探し、無ければ -1
- * (「モーニング娘。」のような名前の中の記号で切らない)
- */
+const OPEN_BRACKETS = ['「', '『', '（', '('];
+const CLOSE_BRACKETS = ['」', '』', '）', ')'];
+
+/** 括弧の外にある、最後の文の終わりの位置。`stops` の記号を探し、無ければ -1 (名前や注記の中の記号で切らない) */
 function lastSentenceEnd(chars: readonly string[], stops: readonly string[]): number {
   let depth = 0;
   let last = -1;
   chars.forEach((char, i) => {
-    if (char === '「' || char === '『') depth++;
-    else if ((char === '」' || char === '』') && depth > 0) depth--;
+    if (OPEN_BRACKETS.includes(char)) depth++;
+    else if (CLOSE_BRACKETS.includes(char) && depth > 0) depth--;
     else if (depth === 0 && stops.includes(char)) last = i;
   });
   return last;
