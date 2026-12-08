@@ -112,6 +112,11 @@ describe('デザイントークンの WCAG AA (4.5:1)', () => {
     ['終了バッジ', '--status-ended-ink', '--status-ended-surface'],
     ['中止バッジ', '--status-cancelled', '--status-cancelled-surface'],
     ['公開中バッジ (口コミ)', '--success-ink', '--success-surface'],
+    [
+      '注意の枠 (1 日の上限・本人にだけ見える非表示のコメント)',
+      '--warning-ink',
+      '--warning-surface',
+    ],
     ['日程未発表バッジ (塗りなし)', '--status-scheduled-ink', '--bg-elevated'],
     // 残日数バッジ (淡色地に暗文字。白文字を載せてはいけない)
     ['残日数 soon', '--ink-strong', '--days-soon'],

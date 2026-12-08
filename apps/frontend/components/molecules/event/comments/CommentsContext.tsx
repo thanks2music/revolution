@@ -49,8 +49,8 @@ type CommentsContextValue = {
   markDeleted: (id: number, counted: boolean) => void;
   /** 書いた。自分の物に加え、見出しの件数を 1 つ増やす */
   markPosted: (id: number) => void;
-  /** 見出しの件数 (見えるコメントと返信) */
-  count: number;
+  /** 見出しの件数 (見えるコメントと返信)。サーバーで読めず分からない時は null (数を出さない) */
+  count: number | null;
   /** 今日の上限に達した (書く欄を閉じて案内を出す) */
   dailyLimitReached: boolean;
   setDailyLimitReached: () => void;
@@ -77,7 +77,8 @@ export function redirectForMember(needs: 'login' | 'onboarding'): void {
 
 export function CommentsProvider(props: {
   eventId: number;
-  initialCount: number;
+  /** サーバーで数えた件数。読めなかった時は null */
+  initialCount: number | null;
   children: ReactNode;
 }) {
   const { eventId } = props;
@@ -174,7 +175,7 @@ export function CommentsProvider(props: {
         setPosted(current => new Set(current).add(id));
         setCountDelta(delta => delta + 1);
       },
-      count: Math.max(0, baseCount + countDelta),
+      count: baseCount === null ? null : Math.max(0, baseCount + countDelta),
       dailyLimitReached,
       setDailyLimitReached: () => setDailyLimit(true),
       ensureMember,

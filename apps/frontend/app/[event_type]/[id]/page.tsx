@@ -212,7 +212,7 @@ export default async function EventPage(props: EventPageProps) {
           {reviewSummary && <EventSummaryCard summary={reviewSummary} />}
           {/* SP はコメントの欄が本文のすぐ下にあるので、PC だけ */}
           <div className="hidden md:block">
-            <EventCommentsJump count={comments?.count ?? 0} />
+            <EventCommentsJump count={comments?.count ?? null} />
           </div>
           {/* 関連リンクは SP では本文の終わり近く (下) に出す。PC 用はこちら */}
           {officialUrl && (

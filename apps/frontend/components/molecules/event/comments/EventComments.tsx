@@ -10,7 +10,7 @@
  * - 自分の非表示のコメントは、本人にだけ本文と印を出す (一覧に来ない物は先頭に出す)
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import {
   loadEventCommentReplies,
@@ -53,7 +53,7 @@ export function EventComments(props: {
   className?: string;
 }) {
   return (
-    <CommentsProvider eventId={props.eventId} initialCount={props.initial?.count ?? 0}>
+    <CommentsProvider eventId={props.eventId} initialCount={props.initial?.count ?? null}>
       <CommentsSection initialPage={props.initial?.page ?? null} className={props.className} />
     </CommentsProvider>
   );
@@ -111,6 +111,8 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
   const [added, setAdded] = useState<EventComment[]>([]);
   const [loading, setLoading] = useState(props.initialPage === null);
   const [error, setError] = useState<string | null>(null);
+  // 一覧を読み直した回数。スレッドの key に入れ、読み直した時に返信の state を捨てる (props と食い違わないように)
+  const [generation, setGeneration] = useState(0);
 
   async function load(nextSort: EventCommentSort, offset: number) {
     setLoading(true);
@@ -124,6 +126,7 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
       setComments(current =>
         offset === 0 ? result.data.comments : mergeCommentPages(current, result.data.comments)
       );
+      if (offset === 0) setGeneration(current => current + 1);
       setRead(offset + result.data.comments.length);
       setTotal(result.data.total);
       setSort(nextSort);
@@ -134,21 +137,32 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     }
   }
 
-  // サーバーで読めなかった時は、マウントの後に読み直す
+  // サーバーで読めなかった時は、マウントの後に読み直す (最初の 1 回だけ)
+  const loadFirstPage = useEffectEvent(() => void load('new', 0));
+  const needsFirstPage = props.initialPage === null;
   useEffect(() => {
-    if (props.initialPage === null) void load('new', 0);
-    // 最初の 1 回だけ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (needsFirstPage) loadFirstPage();
+  }, [needsFirstPage]);
+
+  // 読んだ一覧の、返信の無いコメントを消した。サーバーの一覧から 1 行減るので、読み飛ばす数と総数も 1 つ減らす
+  // (減らさないと「もっと見る」で 1 件が読み飛ばされる)
+  function removedFromList() {
+    setRead(current => Math.max(0, current - 1));
+    setTotal(current => Math.max(0, current - 1));
+  }
 
   const listed = new Set(comments.map(comment => comment.id));
-  const newOnes = added.filter(comment => !listed.has(comment.id) && !ctx.isDeleted(comment.id));
+  // 消した物も渡す (返信が付いていれば置き換えの表示を出し、無ければ CommentThread が何も出さない)
+  const newOnes = added.filter(comment => !listed.has(comment.id));
   // 一覧に来ない自分の非表示のコメント (返信が無いと一覧に来ない)。返信の物は返信先の下に出す
   const hiddenOwn = (ctx.viewer?.ownHidden ?? []).filter(
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
-  const empty = comments.length === 0 && newOnes.length === 0 && hiddenOwn.length === 0;
+  const empty =
+    comments.length === 0 &&
+    newOnes.every(comment => ctx.isDeleted(comment.id)) &&
+    hiddenOwn.length === 0;
 
   return (
     <section
@@ -167,7 +181,7 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
             className="font-numeric text-sm font-normal text-ink-muted tabular-nums"
             data-testid="event-comments-count"
           >
-            {ctx.count}件
+            {ctx.count === null ? '' : `${ctx.count}件`}
           </span>
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
@@ -219,8 +233,15 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
             </HiddenOwnFrame>
           </li>
         ))}
-        {[...newOnes, ...comments].map(comment => (
-          <CommentThread key={comment.id} comment={comment} />
+        {newOnes.map(comment => (
+          <CommentThread key={`${generation}:${comment.id}`} comment={comment} />
+        ))}
+        {comments.map(comment => (
+          <CommentThread
+            key={`${generation}:${comment.id}`}
+            comment={comment}
+            onRemoved={removedFromList}
+          />
         ))}
       </ul>
 
@@ -287,7 +308,14 @@ function ComposerArea(props: { onSubmit: (body: string) => Promise<ComposerResul
 }
 
 /** コメント 1 件と、その返信・返信の欄・「返信をすべて見る」 */
-function CommentThread({ comment }: { comment: EventComment }) {
+function CommentThread({
+  comment,
+  onRemoved,
+}: {
+  comment: EventComment;
+  /** サーバーの一覧から読んだコメントで、消した結果、一覧から外れた時 */
+  onRemoved?: () => void;
+}) {
   const ctx = useComments();
   const post = usePost();
   const [replies, setReplies] = useState<EventCommentReply[]>(comment.replies);
@@ -348,14 +376,20 @@ function CommentThread({ comment }: { comment: EventComment }) {
           <CommentItem
             comment={{ ...comment, body: hiddenBody, author: comment.author }}
             hiddenOwn
-            onDeleted={() => setReplying(false)}
+            onDeleted={() => {
+              setReplying(false);
+              if (!hasReplies) onRemoved?.();
+            }}
           />
         </HiddenOwnFrame>
       ) : (
         <CommentItem
           comment={{ ...comment, body: comment.body ?? '' }}
           onReply={() => setReplying(true)}
-          onDeleted={() => setReplying(false)}
+          onDeleted={() => {
+            setReplying(false);
+            if (!hasReplies) onRemoved?.();
+          }}
         />
       )}
 

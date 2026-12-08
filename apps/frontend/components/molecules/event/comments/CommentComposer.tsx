@@ -80,7 +80,9 @@ export function CommentComposer(props: {
   return (
     <div
       className={`flex flex-col gap-2 rounded-xl border bg-white px-3.5 py-3 ${
-        over || error ? 'border-status-cancelled' : 'border-(--line-soft)'
+        over || error
+          ? 'border-status-cancelled'
+          : 'border-(--line-soft) focus-within:border-primary-500'
       }`}
     >
       <textarea
@@ -108,8 +110,15 @@ export function CommentComposer(props: {
         className="w-full resize-y bg-transparent text-[15px] leading-relaxed text-ink-body outline-none placeholder:text-ink-muted"
       />
       {message && (
-        <p id={errorId} role="alert" className="text-xs font-bold text-status-cancelled">
-          {waitSeconds > 0 ? `${message}。あと${waitSeconds}秒お待ちください` : message}
+        <p id={errorId} className="text-xs font-bold text-status-cancelled">
+          {/* 読み上げは案内の 1 回だけ。残りの秒は毎秒変わるので、alert の外に出し、読み上げない */}
+          <span role="alert">
+            {message}
+            {waitSeconds > 0 && (
+              <span className="sr-only">。少し待ってから、もう一度お試しください</span>
+            )}
+          </span>
+          {waitSeconds > 0 && <span aria-hidden>。あと{waitSeconds}秒お待ちください</span>}
         </p>
       )}
       <div className="flex items-center gap-2">
