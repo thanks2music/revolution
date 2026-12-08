@@ -227,6 +227,23 @@ describe('mergeVisionIntoExtraction: グッズ名・ノベルティ名', () => {
     expect(fromVision.goods).toBe(1);
   });
 
+  it('HTML でノベルティやメニューに書かれた品を、Vision がグッズと読んでも足さない。Vision の名前どうしも含むかで重複を除く', () => {
+    const { extraction: merged } = mergeVisionIntoExtraction(
+      extraction({ グッズ名: ['アクリルスタンド'], ノベルティ名: ['オリジナルコースター'], 具体的なメニュー名リスト: ['スペシャルパフェ'] }),
+      vision({
+        goodsItems: [
+          { name: 'オリジナルコースター（全8種）', characterName: [], isRandomSale: true },
+          { name: 'スペシャルパフェ', characterName: [], isRandomSale: false },
+          { name: 'クリアファイル', characterName: [], isRandomSale: false },
+          { name: 'クリアファイル 全3種', characterName: [], isRandomSale: false },
+        ],
+      }),
+      noRedrawn
+    );
+
+    expect(merged.グッズ名).toEqual(['アクリルスタンド', 'クリアファイル']);
+  });
+
   it('HTML にノベルティがあっても、Vision の名前のうち無い物を足す', () => {
     const { extraction: merged, fromVision } = mergeVisionIntoExtraction(
       extraction({ ノベルティ名: ['ランダムカード'] }),

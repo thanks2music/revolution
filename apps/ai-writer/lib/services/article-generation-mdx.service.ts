@@ -1434,6 +1434,9 @@ export class ArticleGenerationMdxService {
       const endedPeriod = eventEnded
         ? formatPeriod({ start: eventPeriod.event_start_date, end: eventPeriod.event_end_date }, pointsFormat)
         : null;
+      // リード文・本文・ポイントの特徴・抜粋の時制をそろえる。期間が読めない (開始日が無い) 時は、注記を足せる step が無いので
+      // どこも終わった形にしない (リード文だけ過去形になり、本文と食い違うのを防ぐ)
+      const pastTense = endedPeriod !== null;
       if (eventEnded) {
         console.log(`${getStepContext('title-generation', '終わったイベント')} 終了日が実行した日より前のため、終わった形で書く: ${endedPeriod ?? '(期間なし)'}`);
       }
@@ -1599,8 +1602,8 @@ export class ArticleGenerationMdxService {
         グループ区分: detailedExtraction.グループ区分,
         性別: detailedExtraction.性別,
         ゲーム実況: detailedExtraction.ゲーム実況,
-        // 終わったイベントは、組み立てたリード文の文末を終わった形に置き換える (01-lead.yaml の ended_rewrites)
-        ended: eventEnded,
+        // 終わったイベントは、ひな型の文面を終わった形に置き換えてから値を埋める (01-lead.yaml の ended_rewrites)
+        ended: pastTense,
       });
 
       console.log('✅ リード文生成完了:', {
@@ -1710,6 +1713,8 @@ export class ArticleGenerationMdxService {
       let leadMdx = leadResult.leadMdx;
       // 置き換えたときの入力。画像を差し込んだ後に、節が消えていたら組み直す (下の image-placeholder-replacement)
       let leadSecondInput: NoNoveltySecondParagraphInput | null = null;
+      // 2 段落目の文面 (01-lead.yaml)。終わったイベントは、値を埋める前の文面を終わった形にする
+      const leadSecondConfig = pastTense ? leadGenerator.rewriteTemplatesForEnded(leadSecondParagraph) : leadSecondParagraph;
       if (noMenuNames && !leadResult.fallbackReason) {
         const input: NoNoveltySecondParagraphInput = {
           templateId: leadResult.usedTemplate,
@@ -1719,9 +1724,7 @@ export class ArticleGenerationMdxService {
           hasNovelty: hasNoveltySection(contentGeneration.content),
           noveltyNames: detailedExtraction.ノベルティ名,
         };
-        const built = buildNoNoveltySecondParagraph(leadSecondParagraph, input);
-        // 2 段落目は 01-lead.yaml の文面で、リード文の書き換えの後に組み立てる。終わったイベントは同じ置き換えをかける
-        const paragraph = built !== null && eventEnded ? leadGenerator.rewriteForEnded(built) : built;
+        const paragraph = buildNoNoveltySecondParagraph(leadSecondConfig, input);
         const replaced = paragraph === null ? leadMdx : replaceSecondParagraph(leadMdx, paragraph);
         if (replaced !== leadMdx) {
           leadSecondInput = input;
@@ -1934,8 +1937,7 @@ export class ArticleGenerationMdxService {
         const hasGoods = hasGoodsSection(finalContent);
         const hasNovelty = hasNoveltySection(finalContent);
         if (leadSecondInput && (leadSecondInput.hasGoods !== hasGoods || leadSecondInput.hasNovelty !== hasNovelty)) {
-          const rebuiltRaw = buildNoNoveltySecondParagraph(leadSecondParagraph, { ...leadSecondInput, hasGoods, hasNovelty });
-          const rebuilt = rebuiltRaw !== null && eventEnded ? leadGenerator.rewriteForEnded(rebuiltRaw) : rebuiltRaw;
+          const rebuilt = buildNoNoveltySecondParagraph(leadSecondConfig, { ...leadSecondInput, hasGoods, hasNovelty });
           if (rebuilt) {
             finalContent = replaceSecondParagraph(finalContent, rebuilt);
             console.log(`${getStepContext('image-placeholder-replacement', 'リード文')} 画像の無い節が消えたため、2 段落目を組み直した: ${rebuilt}`);
@@ -2003,7 +2005,7 @@ export class ArticleGenerationMdxService {
           goodsItemImages.tags,
           goodsRest.trailing,
           // 終わったイベントは、オンライン限定の 1 文も終わった形 (04-goods.yaml の online_only_note_ended)
-          eventEnded,
+          pastTense,
         );
         const withGoodsList = insertIntoGoodsSection(finalContent, goodsList);
         if (withGoodsList !== finalContent) {
@@ -2107,7 +2109,7 @@ export class ArticleGenerationMdxService {
         for (const target of imageOnlyTargets) {
           if (!target.noNames || !findSection(finalContent, target.heading)) continue;
           // 終わったイベントは image_only_sentence_ended (終了日が読めなければ LLM の文を残す)
-          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat, eventEnded);
+          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat, pastTense);
           if (!sentence) continue;
           finalContent = replaceSectionSentence(finalContent, target.heading, sentence);
           console.log(`${getStepContext('text-placeholder-replacement', target.label)} 品名が無いため、導入の文を期間だけの文にした`);

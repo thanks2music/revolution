@@ -80,6 +80,28 @@ describe('isChildPage', () => {
     expect(isChildPage(top, 'https://example.com/cafe/work-b/index.html')).toBe(false);
   });
 
+  it('トップが index 以外のファイルなら、同じフォルダの別のファイルは子にせず、拡張子を除いた名前の下だけを子とみなす', () => {
+    const top = 'https://example.com/news/1234.html';
+    expect(isChildPage(top, 'https://example.com/news/1240.html')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/news/1234/goods.html')).toBe(true);
+  });
+
+  it('同じパスでクエリだけが違うページは子とみなす', () => {
+    expect(isChildPage('https://example.com/event/123/', 'https://example.com/event/123/?shop=osaka')).toBe(true);
+    expect(isChildPage('https://example.com/event/123/', 'https://example.com/event/123/')).toBe(false);
+  });
+
+  it('トップがクエリで区別されるページなら、トップのクエリを含む同じパスのページだけを子とみなす', () => {
+    const top = 'https://example.com/?p=123';
+    expect(isChildPage(top, 'https://example.com/?p=124')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/osaka/')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/?p=123&shop=osaka')).toBe(true);
+  });
+
+  it('並びのページ (トップの名前で始まる同じフォルダのページ) は子にしない', () => {
+    expect(isChildPage('https://example.com/lp/work-cafe', 'https://example.com/lp/work-cafe-s004')).toBe(false);
+  });
+
   it('トップがサイトの先頭なら、同じサイトのページはすべて子', () => {
     expect(isChildPage('https://cafe.example.com/', 'https://cafe.example.com/lp/venue-01')).toBe(true);
   });

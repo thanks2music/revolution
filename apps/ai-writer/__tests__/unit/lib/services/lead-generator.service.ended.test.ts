@@ -96,11 +96,16 @@ describe('readLeadEndedRewrites', () => {
 const describeWithSyncedTemplates = fs.existsSync(syncedLeadYaml) ? describe : describe.skip;
 
 describeWithSyncedTemplates('LeadGeneratorService (ended)', () => {
-  /** The synced lead YAML with `ended_rewrites` replaced (or removed when null) */
+  /**
+   * The synced lead YAML with `ended_rewrites` replaced (or removed when null), and with one neutral template
+   * (`lead_generic`, no conditions) so that the test does not depend on the Templates' wording
+   */
   function serviceWith(rewrites: Array<{ from: string; to: string }> | null): LeadGeneratorService {
     const doc = yaml.load(fs.readFileSync(syncedLeadYaml, 'utf-8')) as Record<string, unknown>;
     if (rewrites === null) delete doc.ended_rewrites;
     else doc.ended_rewrites = rewrites;
+    doc.conditions = [];
+    doc.templates = { lead_generic: '{{store.name}}で、期間限定のコラボカフェが開かれる。' };
     const file = path.join(tmpDir(), '01-lead.yaml');
     fs.writeFileSync(file, yaml.dump(doc));
     return new LeadGeneratorService({
@@ -119,14 +124,25 @@ describeWithSyncedTemplates('LeadGeneratorService (ended)', () => {
     ...(ended === undefined ? {} : { ended }),
   });
 
-  it('rewrites the assembled lead when the event has ended', async () => {
-    const service = serviceWith([{ from: 'カフェB', to: 'カフェZ' }]);
-    const plain = await service.generate(input(false));
-    const ended = await service.generate(input(true));
+  it('rewrites the template wording, not the values filled in, when the event has ended', async () => {
+    // The store name contains the phrase too: it must stay as it is
+    const service = serviceWith([{ from: '開かれる', to: '開かれた' }]);
+    const store = { name: '夢が開かれる店' };
+    const plain = await service.generate({ ...input(false), store });
+    const ended = await service.generate({ ...input(true), store });
 
-    expect(plain.leadMdx).toContain('カフェB');
-    expect(ended.leadMdx).not.toContain('カフェB');
-    expect(ended.leadMdx).toBe(plain.leadMdx.split('カフェB').join('カフェZ'));
+    expect(plain.fallbackReason).toBeUndefined();
+    expect(plain.leadMdx).toContain('夢が開かれる店で、期間限定のコラボカフェが開かれる。');
+    expect(ended.leadMdx).toContain('夢が開かれる店で、期間限定のコラボカフェが開かれた。');
+  });
+
+  it('rewriteTemplatesForEnded rewrites every string of a template config and keeps its shape', () => {
+    const config = { a: 'X will.', b: ['will'], c: { d: 'will', e: 1 } };
+    expect(serviceWith([{ from: 'will', to: 'did' }]).rewriteTemplatesForEnded(config)).toEqual({
+      a: 'X did.',
+      b: ['did'],
+      c: { d: 'did', e: 1 },
+    });
   });
 
   it('does not rewrite, nor need the rewrites, when the event has not ended', async () => {

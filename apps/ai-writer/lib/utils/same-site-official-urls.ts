@@ -43,23 +43,46 @@ export function sameSiteOfficialUrls(primaryUrl: string, officialUrls: readonly 
   return result;
 }
 
-/** トップの URL の置き場所 (末尾が `/` のパス)。最後の区切りがファイル (`index.html` など) なら、その親 */
+/** 親のフォルダを置き場所とみなすファイル名 (`index.html` など) */
+const INDEX_FILE = /^(?:index|default)\.[a-z0-9]+$/i;
+
+/**
+ * トップの URL の置き場所 (末尾が `/` のパス)。最後の区切りが `index.html` のようなファイルなら、その親。
+ * それ以外のファイル (`/news/1234.html`) は、同じフォルダに別のイベントのページが並ぶので、拡張子を除いた名前の下にする
+ */
 function directoryOf(pathname: string): string {
   if (pathname.endsWith('/')) return pathname;
-  const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
-  return lastSegment.includes('.') ? pathname.slice(0, pathname.lastIndexOf('/') + 1) : `${pathname}/`;
+  const slash = pathname.lastIndexOf('/');
+  const lastSegment = pathname.slice(slash + 1);
+  if (INDEX_FILE.test(lastSegment)) return pathname.slice(0, slash + 1);
+  const dot = lastSegment.lastIndexOf('.');
+  return dot > 0 ? `${pathname.slice(0, slash + 1 + dot)}/` : `${pathname}/`;
+}
+
+const withSlash = (pathname: string) => (pathname.endsWith('/') ? pathname : `${pathname}/`);
+
+/** トップと同じパスで、トップのクエリをすべて含み、それ以外のクエリが付いたページ (`?shop=osaka` など) */
+function isQueryVariant(top: URL, link: URL): boolean {
+  if (withSlash(top.pathname) !== withSlash(link.pathname) || link.search === top.search || !link.search) return false;
+  return [...top.searchParams].every(([key, value]) => link.searchParams.getAll(key).includes(value));
 }
 
 /**
  * `url` が、トップ (`primaryUrl`) と同じサイトで、トップのパスの下にあるページか。パスは区切り (`/`) の単位で比べる
- * (`/event/123` の下に `/event/1234` は入らない)。トップ自身は含めない。トップがサイトの先頭なら、同じサイトのページはすべて子
+ * (`/event/123` の下に `/event/1234` は入らない)。トップ自身は含めない。トップがサイトの先頭なら、同じサイトのページはすべて子。
+ * 同じパスでクエリだけが違うページも子とみなす。トップがクエリで区別されるページ (`/?p=123`) なら、子はそれだけ
+ * (同じパスに別のイベントが並ぶため)。並びのページ (`/lp/a-cafe` に対する `/lp/a-cafe-s004`) は、同じフォルダの
+ * 別のイベントと見分けられないので含めない (記事選別が返せば読む)
  */
 export function isChildPage(primaryUrl: string, url: string): boolean {
   const host = hostOf(primaryUrl);
   if (!host || hostOf(url) !== host) return false;
-  const dir = directoryOf(new URL(primaryUrl).pathname);
-  const { pathname } = new URL(url);
-  const path = pathname.endsWith('/') ? pathname : `${pathname}/`;
+  const top = new URL(primaryUrl);
+  const link = new URL(url);
+  if (isQueryVariant(top, link)) return true;
+  if (top.search) return false;
+  const dir = directoryOf(top.pathname);
+  const path = withSlash(link.pathname);
   return path !== dir && path.startsWith(dir);
 }
 

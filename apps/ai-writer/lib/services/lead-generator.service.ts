@@ -258,6 +258,8 @@ export function readLeadSectionYaml(yamlPath: string): SectionTemplate {
 export class LeadGeneratorService {
   private readonly deps: LeadGeneratorDeps;
   private leadSection: SectionTemplate | null = null;
+  /** 終わったイベントのひな型 (`templates` の文面に `ended_rewrites` をかけた物)。値を埋める前にかけ、作品名などは書き換えない */
+  private endedLeadSection: SectionTemplate | null = null;
   private modifierConfig: {
     format: LeadModifierFormat;
     dictionaries: LeadModifierDictionaries;
@@ -271,7 +273,8 @@ export class LeadGeneratorService {
   /**
    * リード文を生成する (rule-driven + optional LLM Fallback)。
    *
-   * 終わったイベント (`input.ended`) は、組み立てたリード文 (LLM Fallback の文も) に `ended_rewrites` をかける。
+   * 終わったイベント (`input.ended`) は、ひな型の文面に `ended_rewrites` をかけてから値を埋める (テーマ名・作品名などの
+   * 値は書き換えない)。Fallback の文 (LLM・lead_generic) は、組み立てた後の文にかける。
    *
    * @param input 抽出済み記事情報 (works / store / 開催期間 + オプション各種)
    * @returns leadMdx + usedTemplate + slots (+ fallbackReason if Fallback fired)
@@ -279,7 +282,7 @@ export class LeadGeneratorService {
    */
   async generate(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
     const result = await this.assemble(input);
-    return input.ended ? { ...result, leadMdx: this.rewriteForEnded(result.leadMdx) } : result;
+    return input.ended && result.fallbackReason ? { ...result, leadMdx: this.rewriteForEnded(result.leadMdx) } : result;
   }
 
   /**
@@ -289,13 +292,43 @@ export class LeadGeneratorService {
    * @throws 01-lead.yaml に `ended_rewrites` が無いとき (`pnpm sync:templates` が要る)
    */
   rewriteForEnded(text: string): string {
-    const rewrites = requireEndedRewrites(this.getLeadSection(), this.deps.yamlPath ?? DEFAULT_LEAD_YAML_PATH);
-    return applyEndedRewrites(text, rewrites);
+    return applyEndedRewrites(text, this.getEndedRewrites());
   }
 
-  /** リード文を組み立てる (rule-driven + optional LLM Fallback)。終わったイベントの書き換えは {@link generate} が行う */
-  private async assemble(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
+  /**
+   * 01-lead.yaml の文面の設定 (`rendered` など) の文字列すべてに `ended_rewrites` をかけた写しを返す。値を埋める前の
+   * ひな型にかけるために使う (リード文の外で組み立てる 2 段落目)
+   *
+   * @throws 01-lead.yaml に `ended_rewrites` が無いとき (`pnpm sync:templates` が要る)
+   */
+  rewriteTemplatesForEnded<T>(value: T): T {
+    const rewrites = this.getEndedRewrites();
+    const walk = (node: unknown): unknown => {
+      if (typeof node === 'string') return applyEndedRewrites(node, rewrites);
+      if (Array.isArray(node)) return node.map(walk);
+      if (node && typeof node === 'object') {
+        return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
+      }
+      return node;
+    };
+    return walk(value) as T;
+  }
+
+  private getEndedRewrites(): EndedRewrite[] {
+    return requireEndedRewrites(this.getLeadSection(), this.deps.yamlPath ?? DEFAULT_LEAD_YAML_PATH);
+  }
+
+  /** {@link getLeadSection} の `templates` の文面に `ended_rewrites` をかけた物 (初回のみ作る) */
+  private getEndedLeadSection(): SectionTemplate {
+    if (this.endedLeadSection) return this.endedLeadSection;
     const section = this.getLeadSection();
+    this.endedLeadSection = { ...section, templates: this.rewriteTemplatesForEnded(section.templates) };
+    return this.endedLeadSection;
+  }
+
+  /** リード文を組み立てる (rule-driven + optional LLM Fallback)。Fallback の文の終わったイベントの書き換えは {@link generate} が行う */
+  private async assemble(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
+    const section = input.ended ? this.getEndedLeadSection() : this.getLeadSection();
     const enriched = this.computeEnrichedData(input);
 
     // Step 0: works[] 空 + 作品名 未指定の early guard (R1 Minor)

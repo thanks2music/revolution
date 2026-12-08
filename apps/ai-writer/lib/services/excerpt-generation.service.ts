@@ -86,9 +86,8 @@ export function pointsLinesOf(pointsBlock: string): string[] {
     .filter((line) => line !== '');
 }
 
-/** 文の終わりとみなす記号。「。」を先に探し、無いときだけ「！」「？」を探す */
+/** 文の終わりとみなす記号 */
 const SENTENCE_STOPS = ['。'] as const;
-const EXCLAMATION_STOPS = ['！', '？', '!', '?'] as const;
 
 const OPEN_BRACKETS = ['「', '『', '（', '('];
 const CLOSE_BRACKETS = ['」', '』', '）', ')'];
@@ -108,7 +107,8 @@ function lastSentenceEnd(chars: readonly string[], stops: readonly string[]): nu
 /**
  * 応答の抜粋を 1 段落にそろえ、上限を超えたら切り詰める。切り詰めは、上限までにある最後の「。」で切る (最初の文が短くても
  * そこで切る。以前は短くなりすぎるときに文の途中で切り、グッズの並びの途中で「…」になった。2026-12)。「。」が無ければ
- * 最後の「！」「？」で切り、それも無ければ文の途中で切って「…」を付ける。「、」では切らない (並びの途中で終わるため)。
+ * 文の途中で切って「…」を付ける。「、」では切らない (並びの途中で終わるため)。「！」「？」でも切らない (作品名の中に
+ * よくあり、名前の途中で終わるため。抜粋のプロンプトは「！」を書かせない)。
  * 上限を伝えて書き直させる方法は取らない (LLM の呼び出しが増え、また字数を数え違えるおそれがある)。
  * 二重引用符 (半角の " と全角の “ ”) はかぎ括弧に置き換える (表記の規則。プロンプトでも禁じているが、Gemini が “港町レトロ” と
  * 書いた。frontmatter のエスケープは serializeFrontmatter が行う)。対にならない二重引用符は消す。
@@ -124,8 +124,7 @@ export function normalizeExcerpt(text: string, maxLength: number): string {
   const chars = Array.from(oneLine);
   if (chars.length <= maxLength) return oneLine;
   const head = chars.slice(0, maxLength);
-  const sentenceEnd = lastSentenceEnd(head, SENTENCE_STOPS);
-  const stop = sentenceEnd !== -1 ? sentenceEnd : lastSentenceEnd(head, EXCLAMATION_STOPS);
+  const stop = lastSentenceEnd(head, SENTENCE_STOPS);
   if (stop !== -1) return head.slice(0, stop + 1).join('');
   return `${chars.slice(0, maxLength - 1).join('').trimEnd()}…`;
 }

@@ -173,27 +173,30 @@ function mergeMenu(
 }
 
 /**
- * HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (`normalizeMenuName` で照合し、重複を除く。
- * HTML の名前を含む・含まれる名前も足さない)。
+ * HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (`normalizeMenuName` で照合し、重複を除く)。
+ * HTML の名前・先に足した名前・`otherNames` (HTML で別の種類に書かれた品。Vision はノベルティをグッズと読むことがある) を
+ * 含む・含まれる名前も足さない。
  * 足した物が無ければ HTML の一覧をそのまま返す。`added` は Vision で足した件数
  */
 function combineNames(
   label: string,
   htmlNames: string[] | null,
   visionItems: ReadonlyArray<{ name: string }>,
+  otherNames: readonly string[],
   changes: string[]
 ): { names: string[] | null; added: number } {
   const base = htmlNames ?? [];
-  const htmlKeys = base.map(normalizeMenuName);
-  const seen = new Set(htmlKeys);
-  // 一方がもう一方を含む (「缶バッジ」と「缶バッジ 全6種」) なら同じ品とみなす。短い方が短すぎる時は当てない
-  const sameAsHtml = (key: string) =>
-    htmlKeys.some((h) => Math.min(h.length, key.length) >= MIN_CONTAINMENT_MATCH_LENGTH && (h.includes(key) || key.includes(h)));
+  const known = [...base, ...otherNames].map(normalizeMenuName).filter((key) => key.length > 0);
+  // 同じ名前か、一方がもう一方を含む (「缶バッジ」と「缶バッジ 全6種」) なら同じ品とみなす。短い方が短すぎる時は含むかを見ない
+  const isKnown = (key: string) =>
+    known.some(
+      (k) => k === key || (Math.min(k.length, key.length) >= MIN_CONTAINMENT_MATCH_LENGTH && (k.includes(key) || key.includes(k)))
+    );
   const additions: string[] = [];
   for (const { name } of visionItems) {
     const key = normalizeMenuName(name);
-    if (key.length === 0 || seen.has(key) || sameAsHtml(key)) continue;
-    seen.add(key);
+    if (key.length === 0 || isKnown(key)) continue;
+    known.push(key);
     additions.push(name);
   }
   if (additions.length === 0) return { names: htmlNames, added: 0 };
@@ -213,11 +216,22 @@ export function mergeVisionIntoExtraction(
   const changes: string[] = [];
   const { menu, count: menuCount } = mergeMenu(extraction, vision.menuItems, changes);
 
-  const { names: グッズ名, added: goodsCount } = combineNames('グッズ名', extraction.グッズ名, vision.goodsItems, changes);
+  const htmlMenuNames = [
+    ...(extraction.メニュー詳細リスト ?? []).map((item) => item.name),
+    ...(extraction.具体的なメニュー名リスト ?? []),
+  ];
+  const { names: グッズ名, added: goodsCount } = combineNames(
+    'グッズ名',
+    extraction.グッズ名,
+    vision.goodsItems,
+    [...(extraction.ノベルティ名 ?? []), ...htmlMenuNames],
+    changes
+  );
   const { names: ノベルティ名, added: noveltyCount } = combineNames(
     'ノベルティ名',
     extraction.ノベルティ名,
     vision.noveltyItems,
+    [...(extraction.グッズ名 ?? []), ...htmlMenuNames],
     changes
   );
 

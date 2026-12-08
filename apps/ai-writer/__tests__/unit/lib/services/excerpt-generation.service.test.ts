@@ -117,9 +117,11 @@ describe('normalizeExcerpt', () => {
     expect(normalizeExcerpt(`カフェが開催される(数量限定。)。${'い'.repeat(200)}`, 150)).toBe('カフェが開催される(数量限定。)。');
   });
 
-  it('上限までに「。」が無ければ、最後の「！」「？」で切る (「、」では切らない)', () => {
-    const text = `カフェが開催！グッズも発売？${'う、'.repeat(100)}`;
-    expect(normalizeExcerpt(text, 150)).toBe('カフェが開催！グッズも発売？');
+  it('上限までに「。」が無ければ、「！」「？」では切らない (作品名の中の記号で終わらないため)', () => {
+    const text = `ワークA！スペシャル!!とカフェのコラボ${'う'.repeat(200)}`;
+    const result = normalizeExcerpt(text, 150);
+    expect(result).toHaveLength(150);
+    expect(result.endsWith('…')).toBe(true);
   });
 
   it('上限までに文の終わりが無ければ、文の途中で切って「…」を付ける (上限の字数に収める)', () => {
