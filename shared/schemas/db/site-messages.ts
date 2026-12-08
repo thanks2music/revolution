@@ -49,7 +49,7 @@ export const siteMessages = pgTable(
     ),
     check(
       'site_messages_url_chk',
-      sql`(${table.url} IS NULL OR (char_length(${table.url}) <= 2000 AND ${table.url} ~ '^https?://')) AND (${table.kind} <> 'feedback' OR ${table.category} <> 'event_request' OR ${table.url} IS NOT NULL)`
+      sql`(${table.url} IS NULL OR (char_length(${table.url}) <= 2000 AND ${table.url} ~* '^https?://')) AND (${table.kind} <> 'feedback' OR ${table.category} <> 'event_request' OR ${table.url} IS NOT NULL)`
     ),
     check('site_messages_body_chk', sql`char_length(${table.body}) BETWEEN 1 AND 2000`),
     check(

@@ -57,6 +57,32 @@ describe('verifyTurnstileToken', () => {
     });
   });
 
+  it('鍵や Cloudflare 側が原因の error-codes は misconfigured にする (利用者の操作ではない)', async () => {
+    for (const code of [
+      'missing-input-secret',
+      'invalid-input-secret',
+      'bad-request',
+      'internal-error',
+    ]) {
+      respond({ success: false, 'error-codes': [code] });
+      await expect(verifyTurnstileToken('token', null, 'secret')).resolves.toEqual({
+        ok: false,
+        reason: 'misconfigured',
+      });
+    }
+    for (const code of [
+      'invalid-input-response',
+      'timeout-or-duplicate',
+      'missing-input-response',
+    ]) {
+      respond({ success: false, 'error-codes': [code] });
+      await expect(verifyTurnstileToken('token', null, 'secret')).resolves.toEqual({
+        ok: false,
+        reason: 'rejected',
+      });
+    }
+  });
+
   it('秘密鍵が無い・Cloudflare に届かない時も通さない', async () => {
     await expect(verifyTurnstileToken('token', null, '')).resolves.toEqual({
       ok: false,

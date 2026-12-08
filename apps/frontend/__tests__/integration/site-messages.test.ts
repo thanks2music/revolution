@@ -106,6 +106,22 @@ describe('お問い合わせとご要望の受け付け', () => {
     expect(await submit(newSender(), contact)).toMatchObject({ data: 'accepted' });
   });
 
+  it('同じ送り手の送信が重なっても、5 件を超えて残さない', async () => {
+    const sender = newSender();
+    const results = await Promise.all(Array.from({ length: 8 }, () => submit(sender, contact)));
+    expect(results.filter(result => result.data === 'accepted')).toHaveLength(5);
+    expect(results.filter(result => result.data === 'rate_limited')).toHaveLength(3);
+    expect(await rows(sender)).toHaveLength(5);
+  });
+
+  it('URL のスキームは大文字でも受ける (フォームの検査と同じ)', async () => {
+    const sender = newSender();
+    expect(await submit(sender, { ...contact, url: 'HTTPS://example.com/a' })).toMatchObject({
+      data: 'accepted',
+      error: null,
+    });
+  });
+
   it('1 時間より前の送信は数えない', async () => {
     const sender = newSender();
     for (let i = 0; i < 5; i += 1) await submit(sender, contact);

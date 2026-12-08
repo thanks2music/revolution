@@ -52,7 +52,7 @@ const contact = {
   email: 'taro@example.com',
   pageUrl: '',
   body: 'ログインできません',
-  website: '',
+  hp_check: '',
   'cf-turnstile-response': 'token',
 };
 
@@ -99,7 +99,7 @@ describe('submitContactMessage', () => {
 
   it('隠し欄に値があれば、受け付けたふりをして何もしない', async () => {
     await expect(
-      submitContactMessage(form({ ...contact, website: 'https://spam.example' }))
+      submitContactMessage(form({ ...contact, hp_check: 'https://spam.example' }))
     ).resolves.toEqual({ ok: true });
     expect(mockVerify).not.toHaveBeenCalled();
     expect(mockRpc).not.toHaveBeenCalled();
@@ -124,12 +124,18 @@ describe('submitContactMessage', () => {
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
   });
 
-  it('Turnstile を確かめられない (鍵が無い・届かない) 時は送信の失敗にし、Sentry に送る', async () => {
-    mockVerify.mockResolvedValue({ ok: false, reason: 'not_configured' });
-    expect(await submitContactMessage(form(contact))).toMatchObject({ ok: false });
-    expect(mockRpc).not.toHaveBeenCalled();
-    expect(Sentry.captureMessage).toHaveBeenCalled();
-  });
+  it.each(['not_configured', 'misconfigured', 'unreachable'])(
+    'Turnstile を確かめられない (%s) 時は送信の失敗にし、Sentry に送る',
+    async reason => {
+      mockVerify.mockResolvedValue({ ok: false, reason });
+      expect(await submitContactMessage(form(contact))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('送信できませんでした'),
+      });
+      expect(mockRpc).not.toHaveBeenCalled();
+      expect(Sentry.captureMessage).toHaveBeenCalled();
+    }
+  );
 
   it('回数の制限に当たったら知らせず、そう伝える', async () => {
     mockRpc.mockResolvedValue({ data: 'rate_limited', error: null });
@@ -154,7 +160,7 @@ describe('submitContactMessage', () => {
 });
 
 describe('submitFeedbackMessage', () => {
-  const feedback = { website: '', 'cf-turnstile-response': 'token', email: '' };
+  const feedback = { hp_check: '', 'cf-turnstile-response': 'token', email: '' };
 
   it('不具合の報告にだけブラウザと端末の種類を添え、お知らせへ送る', async () => {
     await submitFeedbackMessage(

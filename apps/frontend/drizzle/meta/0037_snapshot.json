@@ -2040,7 +2040,7 @@
         },
         "site_messages_url_chk": {
           "name": "site_messages_url_chk",
-          "value": "(\"site_messages\".\"url\" IS NULL OR (char_length(\"site_messages\".\"url\") <= 2000 AND \"site_messages\".\"url\" ~ '^https?://')) AND (\"site_messages\".\"kind\" <> 'feedback' OR \"site_messages\".\"category\" <> 'event_request' OR \"site_messages\".\"url\" IS NOT NULL)"
+          "value": "(\"site_messages\".\"url\" IS NULL OR (char_length(\"site_messages\".\"url\") <= 2000 AND \"site_messages\".\"url\" ~* '^https?://')) AND (\"site_messages\".\"kind\" <> 'feedback' OR \"site_messages\".\"category\" <> 'event_request' OR \"site_messages\".\"url\" IS NOT NULL)"
         },
         "site_messages_body_chk": {
           "name": "site_messages_body_chk",

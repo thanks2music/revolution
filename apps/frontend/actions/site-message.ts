@@ -75,7 +75,7 @@ async function submit(
   const ip = clientIpOf(requestHeaders);
   const turnstile = await verifyTurnstileToken(stringOf(formData, TURNSTILE_FIELD), ip);
   if (!turnstile.ok) {
-    if (turnstile.reason === 'not_configured' || turnstile.reason === 'unreachable') {
+    if (turnstile.reason !== 'missing_token' && turnstile.reason !== 'rejected') {
       Sentry.captureMessage('Turnstile verification unavailable', {
         level: 'error',
         fingerprint: ['turnstile-unavailable', turnstile.reason],

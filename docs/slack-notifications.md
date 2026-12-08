@@ -2,7 +2,7 @@
 title: Slack 通知
 ---
 
-デプロイ・migration・main の失敗・occurrence の取り込み・Sentry の issue・記事生成の結果・会員の動作 (口コミ・通報・会員登録・いいね) を Slack へ知らせる。
+デプロイ・migration・main の失敗・occurrence の取り込み・Sentry の issue・記事生成の結果・会員の動作 (口コミ・通報・会員登録・いいね)・お問い合わせとご要望を Slack へ知らせる。
 本ドキュメントは**構成の正本**であり、通知を足す・変える人が最初に読むもの。
 
 ## しくみ
@@ -50,6 +50,8 @@ title: Slack 通知
 | AI の審査で BOSS の確認待ちになった口コミ (迷った / AI の審査の失敗) | 本番系 | あり | 公開サイトの提出 (`apps/frontend/lib/reviews/write-context.ts`) と、管理アプリの「もう一度 AI にかける」(`apps/admin/actions/moderation.ts`) |
 | 口コミの投稿・直して出し直し (写真の追加・削除を含む) と、その AI の審査の結果 (公開・差し戻し)、口コミの削除 | 開発系 | なし | `apps/frontend/actions/review.ts`・`review-photos.ts`。投稿・出し直しは審査の後に結果と 1 通にまとめる (確認待ちになったら本番系へ)。下書きの保存・下書きの削除は送らない |
 | 会員登録 (プロフィールの登録の完了)・記事へのいいね | 開発系 | なし | `apps/frontend/actions/profile.ts`・`favorite.ts`。いいねを外した時は送らない (付け直すと、そのたびに送る。いいねの履歴を持たないため)。「参考になった」は送らない |
+| お問い合わせ (`/contact`) | 本番系 | あり | `apps/frontend/actions/site-message.ts`。返事が要るので要対応 |
+| ご要望・不具合の報告 (`/feedback`) | 開発系 | なし | 同上 |
 | 記事生成の cron (Cloud Run) の失敗 | 本番系 | あり | `apps/ai-writer/app/api/cron/rss/route.ts`。**Cloud Run に token を入れるまで休眠** (Cloud Scheduler の稼働時に入れる) |
 
 ## 設定
@@ -64,6 +66,7 @@ title: Slack 通知
 - AI Writer のメンションは Cloud Run の上 (`K_SERVICE` がある時) だけ付く。`op://` のままの値は未設定として扱う
 - 公開サイト・管理アプリは、env が無い環境 (ローカル・CI) では送らない。Preview は `SLACK_ATTENTION_CHANNEL_ID` にも開発系を入れ、メンションを付けない
 - 会員の動作の通知に載せるのは、表示名・開催名・星・本文の冒頭 (80 字)・管理アプリのリンクだけ。メールアドレス・写真・通報した人は載せない
+- お問い合わせ・ご要望の通知は例外で、種別・送られた本文の全部・メールアドレス・URL (不具合の報告ではブラウザと端末の種類) を載せる。管理画面の一覧を作らず、読む場所が Slack だけのため
 - Slack App のスコープは `chat:write`。bot は 2 つのチャンネルに招待しておく (招待していないと `not_in_channel`)
 
 ## composite action の使い方

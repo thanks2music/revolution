@@ -26,7 +26,7 @@ CREATE TABLE "public"."site_messages" (
 	CONSTRAINT "site_messages_kind_chk" CHECK ("site_messages"."kind" IN ('contact', 'feedback')),
 	CONSTRAINT "site_messages_category_chk" CHECK (("site_messages"."kind" = 'contact' AND "site_messages"."category" IN ('listing', 'review', 'privacy', 'account', 'press', 'other')) OR ("site_messages"."kind" = 'feedback' AND "site_messages"."category" IN ('feature', 'bug', 'event_request', 'correction'))),
 	CONSTRAINT "site_messages_email_chk" CHECK (("site_messages"."kind" = 'feedback' OR "site_messages"."email" IS NOT NULL) AND ("site_messages"."email" IS NULL OR char_length("site_messages"."email") BETWEEN 3 AND 254)),
-	CONSTRAINT "site_messages_url_chk" CHECK (("site_messages"."url" IS NULL OR (char_length("site_messages"."url") <= 2000 AND "site_messages"."url" ~ '^https?://')) AND ("site_messages"."kind" <> 'feedback' OR "site_messages"."category" <> 'event_request' OR "site_messages"."url" IS NOT NULL)),
+	CONSTRAINT "site_messages_url_chk" CHECK (("site_messages"."url" IS NULL OR (char_length("site_messages"."url") <= 2000 AND "site_messages"."url" ~* '^https?://')) AND ("site_messages"."kind" <> 'feedback' OR "site_messages"."category" <> 'event_request' OR "site_messages"."url" IS NOT NULL)),
 	CONSTRAINT "site_messages_body_chk" CHECK (char_length("site_messages"."body") BETWEEN 1 AND 2000),
 	CONSTRAINT "site_messages_user_agent_chk" CHECK ("site_messages"."user_agent" IS NULL OR ("site_messages"."kind" = 'feedback' AND "site_messages"."category" = 'bug' AND char_length("site_messages"."user_agent") <= 500)),
 	CONSTRAINT "site_messages_ip_hash_chk" CHECK ("site_messages"."ip_hash" ~ '^[0-9a-f]{64}$')

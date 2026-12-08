@@ -7,6 +7,8 @@ import 'server-only';
  *   (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
  * - トークンは 5 分で切れ、1 回しか使えない。切れた時も false になるので、フォームはウィジェットを作り直す
  * - 確かめられない時 (鍵が無い・Cloudflare に届かない) は false にして送信を断る (通す側に倒さない)
+ * - 断られた理由が鍵や Cloudflare 側 (`invalid-input-secret`・`internal-error` など) なら、利用者の操作ではないので
+ *   `misconfigured` にして呼び出し側が Sentry に送る。トークンの期限切れ・使い回しなどは `rejected`
  *
  * ローカルと Preview は Cloudflare のテスト用の鍵 (いつも通る) を env に入れる
  * (https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
@@ -19,7 +21,18 @@ const TOKEN_MAX_CHARS = 2048;
 
 export type TurnstileResult =
   | { ok: true }
-  | { ok: false; reason: 'missing_token' | 'not_configured' | 'rejected' | 'unreachable' };
+  | {
+      ok: false;
+      reason: 'missing_token' | 'not_configured' | 'rejected' | 'misconfigured' | 'unreachable';
+    };
+
+/** 利用者の操作ではなく、鍵や Cloudflare 側に原因がある error-codes (公式の Error codes reference) */
+const CONFIGURATION_ERRORS = new Set([
+  'missing-input-secret',
+  'invalid-input-secret',
+  'bad-request',
+  'internal-error',
+]);
 
 export async function verifyTurnstileToken(
   token: string | null | undefined,
@@ -39,8 +52,12 @@ export async function verifyTurnstileToken(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) return { ok: false, reason: 'unreachable' };
-    const body = (await response.json()) as { success?: unknown };
-    return body.success === true ? { ok: true } : { ok: false, reason: 'rejected' };
+    const body = (await response.json()) as { success?: unknown; 'error-codes'?: unknown };
+    if (body.success === true) return { ok: true };
+    const codes = Array.isArray(body['error-codes']) ? body['error-codes'] : [];
+    return codes.some(code => CONFIGURATION_ERRORS.has(String(code)))
+      ? { ok: false, reason: 'misconfigured' }
+      : { ok: false, reason: 'rejected' };
   } catch {
     return { ok: false, reason: 'unreachable' };
   }

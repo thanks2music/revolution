@@ -18,6 +18,7 @@ import {
   FormAlert,
   HoneypotField,
   SentPanel,
+  SUBMIT_FAILED,
   SubmitButton,
   TurnstileWidget,
   inputClass,
@@ -55,7 +56,14 @@ export function ContactForm({ memberEmail }: { memberEmail: string | null }) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
-      const result = await submitContactMessage(formData);
+      // 通信が切れた・サーバーが落ちた時、Server Action は結果を返さずに reject する。投げたままにすると
+      // エラーの画面に差し替わって書いた内容が消えるので、ここで受けて送信の失敗として出す
+      const result = await submitContactMessage(formData).catch(() => null);
+      if (!result) {
+        setAlert(SUBMIT_FAILED);
+        turnstile.current?.reset();
+        return;
+      }
       if (result.ok) {
         setSentTo(email.trim());
         return;
@@ -73,6 +81,8 @@ export function ContactForm({ memberEmail }: { memberEmail: string | null }) {
   return (
     <form
       onSubmit={onSubmit}
+      // JS が動く前に送られても、入力を URL に載せない (GET の送信にしない)
+      method="post"
       noValidate
       className="relative flex flex-col gap-6 rounded-2xl border border-(--line-soft) bg-bg-elevated p-5 md:p-6"
     >

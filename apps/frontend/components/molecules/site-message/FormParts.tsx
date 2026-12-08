@@ -19,6 +19,9 @@ import { HONEYPOT_FIELD, TURNSTILE_FIELD } from '@/lib/site-messages/fields';
  * 欄の見た目はプロフィール編集 (`app/mypage/profile/ProfileForm.tsx`) にそろえる。
  */
 
+/** Server Action が結果を返さなかった時 (通信が切れたなど) の文 */
+export const SUBMIT_FAILED = '送信できませんでした。通信を確かめて、もう一度お試しください。';
+
 export const inputClass = (invalid: boolean) =>
   `min-h-12 w-full rounded-xl border bg-bg-elevated px-4 py-3 text-base text-ink-strong placeholder:text-ink-disabled outline-hidden focus-visible:border-primary-500 focus-visible:ring-2 focus-visible:ring-primary-500 ${
     invalid ? 'border-status-cancelled' : 'border-(--line-strong)'
@@ -132,7 +135,7 @@ export function HoneypotField() {
   return (
     <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
       <label>
-        このサイトの URL (空のままにしてください)
+        この欄は空のままにしてください
         <input type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" defaultValue="" />
       </label>
     </div>
@@ -250,6 +253,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle>(function TurnstileWid
   const [loaded, setLoaded] = useState(
     () => typeof window !== 'undefined' && Boolean(window.turnstile)
   );
+  const [failed, setFailed] = useState(false);
 
   useImperativeHandle(ref, () => ({
     reset: () => {
@@ -263,6 +267,9 @@ export const TurnstileWidget = forwardRef<TurnstileHandle>(function TurnstileWid
       sitekey: siteKey,
       'response-field-name': TURNSTILE_FIELD,
       language: 'ja',
+      // 読めない・解けない時は案内を出す (出さないと、送っても断られる理由が分からない)。解き直せたら消す
+      'error-callback': () => setFailed(true),
+      callback: () => setFailed(false),
     });
   }, [siteKey]);
 
@@ -277,8 +284,18 @@ export const TurnstileWidget = forwardRef<TurnstileHandle>(function TurnstileWid
   if (!siteKey) return null;
   return (
     <>
-      <Script src={TURNSTILE_SCRIPT} strategy="afterInteractive" onReady={() => setLoaded(true)} />
+      <Script
+        src={TURNSTILE_SCRIPT}
+        strategy="afterInteractive"
+        onReady={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
       <div ref={containerRef} className="min-h-[65px]" />
+      {failed && (
+        <p role="alert" className="text-xs text-status-cancelled">
+          ロボットでないことの確認の部品を読み込めませんでした。ページを開き直すか、広告ブロックなどの機能を止めてお試しください。
+        </p>
+      )}
     </>
   );
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 jest.mock('server-only', () => ({}));
 
-import { clientIpOf, hashSender } from '@/lib/site-messages/sender';
+import { clientIpOf, hashSender, senderKeyOf } from '@/lib/site-messages/sender';
 
 /** フォームの送り手を数えるための部品 (one-more-time #288) */
 describe('clientIpOf', () => {
@@ -22,7 +22,28 @@ describe('clientIpOf', () => {
   });
 });
 
+describe('senderKeyOf', () => {
+  it('IPv4 はそのまま', () => {
+    expect(senderKeyOf('203.0.113.1')).toBe('203.0.113.1');
+  });
+
+  it('IPv6 は書き方によらず /64 にまとめる', () => {
+    const key = '2001:db8:0:1::/64';
+    expect(senderKeyOf('2001:db8:0:1::1')).toBe(key);
+    expect(senderKeyOf('2001:0DB8:0000:0001:aaaa:bbbb:cccc:dddd')).toBe(key);
+    expect(senderKeyOf('2001:db8::1:ffff:1:2:3')).toBe(key);
+    expect(senderKeyOf('2001:db8:0:2::1')).not.toBe(key);
+    expect(senderKeyOf('::1')).toBe('0:0:0:0::/64');
+  });
+});
+
 describe('hashSender', () => {
+  it('同じ /64 の IPv6 は 1 人として数える', () => {
+    expect(hashSender('2001:db8:0:1::1', 'k'.repeat(32))).toBe(
+      hashSender('2001:db8:0:1::2', 'k'.repeat(32))
+    );
+  });
+
   it('同じ IP と鍵なら同じ値、鍵が違えば別の値になり、IP アドレスそのものは含まない', () => {
     const a = hashSender('203.0.113.1', 'k'.repeat(32));
     expect(a).toMatch(/^[0-9a-f]{64}$/);
