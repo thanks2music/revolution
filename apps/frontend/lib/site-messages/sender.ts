@@ -30,21 +30,39 @@ export function hashSender(ip: string | null, key: string): string {
 
 /**
  * 数える単位。IPv6 は先頭の 64 bit (/64) にまとめる。1 つの回線は /64 を丸ごと持つことが多く、
- * アドレスごとに数えると、送るたびにアドレスを変えて上限を避けられるため
+ * アドレスごとに数えると、送るたびにアドレスを変えて上限を避けられるため。
+ * IPv4 を埋め込んだ IPv6 (`::ffff:192.0.2.1`・`::192.0.2.1`・NAT64 の `64:ff9b::/96`) は、中の IPv4 で数える
+ * (/64 にまとめると、IPv4 の送り手が全員 1 人として数えられてしまう)
  */
 export function senderKeyOf(ip: string): string {
   if (isIP(ip) !== 6) return ip;
-  const [head, tail = ''] = ip.toLowerCase().split('::');
-  const left = head ? head.split(':') : [];
-  const right = tail ? tail.split(':') : [];
-  // IPv4 を埋め込んだ形 (::ffff:192.0.2.1) は、末尾の IPv4 が 2 つの区切りの分になる
-  const width = (part: string[]) =>
-    part.reduce((sum, group) => sum + (group.includes('.') ? 2 : 1), 0);
-  const groups = ip.includes('::')
-    ? [...left, ...Array<string>(8 - width(left) - width(right)).fill('0'), ...right]
-    : left;
+  const groups = expandIpv6(ip);
+  const zeros = (from: number, to: number) => groups.slice(from, to).every(group => group === 0);
+  const embedsIpv4 =
+    (zeros(0, 5) && (groups[5] === 0xffff || groups[5] === 0)) ||
+    (groups[0] === 0x64 && groups[1] === 0xff9b && zeros(2, 6));
+  if (embedsIpv4 && (groups[6] !== 0 || groups[7] > 1)) {
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join('.');
+  }
   return `${groups
     .slice(0, 4)
-    .map(group => group.replace(/^0+(?=.)/, ''))
+    .map(group => group.toString(16))
     .join(':')}::/64`;
+}
+
+/** IPv6 を 16 bit ずつの 8 つの数にする (`::` を埋め、末尾の IPv4 の表記も 2 つに分ける) */
+function expandIpv6(ip: string): number[] {
+  const toGroups = (part: string) =>
+    part
+      ? part.split(':').flatMap(group => {
+          if (!group.includes('.')) return [parseInt(group, 16)];
+          const [a, b, c, d] = group.split('.').map(Number);
+          return [(a << 8) | b, (c << 8) | d];
+        })
+      : [];
+  const [head, tail] = ip.toLowerCase().split('::');
+  const left = toGroups(head);
+  if (tail === undefined) return left;
+  const right = toGroups(tail);
+  return [...left, ...Array<number>(8 - left.length - right.length).fill(0), ...right];
 }

@@ -35,6 +35,14 @@ describe('senderKeyOf', () => {
     expect(senderKeyOf('2001:db8:0:2::1')).not.toBe(key);
     expect(senderKeyOf('::1')).toBe('0:0:0:0::/64');
   });
+
+  it('IPv4 を埋め込んだ IPv6 は、中の IPv4 で数える (IPv4 の送り手を 1 つにまとめない)', () => {
+    expect(senderKeyOf('::ffff:203.0.113.1')).toBe('203.0.113.1');
+    expect(senderKeyOf('::ffff:cb00:7101')).toBe('203.0.113.1');
+    expect(senderKeyOf('::203.0.113.1')).toBe('203.0.113.1');
+    expect(senderKeyOf('64:ff9b::203.0.113.1')).toBe('203.0.113.1');
+    expect(senderKeyOf('::ffff:203.0.113.2')).not.toBe(senderKeyOf('::ffff:203.0.113.1'));
+  });
 });
 
 describe('hashSender', () => {
