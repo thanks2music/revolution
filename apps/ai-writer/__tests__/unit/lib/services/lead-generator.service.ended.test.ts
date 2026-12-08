@@ -153,8 +153,4 @@ describeWithSyncedTemplates('LeadGeneratorService (ended)', () => {
   it('throws, asking to sync the Templates, when the event has ended and the rewrites are missing', async () => {
     await expect(serviceWith(null).generate(input(true))).rejects.toThrow(/sync:templates/);
   });
-
-  it('rewriteForEnded rewrites a paragraph built outside the generator (the second paragraph)', () => {
-    expect(serviceWith([{ from: 'will', to: 'did' }]).rewriteForEnded('It will.')).toBe('It did.');
-  });
 });

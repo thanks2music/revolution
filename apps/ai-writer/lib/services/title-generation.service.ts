@@ -19,8 +19,7 @@ import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-r
 import { enforceTitleCityLabel } from '@/lib/utils/enforce-title-city-label';
 import { dropTitleCollabWord } from '@/lib/utils/drop-title-collab-word';
 import { titleHasLocation } from '@/lib/utils/title-location';
-import { PIPELINE_PROMPTS } from './pipeline-prompts';
-import { fillTemplate } from './section-renderers';
+import { endedEventNote, PIPELINE_PROMPTS } from './pipeline-prompts';
 import { TitleResponseSchema } from '@revolution/schemas/title-response';
 import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
@@ -278,12 +277,7 @@ ${extractedDataSection}
    * @throws 終わったイベントなのに `prompts.ended_event_note` が無いとき (`pnpm sync:templates` が要る)
    */
   private buildEndedEventNote(template: MergedModularTemplate, request: TitleGenerationRequest): string | null {
-    if (!request.endedPeriod) return null;
-    const note = template.prompts?.ended_event_note;
-    if (typeof note !== 'string' || note.trim() === '') {
-      throw new Error('3-title.yaml の prompts.ended_event_note がありません (pnpm sync:templates が要る)');
-    }
-    return fillTemplate(note, { period: request.endedPeriod });
+    return endedEventNote(template.prompts, this.pipelineId, request.endedPeriod);
   }
 
   /**

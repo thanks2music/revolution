@@ -2729,7 +2729,7 @@ export class ArticleGenerationMdxService {
           ...pages,
         ],
         // 終わったイベントは、特徴も終わった形で書かせる (事実の行の 1 項目目は schedule_line_ended で、すでにその形)
-        endedPeriod: input.ended ? (input.endedPeriod ?? undefined) : undefined,
+        endedPeriod: input.endedPeriod ?? undefined,
       });
       if (points.usage) input.costTracker.recordUsage('article-points', points.model, points.usage);
       return cleanFeatures(points.features);

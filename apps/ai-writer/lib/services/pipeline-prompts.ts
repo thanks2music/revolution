@@ -8,14 +8,17 @@
  * The services and the templates validator (`lib/templates-validation/`) both read this table, so a template that
  * lacks a prompt a service needs fails validation instead of sending "undefined" to the model.
  */
+/** The prompt a pipeline appends for an ended event (see `endedNoteKey`) */
+const ENDED_NOTE_KEY = 'ended_event_note';
+
 export const PIPELINE_PROMPTS = {
   selection: { pipelineId: '1-selection', promptKey: 'selection' },
   extraction: { pipelineId: '2-extraction', promptKey: 'extraction' },
   subpageExtraction: { pipelineId: '2.5-subpage-extraction', promptKey: 'extract_subpages' },
-  title: { pipelineId: '3-title', promptKey: 'generate_title', endedNoteKey: 'ended_event_note' },
-  content: { pipelineId: '4-content', promptKey: 'generate_content', endedNoteKey: 'ended_event_note' },
-  articlePoints: { pipelineId: '4.5-article-points', promptKey: 'write_features', endedNoteKey: 'ended_event_note' },
-  excerpt: { pipelineId: '6-meta-description', promptKey: 'write_excerpt', endedNoteKey: 'ended_event_note' },
+  title: { pipelineId: '3-title', promptKey: 'generate_title', endedNoteKey: ENDED_NOTE_KEY },
+  content: { pipelineId: '4-content', promptKey: 'generate_content', endedNoteKey: ENDED_NOTE_KEY },
+  articlePoints: { pipelineId: '4.5-article-points', promptKey: 'write_features', endedNoteKey: ENDED_NOTE_KEY },
+  excerpt: { pipelineId: '6-meta-description', promptKey: 'write_excerpt', endedNoteKey: ENDED_NOTE_KEY },
 } as const;
 
 /** The placeholder an ended-event note takes (the period of the event) */
@@ -34,9 +37,9 @@ export function endedEventNote(
   endedPeriod: string | null | undefined
 ): string | null {
   if (!endedPeriod) return null;
-  const note = prompts?.ended_event_note;
+  const note = prompts?.[ENDED_NOTE_KEY];
   if (typeof note !== 'string' || note.trim() === '') {
-    throw new Error(`${pipelineId}.yaml に prompts.ended_event_note がありません。pnpm sync:templates で Templates を同期してください`);
+    throw new Error(`${pipelineId}.yaml に prompts.${ENDED_NOTE_KEY} がありません。pnpm sync:templates で Templates を同期してください`);
   }
   return note.split(ENDED_NOTE_PERIOD).join(endedPeriod);
 }

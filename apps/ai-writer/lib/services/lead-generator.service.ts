@@ -282,17 +282,8 @@ export class LeadGeneratorService {
    */
   async generate(input: LeadGeneratorInput): Promise<LeadGeneratorResult> {
     const result = await this.assemble(input);
-    return input.ended && result.fallbackReason ? { ...result, leadMdx: this.rewriteForEnded(result.leadMdx) } : result;
-  }
-
-  /**
-   * 終わったイベントの文にする (01-lead.yaml の `ended_rewrites` を上から順にかける)。リード文の外で組み立てた
-   * 段落 (メニューの品名が無いときの 2 段落目など、01-lead.yaml の文面) にも使う
-   *
-   * @throws 01-lead.yaml に `ended_rewrites` が無いとき (`pnpm sync:templates` が要る)
-   */
-  rewriteForEnded(text: string): string {
-    return applyEndedRewrites(text, this.getEndedRewrites());
+    if (!input.ended || !result.fallbackReason) return result;
+    return { ...result, leadMdx: applyEndedRewrites(result.leadMdx, this.getEndedRewrites()) };
   }
 
   /**

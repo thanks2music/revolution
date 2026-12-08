@@ -86,20 +86,17 @@ export function pointsLinesOf(pointsBlock: string): string[] {
     .filter((line) => line !== '');
 }
 
-/** 文の終わりとみなす記号 */
-const SENTENCE_STOPS = ['。'] as const;
-
 const OPEN_BRACKETS = ['「', '『', '（', '('];
 const CLOSE_BRACKETS = ['」', '』', '）', ')'];
 
-/** 括弧の外にある、最後の文の終わりの位置。`stops` の記号を探し、無ければ -1 (名前や注記の中の記号で切らない) */
-function lastSentenceEnd(chars: readonly string[], stops: readonly string[]): number {
+/** 括弧の外にある、最後の「。」の位置。無ければ -1 (名前や注記の中の「。」で切らない) */
+function lastSentenceEnd(chars: readonly string[]): number {
   let depth = 0;
   let last = -1;
   chars.forEach((char, i) => {
     if (OPEN_BRACKETS.includes(char)) depth++;
     else if (CLOSE_BRACKETS.includes(char) && depth > 0) depth--;
-    else if (depth === 0 && stops.includes(char)) last = i;
+    else if (depth === 0 && char === '。') last = i;
   });
   return last;
 }
@@ -124,7 +121,7 @@ export function normalizeExcerpt(text: string, maxLength: number): string {
   const chars = Array.from(oneLine);
   if (chars.length <= maxLength) return oneLine;
   const head = chars.slice(0, maxLength);
-  const stop = lastSentenceEnd(head, SENTENCE_STOPS);
+  const stop = lastSentenceEnd(head);
   if (stop !== -1) return head.slice(0, stop + 1).join('');
   return `${chars.slice(0, maxLength - 1).join('').trimEnd()}…`;
 }
