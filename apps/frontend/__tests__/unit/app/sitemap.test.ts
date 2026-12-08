@@ -41,6 +41,9 @@ jest.mock('@/lib/mdx/articles', () => ({
   getAllArticles: () => mockGetAllArticles(),
   getArticleUrl: (a: { slug: string }) => mockGetArticleUrl(a),
 }));
+jest.mock('@/lib/updates/posts', () => ({
+  loadUpdates: () => [{ slug: 'legal-pages', date: '2026-12-08' }],
+}));
 jest.mock('@/lib/event/queries', () => ({
   listEventParams: () => mockListEventParams(),
 }));
@@ -131,6 +134,11 @@ describe('sitemap (公開ポリシー)', () => {
         'https://example.com/events',
         'https://example.com/venues',
         'https://example.com/about',
+        'https://example.com/privacy',
+        'https://example.com/terms',
+        'https://example.com/guidelines',
+        'https://example.com/updates',
+        'https://example.com/updates/legal-pages',
         'https://example.com/articles/abc',
         'https://example.com/collabo-cafe/2',
         'https://example.com/collabo-cafe/2/tokyo',

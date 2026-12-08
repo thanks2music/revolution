@@ -22,13 +22,17 @@ export const APP_ROUTE_SEGMENTS = [
   'articles',
   'auth',
   'events',
+  'guidelines',
   'login',
   'mypage',
   'onboarding',
+  'privacy',
   'review',
   'reviews',
   'search',
+  'terms',
   'titles',
+  'updates',
   'venues',
 ] as const;
 

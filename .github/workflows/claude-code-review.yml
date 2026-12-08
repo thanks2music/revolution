@@ -15,7 +15,11 @@ jobs:
     # Skip bot-authored PRs: anthropics/claude-code-action rejects bot actors by default,
     # which causes this workflow to fail noisily on every bot PR (Dependabot / Renovate / etc).
     # Renovate[bot] added 2026-07-06 as part of the Dependabot → Renovate migration (PR #262).
-    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+    # AI Writer の記事 PR (ai-writer/*) は article-review.yml が公式ページと照らして確かめるので、ここでは動かさない。
+    # 記事 PR は人のトークンで作るので、actor の条件では外れない
+    if: >-
+      github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' &&
+      !startsWith(github.event.pull_request.head.ref, 'ai-writer/')
 
     runs-on: ubuntu-latest
     permissions:

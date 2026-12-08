@@ -28,6 +28,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { MetadataRoute } from 'next';
 import { SITE_INDEXABLE, siteConfig } from '@/lib/metadata';
+import { loadUpdates } from '@/lib/updates/posts';
 import { getEventTypeUrl, getEventUrl, getOccurrenceUrl } from '@/lib/event/event-url';
 import { listEventParams } from '@/lib/event/queries';
 import { getAllArticles, getArticleUrl } from '@/lib/mdx/articles';
@@ -209,7 +210,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const baseUrl = siteConfig.url;
 
-  // 静的ページ。取得に失敗する余地が無いので try/catch を持たない。
+  // 静的ページ。try/catch を持たない。アップデート情報 (`loadUpdates`) はファイルを読み、
+  // 壊れた MDX ではわざと throw してビルドを止めるので、ここで握りつぶさない。
   // `/titles` / `/events` の一覧ページは中身が DB 由来でも**ページ自体は常に
   // 存在する** (0 件でも空状態を描く) のでここに置く。
   const staticPages: MetadataRoute.Sitemap = [
@@ -218,6 +220,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/events`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
     { url: `${baseUrl}/venues`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
     { url: `${baseUrl}/about`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/privacy`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/terms`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/guidelines`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/updates`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.4 },
+    // アップデート情報はリポジトリの MDX なので、壊れていればビルドで止まる (記事のように握りつぶさない)
+    ...loadUpdates().map((post) => ({
+      url: `${baseUrl}/updates/${post.slug}`,
+      lastModified: new Date(post.date),
+      changeFrequency: 'yearly' as const,
+      priority: 0.3,
+    })),
   ];
 
   return [...staticPages, ...buildArticlePages(baseUrl), ...(await buildS2Pages(baseUrl))];
