@@ -167,6 +167,7 @@ describe('correctNearMissNames', () => {
       ['東花', '東花'],
       ['Hana', '東花'],
       ['はなこさん', '東花'],
+      ['小林ゆか', '小林ゆか'],
     ].map(([alias, canonical]) => [characterNameKey(alias), canonical]),
   );
 
@@ -186,8 +187,8 @@ describe('correctNearMissNames', () => {
     expect(correctNearMissNames(['西花', '太朗'], dict)).toEqual([]);
   });
 
-  it('漢字を含まない名前 (ローマ字・かな) は、1 字違いでも寄せない (別の名前のことが多い)', () => {
-    expect(correctNearMissNames(['Hina', 'HANA2', 'はなこさま'], dict)).toEqual([]);
+  it('違う 1 字が漢字でない名前 (ローマ字・かなの 1 字違い) は寄せない (別の名前のことが多い)', () => {
+    expect(correctNearMissNames(['Hina', 'HANA2', 'はなこさま', '小林ゆめ'], dict)).toEqual([]);
   });
 
   it('辞書が無い作品では何もしない', () => {
@@ -195,14 +196,14 @@ describe('correctNearMissNames', () => {
   });
 
   it('寄せた組を normalizeCharacterNames に渡すと、元の名前が正しい表記に置き換わり、重複が除かれる', () => {
-    const corrections = new Map(correctNearMissNames(['山川太郎'], dict).map(({ from, to }) => [characterNameKey(from), to]));
+    const corrections = correctNearMissNames(['山川太郎'], dict);
     const { extraction, replaced } = normalizeCharacterNames(
-      { キャラクター名: ['山田太郎', '山川太郎'], メニュー詳細リスト: [item('品A', '山川太郎、東花')] },
+      { キャラクター名: ['山田太郎', '山川太郎'], メニュー詳細リスト: [item('山川太郎の品A', '山川太郎、東花')] },
       dict,
       corrections,
     );
     expect(extraction.キャラクター名).toEqual(['山田太郎']);
-    expect(extraction.メニュー詳細リスト?.[0].character).toBe('山田太郎、東花');
+    expect(extraction.メニュー詳細リスト?.[0]).toMatchObject({ name: '山田太郎の品A', character: '山田太郎、東花' });
     expect(replaced).toEqual([{ from: '山川太郎', to: '山田太郎' }]);
   });
 });

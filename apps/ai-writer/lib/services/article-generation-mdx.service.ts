@@ -28,7 +28,7 @@ import {
   type ShrinkCheck,
 } from '../mdx/article-counts';
 import { describeKeptNames, keepPublishedNames, type KeptName } from '../mdx/keep-published-names';
-import { characterNameKey, loadCharacterMaster } from './character-master';
+import { loadCharacterMaster } from './character-master';
 import {
   addedCharacterNames,
   characterNamesForArticle,
@@ -1136,11 +1136,7 @@ export class ArticleGenerationMdxService {
             : [];
         // 未確認の名前のうち、辞書の 1 字違いの名前に寄せられる物 (Vision の読み違い) は寄せて、寄せた組を PR 本文に出す
         const corrected = correctNearMissNames(unconfirmed, characterNames);
-        const normalized = normalizeCharacterNames(
-          detailedExtraction,
-          characterNames,
-          new Map(corrected.map(({ from, to }) => [characterNameKey(from), to])),
-        );
+        const normalized = normalizeCharacterNames(detailedExtraction, characterNames, corrected);
         detailedExtraction = normalized.extraction;
         for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
         const correctedFrom = new Set(corrected.map(({ from }) => from));
@@ -1442,6 +1438,8 @@ export class ArticleGenerationMdxService {
 
       // この記事のポイントの書式 (Templates の sections/01b-points.yaml)。タイトル (有料の LLM) より前に読み、Templates が古ければ先に止める
       const pointsFormat = loadPointsFormat();
+      // ノベルティの文のキー (終わったイベントの形を含む) も、タイトルより前に確かめる (本文の後の renderExtractedNames で初めて読むため)
+      loadRendered('03-novelty.yaml', NOVELTY_RENDERED_KEYS);
       // 記事を作った時点で終わっていたイベントか (2026-11-27 BOSS 決定)。公開日・タイトル・この記事のポイント・まとめの見出しが同じ判定を使う。
       // 期間はまとめの表・frontmatter と同じ値 (全会場の和集合)。記事の更新ではタイトルと公開日を変えないので、書き方も変えない
       const runAt = new Date();
@@ -1547,8 +1545,6 @@ export class ArticleGenerationMdxService {
       const noveltyImageOnly = loadRendered<ImageOnlySentenceConfig>('03-novelty.yaml', IMAGE_ONLY_RENDERED_KEYS);
       const goodsImageOnly = loadRendered<ImageOnlySentenceConfig>('04-goods.yaml', IMAGE_ONLY_RENDERED_KEYS);
       const leadSecondParagraph = loadNoNoveltySecondParagraphConfig();
-      // ノベルティの文のキー (終わったイベントの形を含む) がそろっているかを、本文の生成より前に確かめる (Templates が古ければ、LLM の費用を使う前に止める)
-      loadRendered('03-novelty.yaml', NOVELTY_RENDERED_KEYS);
       // メニューの品名 (テキストか Vision) が無い。このときキャラクター名をメニューに結びつけない (リード文・本文)
       const noMenuNames =
         isEmptyList(detailedExtraction.メニュー詳細リスト) && isEmptyList(detailedExtraction.具体的なメニュー名リスト);

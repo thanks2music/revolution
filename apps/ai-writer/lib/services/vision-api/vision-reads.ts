@@ -51,6 +51,12 @@ export function describeUnconfirmedCharacters(counts: Pick<VisionReadCounts, 'un
   return names.length > 0 ? names.join('、') : undefined;
 }
 
+/** 「元 → 寄せた先、…」(寄せた名前が無ければ undefined) */
+export function describeCorrectedCharacters(counts: Pick<VisionReadCounts, 'correctedCharacters'>): string | undefined {
+  const pairs = counts.correctedCharacters ?? [];
+  return pairs.length > 0 ? pairs.map(({ from, to }) => `${from} → ${to}`).join('、') : undefined;
+}
+
 /** PR 本文に出す名前 1 つの長さの上限 (画像から読んだ文字列が長くても本文を埋めないように) */
 const UNCONFIRMED_NAME_MAX = 40;
 
