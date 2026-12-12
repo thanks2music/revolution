@@ -60,7 +60,7 @@ describe('SubpageDetectorService の AI の判定', () => {
 });
 
 describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () => {
-  it('トップと同じフォルダに並ぶ別の名前のページ (別のイベント) は AI に渡さない', async () => {
+  function buildDetector() {
     const sendMessage = jest.fn(async () => ({ content: JSON.stringify({ matched_urls: [], _reasoning: '' }), model: 'm' }));
     const configLoader = {
       loadStoreUrlPatterns: async () => ({
@@ -75,9 +75,16 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
       resolveStoreSlug: async () => null,
     } as unknown as ConfigLoaderService;
     const service = new SubpageDetectorService(configLoader, { sendMessage } as unknown as AiProvider);
+    return { sendMessage, service };
+  }
+  const TOP = 'https://www.example.com/collabo/work-a3';
 
-    const result = await service.detectSubpages('https://www.example.com/collabo/work-a3', '店', [
+  it('トップと同じフォルダに並ぶ別のページ (別のイベント) とその下のページは AI に渡さない', async () => {
+    const { sendMessage, service } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', [
       'https://www.example.com/collabo/work-a-sea',
+      'https://www.example.com/collabo/work-a-sea/item',
       'https://www.example.com/shop/store-1/',
     ]);
 
@@ -86,6 +93,26 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
     for (const call of sendMessage.mock.calls as unknown as Array<[string]>) {
       expect(call[0]).not.toContain('work-a-sea');
       expect(call[0]).toContain('store-1');
+    }
+  });
+
+  it('並びのページしか無ければ AI を呼ばない', async () => {
+    const { sendMessage, service } = buildDetector();
+
+    await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a-sea']);
+
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('キーワードの判定には並びのページも使う', async () => {
+    const { sendMessage, service } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a3-menu']);
+
+    expect(result.categoryUrls.menu).toEqual(['https://www.example.com/collabo/work-a3-menu']);
+    expect(result.detectionMethods.menu).toBe('keyword');
+    for (const call of sendMessage.mock.calls as unknown as Array<[string]>) {
+      expect(call[0]).not.toContain('work-a3-menu');
     }
   });
 });

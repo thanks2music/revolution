@@ -93,18 +93,21 @@ const parentFolderOf = (pathname: string): string => {
 };
 
 /**
- * `url` が、トップと同じサイトの同じフォルダに並ぶ、別の名前のページか (`/collabo/a-cafe` に対する `/collabo/a-cafe-umi`)。
- * イベントの一覧のフォルダに並ぶ、別のイベントのページのことが多い。トップの下のページ・トップ自身・
- * サイトの先頭のフォルダ (`/menu` など、サイトの節) に並ぶページは含めない
+ * `url` が、トップと同じサイトで、トップの置き場所 (`directoryOf`) と同じフォルダに並ぶ別のページか、その下のページか
+ * (`/collabo/a-cafe` に対する `/collabo/a-cafe-umi` と `/collabo/a-cafe-umi/menu`)。イベントの一覧のフォルダに並ぶ、
+ * 別のイベントのページのことが多い。トップ自身・トップの下のページ (`isChildPage`)・サイトの先頭のフォルダに並ぶページ
+ * (`/menu` など、サイトの節) は含めない。並びのページは、同じイベントの会場別のページ (`/lp/a-cafe-s004`) のこともあるが、
+ * URL だけでは別のイベントと見分けられない (`isChildPage` と同じ割り切り。記事選別が返せば会場のページとして読む)
  */
 export function isSiblingPage(primaryUrl: string, url: string): boolean {
   const host = hostOf(primaryUrl);
   if (!host || hostOf(url) !== host || isChildPage(primaryUrl, url)) return false;
   const top = new URL(primaryUrl).pathname;
-  const link = new URL(url).pathname;
-  if (withSlash(top) === withSlash(link)) return false;
-  const folder = parentFolderOf(top);
-  return folder !== '/' && parentFolderOf(link) === folder;
+  const path = withSlash(new URL(url).pathname);
+  const dir = directoryOf(top);
+  const folder = parentFolderOf(dir);
+  if (!folder || folder === '/' || path === withSlash(top) || path === dir) return false;
+  return path.startsWith(folder);
 }
 
 /**

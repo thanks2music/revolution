@@ -82,8 +82,10 @@ export class SubpageDetectorService {
 
     // リンクを正規化（絶対URLに変換）
     const normalizedLinks = this.normalizeLinks(pageLinks, baseUrl);
-    // AI に URL だけで選ばせる時は、トップと同じフォルダに並ぶ別の名前のページを渡さない。
-    // 同じサイトの別のイベントのページで、URL が似ているとメニューのページとして選ばれる (別の会場・期間の企画のメニューを読んだ)
+    // AI に URL だけで選ばせる時は、トップと同じフォルダに並ぶ別のページ (とその下) を渡さない。
+    // 同じサイトの別のイベントのページで、URL が似ているとメニューのページとして選ばれる (別の会場・期間の企画のメニューを読んだ)。
+    // 店舗ごとの URL パターンとキーワードの判定には、これまでどおり全部のリンクを使う (名前に menu などを持つ並びのページは、
+    // このイベントの下層ページのことが多いため)
     const siblings = normalizedLinks.filter((link) => isSiblingPage(topPageUrl, link));
     const aiLinks = normalizedLinks.filter((link) => !siblings.includes(link));
     if (siblings.length > 0) console.log('[SubpageDetector] AI に渡さない、トップと同じフォルダの別のページ:', siblings);

@@ -57,22 +57,6 @@ describe('sameSiteOfficialUrls', () => {
  * Layer 1: トップページのリンクのうち、トップの URL のパスの下にあるページ (このイベントのページ) だけを選ぶ。
  * 同じサイトの別のイベントのページを会場のページとして読み、その中身が記事に混ざったため (2026-12)。
  */
-describe('isSiblingPage', () => {
-  it('トップと同じフォルダに並ぶ別の名前のページだけを true にする', () => {
-    const top = 'https://www.example.com/collabo/work-a3';
-    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a-sea')).toBe(true);
-    expect(isSiblingPage(top, 'https://example.com/collabo/work-b/')).toBe(true);
-    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/menu')).toBe(false);
-    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/')).toBe(false);
-    expect(isSiblingPage(top, 'https://www.example.com/shop/store-1/')).toBe(false);
-    expect(isSiblingPage(top, 'https://other.example.org/collabo/work-a-sea')).toBe(false);
-  });
-
-  it('サイトの先頭のフォルダに並ぶページ (サイトの節) は含めない', () => {
-    expect(isSiblingPage('https://example.com/cafe', 'https://example.com/menu')).toBe(false);
-  });
-});
-
 describe('isChildPage', () => {
   it('トップのパスの下にあるページだけを true にする (パスの区切りで比べる)', () => {
     const top = 'https://example.com/collabo/work-a-cafe/';
@@ -125,6 +109,49 @@ describe('isChildPage', () => {
   it('URL として読めなければ false', () => {
     expect(isChildPage('https://example.com/a/', 'not a url')).toBe(false);
     expect(isChildPage('not a url', 'https://example.com/a/b')).toBe(false);
+  });
+});
+
+/**
+ * Layer 1: 下層ページを AI に選ばせる時に渡さない、トップと同じフォルダに並ぶ別のページ (別のイベントのことが多い)。
+ * 同じ作品の別のイベントのページをメニューのページとして読み、その中身が記事に混ざったため (2026-12)。
+ */
+describe('isSiblingPage', () => {
+  it('トップと同じフォルダに並ぶ別のページと、その下のページを true にする', () => {
+    const top = 'https://www.example.com/collabo/work-a3';
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a-sea')).toBe(true);
+    expect(isSiblingPage(top, 'https://example.com/collabo/work-b/')).toBe(true);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a-sea/menu')).toBe(true);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-b/index.html')).toBe(true);
+  });
+
+  it('トップ自身・トップの下のページ・ほかのフォルダ・ほかのサイトは含めない', () => {
+    const top = 'https://www.example.com/collabo/work-a3';
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3')).toBe(false);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/')).toBe(false);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/menu')).toBe(false);
+    expect(isSiblingPage(top, 'https://www.example.com/shop/store-1/')).toBe(false);
+    expect(isSiblingPage(top, 'https://other.example.org/collabo/work-a-sea')).toBe(false);
+  });
+
+  it('トップが index.html なら、その置き場所のフォルダで比べる', () => {
+    const top = 'https://example.com/collabo/work-a3/index.html';
+    expect(isSiblingPage(top, 'https://example.com/collabo/work-b/')).toBe(true);
+    expect(isSiblingPage(top, 'https://example.com/collabo/work-b/index.html')).toBe(true);
+    expect(isSiblingPage(top, 'https://example.com/collabo/work-a3/goods.html')).toBe(false);
+  });
+
+  it('トップが index 以外のファイルなら、同じフォルダの別のファイルを並びとみなし、トップ自身は含めない', () => {
+    const top = 'https://example.com/news/1234.html';
+    expect(isSiblingPage(top, 'https://example.com/news/1240.html')).toBe(true);
+    expect(isSiblingPage(top, 'https://example.com/news/1234.html')).toBe(false);
+    expect(isSiblingPage(top, 'https://example.com/news/1234/goods.html')).toBe(false);
+  });
+
+  it('サイトの先頭のフォルダに並ぶページ (サイトの節) と、クエリで区別されるトップは比べない', () => {
+    expect(isSiblingPage('https://example.com/cafe', 'https://example.com/menu')).toBe(false);
+    expect(isSiblingPage('https://example.com/?p=123', 'https://example.com/menu')).toBe(false);
+    expect(isSiblingPage('https://example.com/event?id=1', 'https://example.com/other')).toBe(false);
   });
 });
 
