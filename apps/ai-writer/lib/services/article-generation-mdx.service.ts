@@ -2040,6 +2040,7 @@ export class ArticleGenerationMdxService {
           detailedExtraction,
           { itemImages: menuItemImages.tags, trailingImages: menuRest.trailing },
           { itemImages: noveltyItemImages.tags, trailingImages: noveltyRest.trailing },
+          pastTense,
         );
 
         // まとめの表の「開催場所」は、LLM が書いた文ではなく会場の一覧にする (会場のデータがあるときだけ。2026-10-15 BOSS 決定)
@@ -2576,13 +2577,15 @@ export class ArticleGenerationMdxService {
    */
   /**
    * `menu` / `novelty` の `itemImages[i]` は i 番目の品目の画像 (書き出し済みの MDX)、`trailingImages` は照合できなかった画像。
-   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする
+   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする。
+   * `ended` (記事を作った時点で終わっていたイベント) なら、ノベルティの文は終わった形 (`sentence_ended`) にする
    */
   private renderExtractedNames(
     content: string,
     extraction: ExtractionResult,
     menu: { itemImages: string[]; trailingImages: string },
     novelty: { itemImages: string[]; trailingImages: string },
+    ended: boolean,
   ): string {
     const ctx = getStepContext('text-placeholder-replacement', '名前の差し込み');
     let result = content;
@@ -2608,13 +2611,13 @@ export class ArticleGenerationMdxService {
     }
 
     if (!isEmptyList(extraction.ノベルティ名)) {
-      const rendered = loadRendered<{ sentence: string; item_line: string; other_images_heading: string }>(
+      const rendered = loadRendered<{ sentence: string; sentence_ended: string; item_line: string; other_images_heading: string }>(
         '03-novelty.yaml',
         NOVELTY_RENDERED_KEYS,
       );
       result = replaceNoveltySentence(
         result,
-        fillTemplate(rendered.sentence, {
+        fillTemplate(ended ? rendered.sentence_ended : rendered.sentence, {
           作品名: escapeMdxText(extraction.作品名 ?? ''),
           ノベルティ名: extraction.ノベルティ名!.map(escapeMdxText),
         }),
