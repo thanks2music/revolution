@@ -111,16 +111,22 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
   const [added, setAdded] = useState<EventComment[]>([]);
   const [loading, setLoading] = useState(props.initialPage === null);
   const [error, setError] = useState<string | null>(null);
+  // 失敗した読み込み (再試行で同じ物を読み直す)。並べ替えに失敗した時は sort が前のままなので、ここで選んだ並びを覚える。
+  // 「もっと見る」なら、再試行の時の read から読む (間に消した分を数え直すため)
+  const [failed, setFailed] = useState<{ sort: EventCommentSort; more: boolean } | null>(null);
   // 一覧を読み直した回数。スレッドの key に入れ、読み直した時に返信の state を捨てる (props と食い違わないように)
   const [generation, setGeneration] = useState(0);
 
   async function load(nextSort: EventCommentSort, offset: number) {
     setLoading(true);
     setError(null);
+    setFailed(null);
+    const request = { sort: nextSort, more: offset !== 0 };
     try {
       const result = await loadEventComments(ctx.eventId, nextSort, offset);
       if (!result.ok) {
         setError(result.error);
+        setFailed(request);
         return;
       }
       setComments(current =>
@@ -133,6 +139,7 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
       setSort(nextSort);
     } catch {
       setError(LOAD_FAILED);
+      setFailed(request);
     } finally {
       setLoading(false);
     }
@@ -255,7 +262,7 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
           <button
             type="button"
             disabled={loading}
-            onClick={() => void load(sort, comments.length === 0 ? 0 : read)}
+            onClick={() => failed && void load(failed.sort, failed.more ? read : 0)}
             className="text-sm font-bold text-primary-700 hover:underline disabled:opacity-60"
           >
             もう一度読み込む

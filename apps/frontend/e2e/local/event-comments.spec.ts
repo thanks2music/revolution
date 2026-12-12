@@ -201,3 +201,46 @@ test('書く・返信・いいね・直す・消すができ、会員 3 人の�
   await expect(item).toContainText('非表示');
   await expect(item).toContainText('グッズの種類が多くて楽しめました！');
 });
+
+test('並べ替えに失敗した時は、「もう一度読み込む」で選んだ並びを読み直す', async ({ page }) => {
+  const event = await data.createEvent();
+  eventIds.push(event.id);
+  const path = getEventUrl({ id: event.id, primaryCategory: { slug: event.categorySlug } });
+  const member = await data.createMember();
+  const { error } = await data.admin.rpc('create_event_comment', {
+    p_profile_id: member.userId,
+    p_event_id: event.id,
+    p_parent_id: null,
+    p_body: 'いいねが多い順でも読めるか',
+  });
+  if (error) throw error;
+
+  await page.goto(path);
+  // 閲覧者の状態 (Server Action) を読み終えてから、次の Server Action を 1 回だけ落とす
+  await page.waitForLoadState('networkidle');
+  const section = page.getByTestId('event-comments');
+  let failNext = true;
+  await page.route(
+    url => url.pathname === path,
+    async route => {
+      const request = route.request();
+      if (failNext && request.method() === 'POST' && request.headers()['next-action']) {
+        failNext = false;
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    }
+  );
+
+  const likes = section.getByRole('button', { name: 'いいねが多い順' });
+  await likes.click();
+  const retry = section.getByRole('button', { name: 'もう一度読み込む' });
+  await expect(retry).toBeVisible();
+  await expect(likes).toHaveAttribute('aria-pressed', 'false');
+
+  await retry.click();
+  await expect(likes).toHaveAttribute('aria-pressed', 'true');
+  await expect(retry).toBeHidden();
+  await expect(commentWith(page, 'いいねが多い順でも読めるか')).toBeVisible();
+});
