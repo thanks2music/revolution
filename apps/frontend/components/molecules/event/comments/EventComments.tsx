@@ -169,8 +169,9 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
-  // どのスレッドも何も出していなければ、空の案内を出す (返信が残る間は、消したコメントも置き換えの表示を出す)
+  // どのスレッドも何も出しておらず、続きも無ければ、空の案内を出す (返信が残る間は、消したコメントも置き換えの表示を出す)
   const empty =
+    remaining === 0 &&
     comments.every(comment => goneIds.has(comment.id)) &&
     newOnes.every(comment => goneIds.has(comment.id)) &&
     hiddenOwn.length === 0;
