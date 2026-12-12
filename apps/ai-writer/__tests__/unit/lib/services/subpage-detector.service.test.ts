@@ -75,12 +75,13 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
       resolveStoreSlug: async () => null,
     } as unknown as ConfigLoaderService;
     const service = new SubpageDetectorService(configLoader, { sendMessage } as unknown as AiProvider);
-    return { sendMessage, service };
+    const prompts = () => (sendMessage.mock.calls as unknown as Array<[string]>).map(([prompt]) => prompt).join('\n');
+    return { sendMessage, service, prompts };
   }
   const TOP = 'https://www.example.com/collabo/work-a3';
 
   it('トップと同じフォルダに並ぶ別のページ (別のイベント) とその下のページは AI に渡さない', async () => {
-    const { sendMessage, service } = buildDetector();
+    const { sendMessage, service, prompts } = buildDetector();
 
     const result = await service.detectSubpages(TOP, '店', [
       'https://www.example.com/collabo/work-a-sea',
@@ -90,10 +91,8 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
 
     expect(result.isTopPageOnly).toBe(true);
     expect(sendMessage).toHaveBeenCalled();
-    for (const call of sendMessage.mock.calls as unknown as Array<[string]>) {
-      expect(call[0]).not.toContain('work-a-sea');
-      expect(call[0]).toContain('store-1');
-    }
+    expect(prompts()).not.toContain('work-a-sea');
+    expect(prompts()).toContain('store-1');
   });
 
   it('並びのページしか無ければ AI を呼ばない', async () => {
@@ -113,14 +112,12 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
   });
 
   it('キーワードの判定には並びのページも使う', async () => {
-    const { sendMessage, service } = buildDetector();
+    const { service, prompts } = buildDetector();
 
     const result = await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a3-menu']);
 
     expect(result.categoryUrls.menu).toEqual(['https://www.example.com/collabo/work-a3-menu']);
     expect(result.detectionMethods.menu).toBe('keyword');
-    for (const call of sendMessage.mock.calls as unknown as Array<[string]>) {
-      expect(call[0]).not.toContain('work-a3-menu');
-    }
+    expect(prompts()).not.toContain('work-a3-menu');
   });
 });

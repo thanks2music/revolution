@@ -26,7 +26,7 @@ import { createAiProvider } from '@/lib/ai/factory/ai-factory';
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import { SubpageDetectionResponseSchema } from '@revolution/schemas/subpage-detection-response';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
-import { isSiblingPage, isUnderSiblingPage } from '@/lib/utils/same-site-official-urls';
+import { siblingKind } from '@/lib/utils/same-site-official-urls';
 
 /** 応答の形。provider に渡して答えの形を縛る (omt #409) */
 const SUBPAGE_DETECTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
@@ -81,15 +81,15 @@ export class SubpageDetectorService {
     const baseUrl = new URL(topPageUrl).origin;
 
     // リンクを正規化（絶対URLに変換）
-    // トップと同じフォルダに並ぶ別のページは、同じサイトの別のイベントのページのことが多い
-    // (URL が似ていると、AI が別の会場・期間の企画のページをメニューのページとして選んだ)。
-    // 並びのページの下のページ (別のイベントの下層ページ) は、どの判定にも使わない。
-    // 並びのページ自身は AI にだけ渡さない。名前に menu などを持つ並び (`/lp/a-cafe-menu`) は、このイベントの下層ページのことが多いので、
-    // 店舗ごとの URL パターンとキーワードの判定には使う
-    const allLinks = this.normalizeLinks(pageLinks, baseUrl);
-    const normalizedLinks = allLinks.filter((link) => !isUnderSiblingPage(topPageUrl, link));
-    const aiLinks = normalizedLinks.filter((link) => !isSiblingPage(topPageUrl, link));
-    const skipped = allLinks.filter((link) => !aiLinks.includes(link));
+    // 並びのページの下 (別のイベントの下層ページ) はどの判定にも使わない。並びのページ自身は AI には渡さず、キーワードの判定には使う (理由は siblingKind)
+    const ruleLinks: string[] = [];
+    const aiLinks: string[] = [];
+    const skipped: string[] = [];
+    for (const link of this.normalizeLinks(pageLinks, baseUrl)) {
+      const kind = siblingKind(topPageUrl, link);
+      if (kind !== 'under-sibling') ruleLinks.push(link);
+      (kind === null ? aiLinks : skipped).push(link);
+    }
     if (skipped.length > 0) console.log('[SubpageDetector] AI に渡さない、トップと同じフォルダの別のページ:', skipped);
 
     // 結果を初期化
@@ -99,7 +99,7 @@ export class SubpageDetectorService {
       isTopPageOnly: true,
       _debug: {
         storeSlug: storeSlug || undefined,
-        availableLinks: normalizedLinks,
+        availableLinks: ruleLinks,
       },
     };
 
@@ -114,7 +114,7 @@ export class SubpageDetectorService {
       const detected = await this.detectCategoryUrls(
         category,
         storeSlug,
-        normalizedLinks,
+        ruleLinks,
         aiLinks,
         config,
         baseUrl

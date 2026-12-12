@@ -1,10 +1,7 @@
-import {
-  isChildPage,
-  isSiblingPage,
-  isUnderSiblingPage,
-  sameSiteOfficialUrls,
-  venuePageUrls,
-} from '@/lib/utils/same-site-official-urls';
+import { isChildPage, sameSiteOfficialUrls, siblingKind, venuePageUrls } from '@/lib/utils/same-site-official-urls';
+
+const isSiblingPage = (top: string, url: string) => siblingKind(top, url) !== null;
+const isUnderSiblingPage = (top: string, url: string) => siblingKind(top, url) === 'under-sibling';
 
 /**
  * Layer 1: 記事選別の公式 URL のうち、トップと同じサイトのページ (会場の案内ページ) を選ぶ。
@@ -122,7 +119,7 @@ describe('isChildPage', () => {
  * Layer 1: 下層ページを AI に選ばせる時に渡さない、トップと同じフォルダに並ぶ別のページ (別のイベントのことが多い)。
  * 同じ作品の別のイベントのページをメニューのページとして読み、その中身が記事に混ざったため (2026-12)。
  */
-describe('isSiblingPage', () => {
+describe('siblingKind (並びのページとその下)', () => {
   it('トップと同じフォルダに並ぶ別のページと、その下のページを true にする', () => {
     const top = 'https://www.example.com/collabo/work-a3';
     expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a-sea')).toBe(true);
@@ -169,7 +166,7 @@ describe('isSiblingPage', () => {
   });
 });
 
-describe('isUnderSiblingPage', () => {
+describe('siblingKind (並びのページの下)', () => {
   it('並びのページの下のページだけを true にする (並びのページ自身は含めない)', () => {
     const top = 'https://www.example.com/collabo/work-a3';
     expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-a-sea/item')).toBe(true);
