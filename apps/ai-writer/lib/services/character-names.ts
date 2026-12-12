@@ -111,6 +111,9 @@ export function normalizeItemCharacters<K extends string, I extends { character:
 /** 1 字違いの名前を辞書の名前に寄せる、名前の字数の下限。短い名前は 1 字違いの別人が多い (2 字の兄弟の名前など) */
 const NEAR_MISS_MIN_LENGTH = 4;
 
+/** 漢字を含むか。1 字違いに寄せるのは漢字を含む名前だけ (Vision が形の似た字に読むのは漢字。かな・ローマ字の 1 字違いは別の名前のことが多い) */
+const HAS_KANJI = /\p{Script=Han}/u;
+
 /** 字の並び 2 つが、同じ字数で 1 字だけ違うか */
 function differsByOneChar(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
@@ -126,7 +129,8 @@ function differsByOneChar(a: readonly string[], b: readonly string[]): boolean {
  * 辞書の正しい表記に寄せる。Vision は人名の 1 字を形の似た別の字に読む (2026-12-12、1 人が 2 通りの読み違いで載った)。
  *
  * 当てるのは未確認の名前 (Vision が読み、辞書にも公式の文章にも無い物) だけ。公式の文章に書かれた名前は、
- * 1 字違いでも別の人物でありうる (親子の名前など) ので寄せない。字数が NEAR_MISS_MIN_LENGTH より少ない名前も寄せない
+ * 1 字違いでも別の人物でありうる (親子の名前など) ので寄せない。字数が NEAR_MISS_MIN_LENGTH より少ない名前と、漢字を含まない名前も寄せない。
+ * 辞書に片方しか無い兄弟・親子のように、画像にだけ書かれた本物の別人を寄せることはありうるので、寄せた組は PR 本文に出して人が確かめる
  *
  * @returns 寄せた組 (元の表記 → 正しい表記)
  */
@@ -138,7 +142,7 @@ export function correctNearMissNames(
   const known = [...names].map(([key, canonical]) => ({ chars: [...key], canonical }));
   return unconfirmed.flatMap((name) => {
     const chars = [...characterNameKey(name)];
-    if (chars.length < NEAR_MISS_MIN_LENGTH) return [];
+    if (chars.length < NEAR_MISS_MIN_LENGTH || !HAS_KANJI.test(name)) return [];
     const targets = new Set(known.filter((entry) => differsByOneChar(chars, entry.chars)).map((entry) => entry.canonical));
     return targets.size === 1 ? [{ from: name, to: [...targets][0] }] : [];
   });

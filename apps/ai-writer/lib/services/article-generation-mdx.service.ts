@@ -1547,6 +1547,8 @@ export class ArticleGenerationMdxService {
       const noveltyImageOnly = loadRendered<ImageOnlySentenceConfig>('03-novelty.yaml', IMAGE_ONLY_RENDERED_KEYS);
       const goodsImageOnly = loadRendered<ImageOnlySentenceConfig>('04-goods.yaml', IMAGE_ONLY_RENDERED_KEYS);
       const leadSecondParagraph = loadNoNoveltySecondParagraphConfig();
+      // ノベルティの文のキー (終わったイベントの形を含む) がそろっているかを、本文の生成より前に確かめる (Templates が古ければ、LLM の費用を使う前に止める)
+      loadRendered('03-novelty.yaml', NOVELTY_RENDERED_KEYS);
       // メニューの品名 (テキストか Vision) が無い。このときキャラクター名をメニューに結びつけない (リード文・本文)
       const noMenuNames =
         isEmptyList(detailedExtraction.メニュー詳細リスト) && isEmptyList(detailedExtraction.具体的なメニュー名リスト);

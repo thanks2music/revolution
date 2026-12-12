@@ -67,7 +67,7 @@ export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): 
       ? `>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: ${unconfirmed}。読み違いのおそれがあります\n`
       : '') +
     (corrected
-      ? `>\n> ⚠️ **辞書の 1 字違いの名前に寄せた、画像から読んだキャラクター名**: ${corrected}。寄せた先が正しいかを確かめてください\n`
+      ? `>\n> ⚠️ **辞書の 1 字違いの名前に寄せた、画像から読んだキャラクター名**: ${corrected}。寄せた先が別の人物でないかを、画像で確かめてください\n`
       : '') +
     '\n'
   );

@@ -165,6 +165,8 @@ describe('correctNearMissNames', () => {
       ['川村一郎', '川村一郎'],
       ['川村二郎', '川村二郎'],
       ['東花', '東花'],
+      ['Hana', '東花'],
+      ['はなこさん', '東花'],
     ].map(([alias, canonical]) => [characterNameKey(alias), canonical]),
   );
 
@@ -182,6 +184,10 @@ describe('correctNearMissNames', () => {
 
   it('字数が 4 字より少ない名前は寄せない (短い名前は 1 字違いの別人が多い)', () => {
     expect(correctNearMissNames(['西花', '太朗'], dict)).toEqual([]);
+  });
+
+  it('漢字を含まない名前 (ローマ字・かな) は、1 字違いでも寄せない (別の名前のことが多い)', () => {
+    expect(correctNearMissNames(['Hina', 'HANA2', 'はなこさま'], dict)).toEqual([]);
   });
 
   it('辞書が無い作品では何もしない', () => {
