@@ -86,6 +86,27 @@ export function isChildPage(primaryUrl: string, url: string): boolean {
   return path !== dir && path.startsWith(dir);
 }
 
+/** パスの親のフォルダ (末尾の `/` を除いてから、最後の区切りまで) */
+const parentFolderOf = (pathname: string): string => {
+  const path = pathname.replace(/\/+$/, '');
+  return path.slice(0, path.lastIndexOf('/') + 1);
+};
+
+/**
+ * `url` が、トップと同じサイトの同じフォルダに並ぶ、別の名前のページか (`/collabo/a-cafe` に対する `/collabo/a-cafe-umi`)。
+ * イベントの一覧のフォルダに並ぶ、別のイベントのページのことが多い。トップの下のページ・トップ自身・
+ * サイトの先頭のフォルダ (`/menu` など、サイトの節) に並ぶページは含めない
+ */
+export function isSiblingPage(primaryUrl: string, url: string): boolean {
+  const host = hostOf(primaryUrl);
+  if (!host || hostOf(url) !== host || isChildPage(primaryUrl, url)) return false;
+  const top = new URL(primaryUrl).pathname;
+  const link = new URL(url).pathname;
+  if (withSlash(top) === withSlash(link)) return false;
+  const folder = parentFolderOf(top);
+  return folder !== '/' && parentFolderOf(link) === folder;
+}
+
 /**
  * 会場の案内ページとして読む URL。記事選別の公式 URL (同じサイトならすべて) を先に、トップページのリンクのうち
  * トップの下にあるページを後に並べる (重複・トップ自身・ページでない物は `sameSiteOfficialUrls` が除く)

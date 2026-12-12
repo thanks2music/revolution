@@ -26,6 +26,7 @@ import { createAiProvider } from '@/lib/ai/factory/ai-factory';
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import { SubpageDetectionResponseSchema } from '@revolution/schemas/subpage-detection-response';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
+import { isSiblingPage } from '@/lib/utils/same-site-official-urls';
 
 /** 応答の形。provider に渡して答えの形を縛る (omt #409) */
 const SUBPAGE_DETECTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
@@ -81,6 +82,11 @@ export class SubpageDetectorService {
 
     // リンクを正規化（絶対URLに変換）
     const normalizedLinks = this.normalizeLinks(pageLinks, baseUrl);
+    // AI に URL だけで選ばせる時は、トップと同じフォルダに並ぶ別の名前のページを渡さない。
+    // 同じサイトの別のイベントのページで、URL が似ているとメニューのページとして選ばれる (別の会場・期間の企画のメニューを読んだ)
+    const siblings = normalizedLinks.filter((link) => isSiblingPage(topPageUrl, link));
+    const aiLinks = normalizedLinks.filter((link) => !siblings.includes(link));
+    if (siblings.length > 0) console.log('[SubpageDetector] AI に渡さない、トップと同じフォルダの別のページ:', siblings);
 
     // 結果を初期化
     const result: SubpageDetectionResult = {
@@ -105,6 +111,7 @@ export class SubpageDetectorService {
         category,
         storeSlug,
         normalizedLinks,
+        aiLinks,
         config,
         baseUrl
       );
@@ -159,6 +166,7 @@ export class SubpageDetectorService {
     category: CategoryType,
     storeSlug: string | null,
     links: string[],
+    aiLinks: string[],
     config: Awaited<ReturnType<ConfigLoaderService['loadStoreUrlPatterns']>>,
     baseUrl: string
   ): Promise<{ urls: string[]; method: DetectionMethod; aiResult?: AiDetectionResult }> {
@@ -183,8 +191,8 @@ export class SubpageDetectorService {
     }
 
     // 3. AI判定で検出（フォールバック）
-    if (config.ai_fallback.enabled && links.length > 0) {
-      const aiResult = await this.detectByAi(category, links, config.ai_fallback.prompt_template);
+    if (config.ai_fallback.enabled && aiLinks.length > 0) {
+      const aiResult = await this.detectByAi(category, aiLinks, config.ai_fallback.prompt_template);
 
       if (aiResult.urls.length > 0) {
         console.log(`[SubpageDetector] ${category}: AI判定で検出 (${aiResult.urls.length}件)`);

@@ -58,3 +58,34 @@ describe('SubpageDetectorService の AI の判定', () => {
     expect(result.urls).toEqual(['https://example.com/menu']);
   });
 });
+
+describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () => {
+  it('トップと同じフォルダに並ぶ別の名前のページ (別のイベント) は AI に渡さない', async () => {
+    const sendMessage = jest.fn(async () => ({ content: JSON.stringify({ matched_urls: [], _reasoning: '' }), model: 'm' }));
+    const configLoader = {
+      loadStoreUrlPatterns: async () => ({
+        stores: {},
+        default_patterns: {
+          menu: { keywords: ['menu'] },
+          novelty: { keywords: ['novelty'] },
+          goods: { keywords: ['goods'] },
+        },
+        ai_fallback: { enabled: true, prompt_template: '{category}\n{url_list}' },
+      }),
+      resolveStoreSlug: async () => null,
+    } as unknown as ConfigLoaderService;
+    const service = new SubpageDetectorService(configLoader, { sendMessage } as unknown as AiProvider);
+
+    const result = await service.detectSubpages('https://www.example.com/collabo/work-a3', '店', [
+      'https://www.example.com/collabo/work-a-sea',
+      'https://www.example.com/shop/store-1/',
+    ]);
+
+    expect(result.isTopPageOnly).toBe(true);
+    expect(sendMessage).toHaveBeenCalled();
+    for (const call of sendMessage.mock.calls as unknown as Array<[string]>) {
+      expect(call[0]).not.toContain('work-a-sea');
+      expect(call[0]).toContain('store-1');
+    }
+  });
+});

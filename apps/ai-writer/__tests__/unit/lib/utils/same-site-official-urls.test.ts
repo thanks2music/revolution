@@ -1,4 +1,4 @@
-import { isChildPage, sameSiteOfficialUrls, venuePageUrls } from '@/lib/utils/same-site-official-urls';
+import { isChildPage, isSiblingPage, sameSiteOfficialUrls, venuePageUrls } from '@/lib/utils/same-site-official-urls';
 
 /**
  * Layer 1: 記事選別の公式 URL のうち、トップと同じサイトのページ (会場の案内ページ) を選ぶ。
@@ -57,6 +57,22 @@ describe('sameSiteOfficialUrls', () => {
  * Layer 1: トップページのリンクのうち、トップの URL のパスの下にあるページ (このイベントのページ) だけを選ぶ。
  * 同じサイトの別のイベントのページを会場のページとして読み、その中身が記事に混ざったため (2026-12)。
  */
+describe('isSiblingPage', () => {
+  it('トップと同じフォルダに並ぶ別の名前のページだけを true にする', () => {
+    const top = 'https://www.example.com/collabo/work-a3';
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a-sea')).toBe(true);
+    expect(isSiblingPage(top, 'https://example.com/collabo/work-b/')).toBe(true);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/menu')).toBe(false);
+    expect(isSiblingPage(top, 'https://www.example.com/collabo/work-a3/')).toBe(false);
+    expect(isSiblingPage(top, 'https://www.example.com/shop/store-1/')).toBe(false);
+    expect(isSiblingPage(top, 'https://other.example.org/collabo/work-a-sea')).toBe(false);
+  });
+
+  it('サイトの先頭のフォルダに並ぶページ (サイトの節) は含めない', () => {
+    expect(isSiblingPage('https://example.com/cafe', 'https://example.com/menu')).toBe(false);
+  });
+});
+
 describe('isChildPage', () => {
   it('トップのパスの下にあるページだけを true にする (パスの区切りで比べる)', () => {
     const top = 'https://example.com/collabo/work-a-cafe/';
