@@ -116,8 +116,6 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
   const [failed, setFailed] = useState<{ sort: EventCommentSort; more: boolean } | null>(null);
   // 一覧を読み直した回数。スレッドの key に入れ、読み直した時に返信の state を捨てる (props と食い違わないように)
   const [generation, setGeneration] = useState(0);
-  // 何も出さなくなったスレッド (消して、返信も残っていない)。空の案内を出すかに使う
-  const [goneIds, setGoneIds] = useState<ReadonlySet<number>>(() => new Set());
 
   async function load(nextSort: EventCommentSort, offset: number) {
     setLoading(true);
@@ -169,22 +167,6 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
-  // どのスレッドも何も出しておらず、続きも無ければ、空の案内を出す (返信が残る間は、消したコメントも置き換えの表示を出す)
-  const empty =
-    remaining === 0 &&
-    comments.every(comment => goneIds.has(comment.id)) &&
-    newOnes.every(comment => goneIds.has(comment.id)) &&
-    hiddenOwn.length === 0;
-
-  function threadGoneChange(id: number, gone: boolean) {
-    setGoneIds(current => {
-      if (current.has(id) === gone) return current;
-      const next = new Set(current);
-      if (gone) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
 
   return (
     <section
@@ -236,14 +218,10 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         ))}
       </div>
 
-      {empty && !loading && !error && (
-        <div className="rounded-xl bg-bg-tinted px-4 py-5 text-center">
-          <p className="text-sm font-bold text-ink-strong">まだコメントはありません</p>
-          <p className="mt-1 text-[13px] text-ink-muted">最初のコメントを書いてみませんか？</p>
-        </div>
-      )}
-
-      <ul className="flex flex-col gap-5" aria-busy={loading}>
+      {/* 消したコメントは、返信が残っていなければ何も出さない (CommentThread が null を返す)。どの行も出ていない時だけ、
+          空の案内を出す (peer-empty)。返信はスレッドの中にしか無いので、一覧の側で数えずに描いた結果で決める。
+          そのため、この ul の中には行の外の要素や空白の文字を置かないこと */}
+      <ul className="peer flex flex-col gap-5" aria-busy={loading}>
         {hiddenOwn.map(item => (
           <li key={item.id}>
             <HiddenOwnFrame>
@@ -256,17 +234,23 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         ))}
         {/* この画面で書いた物は読み直しで作り直さない (返信の state はここにしか無い) */}
         {newOnes.map(comment => (
-          <CommentThread key={comment.id} comment={comment} onGoneChange={threadGoneChange} />
+          <CommentThread key={comment.id} comment={comment} />
         ))}
         {comments.map(comment => (
           <CommentThread
             key={`${generation}:${comment.id}`}
             comment={comment}
-            onGoneChange={threadGoneChange}
             onRemoved={removedFromList}
           />
         ))}
       </ul>
+
+      {remaining === 0 && !loading && !error && (
+        <div className="hidden rounded-xl bg-bg-tinted px-4 py-5 text-center peer-empty:block">
+          <p className="text-sm font-bold text-ink-strong">まだコメントはありません</p>
+          <p className="mt-1 text-[13px] text-ink-muted">最初のコメントを書いてみませんか？</p>
+        </div>
+      )}
 
       {error && (
         <div className="flex flex-wrap items-center gap-3">
@@ -343,12 +327,9 @@ function ComposerArea(props: { onSubmit: (body: string) => Promise<ComposerResul
 /** コメント 1 件と、その返信・返信の欄・「返信をすべて見る」 */
 function CommentThread({
   comment,
-  onGoneChange,
   onRemoved,
 }: {
   comment: EventComment;
-  /** 何も出さないか (マウントした時と、変わった時に知らせる。読み直しで返信付きで戻ることもある) */
-  onGoneChange: (id: number, gone: boolean) => void;
   /** サーバーの一覧から読んだコメントで、消した結果、一覧から外れた時 */
   onRemoved?: () => void;
 }) {
@@ -382,15 +363,12 @@ function CommentThread({
   // サーバーの一覧からも外れるので、一覧の側に知らせる (1 回だけ)
   const gone = (deleted || hiddenForOthers) && !hasReplies;
   const goneAtFirst = useRef(gone);
-  const notifyGone = useEffectEvent((isGone: boolean) => {
-    onGoneChange(comment.id, isGone);
-    if (isGone && !goneAtFirst.current) {
-      goneAtFirst.current = true;
-      onRemoved?.();
-    }
-  });
+  const notifyRemoved = useEffectEvent(() => onRemoved?.());
   useEffect(() => {
-    notifyGone(gone);
+    if (gone && !goneAtFirst.current) {
+      goneAtFirst.current = true;
+      notifyRemoved();
+    }
   }, [gone]);
   if (gone) return null;
 

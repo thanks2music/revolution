@@ -250,10 +250,9 @@ test('コメントを全部消すと、読み直さなくても空の案内が�
   context,
   baseURL,
 }) => {
-  const event = await data.createEvent();
+  const [event, member] = await Promise.all([data.createEvent(), data.createMember()]);
   eventIds.push(event.id);
   const path = getEventUrl({ id: event.id, primaryCategory: { slug: event.categorySlug } });
-  const member = await data.createMember();
   const empty = page.getByText('まだコメントはありません');
 
   // 読み込んだ一覧のコメント: 本文を消し、返信も消すと、一覧に何も残らない
@@ -264,8 +263,7 @@ test('コメントを全部消すと、読み直さなくても空の案内が�
     p_body: '一覧から読んだコメント',
   });
   if (error) throw error;
-  await sql`UPDATE public.event_comments
-    SET created_at = created_at - interval '1 minute' WHERE profile_id = ${member.userId}`;
+  await backdate(member);
   const { error: replyError } = await data.admin.rpc('create_event_comment', {
     p_profile_id: member.userId,
     p_event_id: event.id,
@@ -280,7 +278,7 @@ test('コメントを全部消すと、読み直さなくても空の案内が�
   const section = page.getByTestId('event-comments');
   await deleteComment(page, '一覧から読んだコメント');
   await expect(section.getByText('このコメントは削除されました')).toBeVisible();
-  await expect(empty).toHaveCount(0);
+  await expect(empty).toBeHidden();
   await deleteComment(page, '一覧から読んだ返信');
   await expect(section.getByText('このコメントは削除されました')).toHaveCount(0);
   await expect(empty).toBeVisible();
@@ -300,7 +298,7 @@ test('コメントを全部消すと、読み直さなくても空の案内が�
 
   await deleteComment(page, 'この画面で書いたコメント');
   await expect(section.getByText('このコメントは削除されました')).toBeVisible();
-  await expect(empty).toHaveCount(0);
+  await expect(empty).toBeHidden();
   await deleteComment(page, 'この画面で書いた返信');
   await expect(empty).toBeVisible();
   await expect(section.getByTestId('event-comments-count')).toHaveText('0件');
