@@ -32,6 +32,7 @@ import { loadCharacterMaster } from './character-master';
 import {
   addedCharacterNames,
   characterNamesForArticle,
+  correctNearMissNames,
   findUnconfirmedNames,
   normalizeCharacterNames,
   normalizeItemCharacters,
@@ -1125,19 +1126,33 @@ export class ArticleGenerationMdxService {
         const found = characterNamesForArticle(loadCharacterMaster(), resolveCanonicalTitleSlug(workSlug) ?? workSlug, detailedExtraction);
         characterNames = found.names;
         if (found.skipped) console.log(`${ctx} ${found.skipped}`);
-        const normalized = normalizeCharacterNames(detailedExtraction, characterNames);
+        const unconfirmed =
+          visionCharacterNames.length > 0 && judged.visionReads
+            ? findUnconfirmedNames(visionCharacterNames, characterNames, [
+                officialHtml,
+                rawContent,
+                ...(categoryImages?.pages ?? []).map((page) => page.text),
+              ])
+            : [];
+        // 未確認の名前のうち、辞書の 1 字違いの名前に寄せられる物 (Vision の読み違い) は寄せて、寄せた組を PR 本文に出す
+        const corrected = correctNearMissNames(unconfirmed, characterNames);
+        const normalized = normalizeCharacterNames(detailedExtraction, characterNames, corrected);
         detailedExtraction = normalized.extraction;
         for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
-        if (visionCharacterNames.length > 0 && judged.visionReads) {
-          const unconfirmed = findUnconfirmedNames(visionCharacterNames, characterNames, [
-            officialHtml,
-            rawContent,
-            ...(categoryImages?.pages ?? []).map((page) => page.text),
-          ]);
-          if (unconfirmed.length > 0) {
-            console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${unconfirmed.join('、')}`);
-            judged.visionReads = { ...judged.visionReads, unconfirmedCharacters: unconfirmed };
-          }
+        const correctedFrom = new Set(corrected.map(({ from }) => from));
+        const remaining = unconfirmed.filter((name) => !correctedFrom.has(name));
+        if (corrected.length > 0) {
+          console.log(`${ctx} ⚠️ Vision が読んだ名前を、辞書の 1 字違いの名前に寄せた: ${corrected.map(({ from, to }) => `${from}→${to}`).join('、')}`);
+        }
+        if (remaining.length > 0) {
+          console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${remaining.join('、')}`);
+        }
+        if (judged.visionReads && (remaining.length > 0 || corrected.length > 0)) {
+          judged.visionReads = {
+            ...judged.visionReads,
+            ...(remaining.length > 0 ? { unconfirmedCharacters: remaining } : {}),
+            ...(corrected.length > 0 ? { correctedCharacters: corrected } : {}),
+          };
         }
       }
 
@@ -1423,6 +1438,8 @@ export class ArticleGenerationMdxService {
 
       // この記事のポイントの書式 (Templates の sections/01b-points.yaml)。タイトル (有料の LLM) より前に読み、Templates が古ければ先に止める
       const pointsFormat = loadPointsFormat();
+      // ノベルティの文のキー (終わったイベントの形を含む) も、タイトルより前に確かめる (本文の後の renderExtractedNames で初めて読むため)
+      loadRendered('03-novelty.yaml', NOVELTY_RENDERED_KEYS);
       // 記事を作った時点で終わっていたイベントか (2026-11-27 BOSS 決定)。公開日・タイトル・この記事のポイント・まとめの見出しが同じ判定を使う。
       // 期間はまとめの表・frontmatter と同じ値 (全会場の和集合)。記事の更新ではタイトルと公開日を変えないので、書き方も変えない
       const runAt = new Date();
@@ -2021,6 +2038,7 @@ export class ArticleGenerationMdxService {
           detailedExtraction,
           { itemImages: menuItemImages.tags, trailingImages: menuRest.trailing },
           { itemImages: noveltyItemImages.tags, trailingImages: noveltyRest.trailing },
+          pastTense,
         );
 
         // まとめの表の「開催場所」は、LLM が書いた文ではなく会場の一覧にする (会場のデータがあるときだけ。2026-10-15 BOSS 決定)
@@ -2557,13 +2575,15 @@ export class ArticleGenerationMdxService {
    */
   /**
    * `menu` / `novelty` の `itemImages[i]` は i 番目の品目の画像 (書き出し済みの MDX)、`trailingImages` は照合できなかった画像。
-   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする
+   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする。
+   * `ended` (記事を作った時点で終わっていたイベント) なら、ノベルティの文は終わった形 (`sentence_ended`) にする
    */
   private renderExtractedNames(
     content: string,
     extraction: ExtractionResult,
     menu: { itemImages: string[]; trailingImages: string },
     novelty: { itemImages: string[]; trailingImages: string },
+    ended: boolean,
   ): string {
     const ctx = getStepContext('text-placeholder-replacement', '名前の差し込み');
     let result = content;
@@ -2589,13 +2609,13 @@ export class ArticleGenerationMdxService {
     }
 
     if (!isEmptyList(extraction.ノベルティ名)) {
-      const rendered = loadRendered<{ sentence: string; item_line: string; other_images_heading: string }>(
+      const rendered = loadRendered<{ sentence: string; sentence_ended: string; item_line: string; other_images_heading: string }>(
         '03-novelty.yaml',
         NOVELTY_RENDERED_KEYS,
       );
       result = replaceNoveltySentence(
         result,
-        fillTemplate(rendered.sentence, {
+        fillTemplate(ended ? rendered.sentence_ended : rendered.sentence, {
           作品名: escapeMdxText(extraction.作品名 ?? ''),
           ノベルティ名: extraction.ノベルティ名!.map(escapeMdxText),
         }),

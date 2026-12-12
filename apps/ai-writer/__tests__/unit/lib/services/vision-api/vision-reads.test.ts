@@ -37,6 +37,21 @@ describe('vision-reads', () => {
     expect(note.endsWith('\n\n')).toBe(true);
   });
 
+  it('describeVisionReadsForPr: 辞書の名前に寄せた組があれば、元の名前と寄せた先を挙げた行を足す', () => {
+    const note = describeVisionReadsForPr({
+      ...NO_VISION_READS,
+      characters: 2,
+      correctedCharacters: [
+        { from: '人物乙', to: '人物甲' },
+        { from: '人物丙', to: '人物甲' },
+      ],
+    });
+
+    expect(note).toContain('>\n> ⚠️ **辞書の 1 字違いの名前に寄せた、画像から読んだキャラクター名**: `人物乙` → `人物甲`、`人物丙` → `人物甲`。');
+    expect(note).not.toContain('名前の辞書にも公式の文章にも無い');
+    expect(note.endsWith('\n\n')).toBe(true);
+  });
+
   it('describeVisionReadsForPr: 画像から読んだ名前の改行・バッククォートで本文を崩さない', () => {
     const note = describeVisionReadsForPr({ ...NO_VISION_READS, characters: 1, unconfirmedCharacters: ['人物\n## X`@user'] });
 

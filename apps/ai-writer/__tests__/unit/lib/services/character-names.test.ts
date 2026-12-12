@@ -8,6 +8,7 @@ import {
   addedCharacterNames,
   characterNamesForArticle,
   characterNamesIn,
+  correctNearMissNames,
   findUnconfirmedNames,
   normalizeCharacterNames,
   normalizeItemCharacters,
@@ -152,5 +153,57 @@ describe('findUnconfirmedNames', () => {
 
   it('辞書が無い作品は、文章だけで確かめる', () => {
     expect(findUnconfirmedNames(['太郎', '人物Y'], undefined, ['人物Yが登場'])).toEqual(['太郎']);
+  });
+});
+
+describe('correctNearMissNames', () => {
+  /** 4 字以上の名前を含む辞書 (人物名は架空の物) */
+  const dict = new Map(
+    [
+      ['山田太郎', '山田太郎'],
+      ['太郎', '山田太郎'],
+      ['川村一郎', '川村一郎'],
+      ['川村二郎', '川村二郎'],
+      ['東花', '東花'],
+      ['Hana', '東花'],
+      ['はなこさん', '東花'],
+      ['小林ゆか', '小林ゆか'],
+    ].map(([alias, canonical]) => [characterNameKey(alias), canonical]),
+  );
+
+  it('同じ字数で 1 字だけ違う名前が辞書に 1 人だけあれば、その人物に寄せる', () => {
+    expect(correctNearMissNames(['山川太郎', '山田太朗'], dict)).toEqual([
+      { from: '山川太郎', to: '山田太郎' },
+      { from: '山田太朗', to: '山田太郎' },
+    ]);
+  });
+
+  it('寄せる先が 2 人に当たる・2 字以上違う・字数が違う名前は寄せない', () => {
+    // 川村三郎 は 川村一郎 と 川村二郎 の両方と 1 字違い
+    expect(correctNearMissNames(['川村三郎', '山川次郎', '山田太郎丸'], dict)).toEqual([]);
+  });
+
+  it('字数が 4 字より少ない名前は寄せない (短い名前は 1 字違いの別人が多い)', () => {
+    expect(correctNearMissNames(['西花', '太朗'], dict)).toEqual([]);
+  });
+
+  it('違う 1 字が漢字でない名前 (ローマ字・かなの 1 字違い) は寄せない (別の名前のことが多い)', () => {
+    expect(correctNearMissNames(['Hina', 'HANA2', 'はなこさま', '小林ゆめ'], dict)).toEqual([]);
+  });
+
+  it('辞書が無い作品では何もしない', () => {
+    expect(correctNearMissNames(['山川太郎'], undefined)).toEqual([]);
+  });
+
+  it('寄せた組を normalizeCharacterNames に渡すと、元の名前が正しい表記に置き換わり、重複が除かれる', () => {
+    const corrections = correctNearMissNames(['山川太郎'], dict);
+    const { extraction, replaced } = normalizeCharacterNames(
+      { キャラクター名: ['山田太郎', '山川太郎'], メニュー詳細リスト: [item('山川太郎の品A', '山川太郎、東花')] },
+      dict,
+      corrections,
+    );
+    expect(extraction.キャラクター名).toEqual(['山田太郎']);
+    expect(extraction.メニュー詳細リスト?.[0]).toMatchObject({ name: '山田太郎の品A', character: '山田太郎、東花' });
+    expect(replaced).toEqual([{ from: '山川太郎', to: '山田太郎' }]);
   });
 });
