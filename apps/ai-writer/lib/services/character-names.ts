@@ -65,15 +65,18 @@ function canonicalList<V extends string | null | undefined>(value: V, canonical:
  * 辞書にある名前を正しい表記に置き換え、同じ人物の重複を除く。辞書が無い (作品が辞書に無い) 時は何もしない
  *
  * @param names 作品の名前の辞書 (照合用の形 → 正しい表記。`CharacterIndex` の 1 作品分)
+ * @param corrections 辞書に無いが、寄せる先が決まった名前 (照合用の形 → 正しい表記。`correctNearMissNames`)
  */
 export function normalizeCharacterNames<T extends CharacterFields>(
   extraction: T,
-  names: ReadonlyMap<string, string> | undefined
+  names: ReadonlyMap<string, string> | undefined,
+  corrections: ReadonlyMap<string, string> = new Map()
 ): NormalizedCharacters<T> {
   if (!names || names.size === 0) return { extraction, replaced: [] };
   const replaced = new Map<string, string>();
   const canonical = (name: string): string => {
-    const to = names.get(characterNameKey(name));
+    const key = characterNameKey(name);
+    const to = names.get(key) ?? corrections.get(key);
     if (to === undefined || to === name) return name;
     replaced.set(name, to);
     return to;
@@ -103,6 +106,42 @@ export function normalizeItemCharacters<K extends string, I extends { character:
   return Object.fromEntries(
     (Object.entries(items) as Array<[K, I[]]>).map(([key, list]) => [key, list.map((item) => ({ ...item, character: canonicalList(item.character, canonical) }))])
   ) as Record<K, I[]>;
+}
+
+/** 1 字違いの名前を辞書の名前に寄せる、名前の字数の下限。短い名前は 1 字違いの別人が多い (2 字の兄弟の名前など) */
+const NEAR_MISS_MIN_LENGTH = 4;
+
+/** 字の並び 2 つが、同じ字数で 1 字だけ違うか */
+function differsByOneChar(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i] && ++diff > 1) return false;
+  }
+  return diff === 1;
+}
+
+/**
+ * 未確認の名前 (`findUnconfirmedNames`) のうち、辞書に同じ字数で 1 字だけ違う名前があり、その人物が 1 人に決まる物を、
+ * 辞書の正しい表記に寄せる。Vision は人名の 1 字を形の似た別の字に読む (2026-12-12、1 人が 2 通りの読み違いで載った)。
+ *
+ * 当てるのは未確認の名前 (Vision が読み、辞書にも公式の文章にも無い物) だけ。公式の文章に書かれた名前は、
+ * 1 字違いでも別の人物でありうる (親子の名前など) ので寄せない。字数が NEAR_MISS_MIN_LENGTH より少ない名前も寄せない
+ *
+ * @returns 寄せた組 (元の表記 → 正しい表記)
+ */
+export function correctNearMissNames(
+  unconfirmed: readonly string[],
+  names: ReadonlyMap<string, string> | undefined
+): Array<{ from: string; to: string }> {
+  if (!names || names.size === 0) return [];
+  const known = [...names].map(([key, canonical]) => ({ chars: [...key], canonical }));
+  return unconfirmed.flatMap((name) => {
+    const chars = [...characterNameKey(name)];
+    if (chars.length < NEAR_MISS_MIN_LENGTH) return [];
+    const targets = new Set(known.filter((entry) => differsByOneChar(chars, entry.chars)).map((entry) => entry.canonical));
+    return targets.size === 1 ? [{ from: name, to: [...targets][0] }] : [];
+  });
 }
 
 /**

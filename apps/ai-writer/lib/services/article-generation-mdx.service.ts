@@ -28,10 +28,11 @@ import {
   type ShrinkCheck,
 } from '../mdx/article-counts';
 import { describeKeptNames, keepPublishedNames, type KeptName } from '../mdx/keep-published-names';
-import { loadCharacterMaster } from './character-master';
+import { characterNameKey, loadCharacterMaster } from './character-master';
 import {
   addedCharacterNames,
   characterNamesForArticle,
+  correctNearMissNames,
   findUnconfirmedNames,
   normalizeCharacterNames,
   normalizeItemCharacters,
@@ -1125,19 +1126,37 @@ export class ArticleGenerationMdxService {
         const found = characterNamesForArticle(loadCharacterMaster(), resolveCanonicalTitleSlug(workSlug) ?? workSlug, detailedExtraction);
         characterNames = found.names;
         if (found.skipped) console.log(`${ctx} ${found.skipped}`);
-        const normalized = normalizeCharacterNames(detailedExtraction, characterNames);
+        const unconfirmed =
+          visionCharacterNames.length > 0 && judged.visionReads
+            ? findUnconfirmedNames(visionCharacterNames, characterNames, [
+                officialHtml,
+                rawContent,
+                ...(categoryImages?.pages ?? []).map((page) => page.text),
+              ])
+            : [];
+        // 未確認の名前のうち、辞書の 1 字違いの名前に寄せられる物 (Vision の読み違い) は寄せて、寄せた組を PR 本文に出す
+        const corrected = correctNearMissNames(unconfirmed, characterNames);
+        const normalized = normalizeCharacterNames(
+          detailedExtraction,
+          characterNames,
+          new Map(corrected.map(({ from, to }) => [characterNameKey(from), to])),
+        );
         detailedExtraction = normalized.extraction;
         for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
-        if (visionCharacterNames.length > 0 && judged.visionReads) {
-          const unconfirmed = findUnconfirmedNames(visionCharacterNames, characterNames, [
-            officialHtml,
-            rawContent,
-            ...(categoryImages?.pages ?? []).map((page) => page.text),
-          ]);
-          if (unconfirmed.length > 0) {
-            console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${unconfirmed.join('、')}`);
-            judged.visionReads = { ...judged.visionReads, unconfirmedCharacters: unconfirmed };
-          }
+        const correctedFrom = new Set(corrected.map(({ from }) => from));
+        const remaining = unconfirmed.filter((name) => !correctedFrom.has(name));
+        if (corrected.length > 0) {
+          console.log(`${ctx} ⚠️ Vision が読んだ名前を、辞書の 1 字違いの名前に寄せた: ${corrected.map(({ from, to }) => `${from}→${to}`).join('、')}`);
+        }
+        if (remaining.length > 0) {
+          console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${remaining.join('、')}`);
+        }
+        if (judged.visionReads && (remaining.length > 0 || corrected.length > 0)) {
+          judged.visionReads = {
+            ...judged.visionReads,
+            ...(remaining.length > 0 ? { unconfirmedCharacters: remaining } : {}),
+            ...(corrected.length > 0 ? { correctedCharacters: corrected } : {}),
+          };
         }
       }
 
