@@ -244,3 +244,75 @@ test('並べ替えに失敗した時は、「もう一度読み込む」で選�
   await expect(retry).toBeHidden();
   await expect(commentWith(page, 'いいねが多い順でも読めるか')).toBeVisible();
 });
+
+test('コメントを全部消すと、読み直さなくても空の案内が出る (返信が残る間は出さない)', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const event = await data.createEvent();
+  eventIds.push(event.id);
+  const path = getEventUrl({ id: event.id, primaryCategory: { slug: event.categorySlug } });
+  const member = await data.createMember();
+  const empty = page.getByText('まだコメントはありません');
+
+  // 読み込んだ一覧のコメント: 本文を消し、返信も消すと、一覧に何も残らない
+  const { data: listed, error } = await data.admin.rpc('create_event_comment', {
+    p_profile_id: member.userId,
+    p_event_id: event.id,
+    p_parent_id: null,
+    p_body: '一覧から読んだコメント',
+  });
+  if (error) throw error;
+  await sql`UPDATE public.event_comments
+    SET created_at = created_at - interval '1 minute' WHERE profile_id = ${member.userId}`;
+  const { error: replyError } = await data.admin.rpc('create_event_comment', {
+    p_profile_id: member.userId,
+    p_event_id: event.id,
+    p_parent_id: (listed as Array<{ comment_id: number }>)[0].comment_id,
+    p_body: '一覧から読んだ返信',
+  });
+  if (replyError) throw replyError;
+  await backdate(member);
+
+  await signIn(context, member, baseURL!);
+  await page.goto(path);
+  const section = page.getByTestId('event-comments');
+  await deleteComment(page, '一覧から読んだコメント');
+  await expect(section.getByText('このコメントは削除されました')).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await deleteComment(page, '一覧から読んだ返信');
+  await expect(section.getByText('このコメントは削除されました')).toHaveCount(0);
+  await expect(empty).toBeVisible();
+
+  // この画面で書いたコメント: 返信が残る間は空の案内を出さず、返信も消すと出す
+  await section.getByRole('textbox', { name: 'コメント' }).fill('この画面で書いたコメント');
+  await section.getByRole('button', { name: '投稿する' }).click();
+  const written = commentWith(page, 'この画面で書いたコメント');
+  await expect(written).toBeVisible();
+  await backdate(member);
+  await written.getByRole('button', { name: '返信' }).click();
+  await page
+    .getByRole('textbox', { name: `${member.username}さんへの返信` })
+    .fill('この画面で書いた返信');
+  await page.getByRole('button', { name: '返信する', exact: true }).click();
+  await expect(commentWith(page, 'この画面で書いた返信')).toBeVisible();
+
+  await deleteComment(page, 'この画面で書いたコメント');
+  await expect(section.getByText('このコメントは削除されました')).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await deleteComment(page, 'この画面で書いた返信');
+  await expect(empty).toBeVisible();
+  await expect(section.getByTestId('event-comments-count')).toHaveText('0件');
+});
+
+async function deleteComment(page: Page, text: string) {
+  const target = commentWith(page, text);
+  await target.getByRole('button', { name: '自分のコメントのメニュー' }).first().click();
+  await page.getByRole('menuitem', { name: '削除' }).click();
+  await page
+    .getByRole('group', { name: 'コメントの削除' })
+    .getByRole('button', { name: '削除する' })
+    .click();
+  await expect(target).toHaveCount(0);
+}

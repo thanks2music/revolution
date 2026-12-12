@@ -116,6 +116,8 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
   const [failed, setFailed] = useState<{ sort: EventCommentSort; more: boolean } | null>(null);
   // 一覧を読み直した回数。スレッドの key に入れ、読み直した時に返信の state を捨てる (props と食い違わないように)
   const [generation, setGeneration] = useState(0);
+  // 何も出さなくなったスレッド (消して、返信も残っていない)。空の案内を出すかに使う
+  const [goneIds, setGoneIds] = useState<ReadonlySet<number>>(() => new Set());
 
   async function load(nextSort: EventCommentSort, offset: number) {
     setLoading(true);
@@ -167,11 +169,15 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
-  // 消した物は、返信が残っていなければ何も出さない。それしか無ければ空の案内を出す
+  // どのスレッドも何も出していなければ、空の案内を出す (返信が残る間は、消したコメントも置き換えの表示を出す)
   const empty =
-    comments.every(comment => ctx.isDeleted(comment.id) && comment.replyCount === 0) &&
-    newOnes.every(comment => ctx.isDeleted(comment.id)) &&
+    comments.every(comment => goneIds.has(comment.id)) &&
+    newOnes.every(comment => goneIds.has(comment.id)) &&
     hiddenOwn.length === 0;
+
+  function threadGone(id: number) {
+    setGoneIds(current => (current.has(id) ? current : new Set(current).add(id)));
+  }
 
   return (
     <section
@@ -243,12 +249,13 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         ))}
         {/* この画面で書いた物は読み直しで作り直さない (返信の state はここにしか無い) */}
         {newOnes.map(comment => (
-          <CommentThread key={comment.id} comment={comment} />
+          <CommentThread key={comment.id} comment={comment} onGone={threadGone} />
         ))}
         {comments.map(comment => (
           <CommentThread
             key={`${generation}:${comment.id}`}
             comment={comment}
+            onGone={threadGone}
             onRemoved={removedFromList}
           />
         ))}
@@ -329,9 +336,12 @@ function ComposerArea(props: { onSubmit: (body: string) => Promise<ComposerResul
 /** コメント 1 件と、その返信・返信の欄・「返信をすべて見る」 */
 function CommentThread({
   comment,
+  onGone,
   onRemoved,
 }: {
   comment: EventComment;
+  /** 何も出さなくなった時 (最初からそうだった時を含む) */
+  onGone: (id: number) => void;
   /** サーバーの一覧から読んだコメントで、消した結果、一覧から外れた時 */
   onRemoved?: () => void;
 }) {
@@ -365,12 +375,15 @@ function CommentThread({
   // サーバーの一覧からも外れるので、一覧の側に知らせる (1 回だけ)
   const gone = (deleted || hiddenForOthers) && !hasReplies;
   const goneAtFirst = useRef(gone);
-  const notifyRemoved = useEffectEvent(() => onRemoved?.());
-  useEffect(() => {
-    if (gone && !goneAtFirst.current) {
+  const notifyGone = useEffectEvent(() => {
+    onGone(comment.id);
+    if (!goneAtFirst.current) {
       goneAtFirst.current = true;
-      notifyRemoved();
+      onRemoved?.();
     }
+  });
+  useEffect(() => {
+    if (gone) notifyGone();
   }, [gone]);
   if (gone) return null;
 
