@@ -51,10 +51,13 @@ export function describeUnconfirmedCharacters(counts: Pick<VisionReadCounts, 'un
   return names.length > 0 ? names.join('、') : undefined;
 }
 
-/** 「元 → 寄せた先、…」(寄せた名前が無ければ undefined) */
-export function describeCorrectedCharacters(counts: Pick<VisionReadCounts, 'correctedCharacters'>): string | undefined {
+/** 「元 → 寄せた先、…」(寄せた名前が無ければ undefined)。名前の書き方は `format` で変える (PR 本文はコードの形) */
+export function describeCorrectedCharacters(
+  counts: Pick<VisionReadCounts, 'correctedCharacters'>,
+  format: (name: string) => string = (name) => name
+): string | undefined {
   const pairs = counts.correctedCharacters ?? [];
-  return pairs.length > 0 ? pairs.map(({ from, to }) => `${from} → ${to}`).join('、') : undefined;
+  return pairs.length > 0 ? pairs.map(({ from, to }) => `${format(from)} → ${format(to)}`).join('、') : undefined;
 }
 
 /** PR 本文に出す名前 1 つの長さの上限 (画像から読んだ文字列が長くても本文を埋めないように) */
@@ -65,7 +68,7 @@ export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): 
   if (!counts || !usedVisionReads(counts)) return '';
   // 画像から読んだ名前は、1 つずつコードの形で出す (改行・Markdown の記号・`@` のメンションで本文を崩さないように)
   const unconfirmed = (counts.unconfirmedCharacters ?? []).map(codeName).join('、');
-  const corrected = (counts.correctedCharacters ?? []).map(({ from, to }) => `${codeName(from)} → ${codeName(to)}`).join('、');
+  const corrected = describeCorrectedCharacters(counts, codeName);
   return (
     `> 👁️ **画像から読んだ品目があります** (Vision: ${describeVisionReads(counts)})。` +
     '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n' +

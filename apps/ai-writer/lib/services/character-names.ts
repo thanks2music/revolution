@@ -75,10 +75,10 @@ export function normalizeCharacterNames<T extends CharacterFields>(
 ): NormalizedCharacters<T> {
   if (!names || names.size === 0) return { extraction, replaced: [] };
   const replaced = new Map<string, string>();
-  const correctionByKey = new Map(corrections.map(({ from, to }) => [characterNameKey(from), to]));
+  // 寄せた名前を辞書の別名として足す (辞書を後に並べるので、同じ形の名前は辞書の表記が勝つ)
+  const lookup = new Map([...corrections.map(({ from, to }) => [characterNameKey(from), to] as const), ...names]);
   const canonical = (name: string): string => {
-    const key = characterNameKey(name);
-    const to = names.get(key) ?? correctionByKey.get(key);
+    const to = lookup.get(characterNameKey(name));
     if (to === undefined || to === name) return name;
     replaced.set(name, to);
     return to;
@@ -139,6 +139,7 @@ function differsByOneKanji(a: readonly string[], b: readonly string[]): boolean 
 /**
  * 未確認の名前 (`findUnconfirmedNames`) のうち、辞書に同じ字数で 1 字だけ違う名前があり、その人物が 1 人に決まる物を、
  * 辞書の正しい表記に寄せる。Vision は人名の 1 字を形の似た別の字に読む (2026-12-12、1 人が 2 通りの読み違いで載った)。
+ * Vision に作品の名前の一覧を渡して読ませる (別の課題) までの、後から当て直す暫定の手当て。
  *
  * 当てるのは未確認の名前 (Vision が読み、辞書にも公式の文章にも無い物) だけ。公式の文章に書かれた名前は、
  * 1 字違いでも別の人物でありうる (親子の名前など) ので寄せない。字数が NEAR_MISS_MIN_LENGTH より少ない名前と、違う字が漢字でない名前 (かな・ローマ字の 1 字違い) も寄せない。
