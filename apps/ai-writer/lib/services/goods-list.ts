@@ -29,6 +29,8 @@ export interface GoodsListConfig {
   table_row: string;
   sales_labels: Partial<Record<GoodsSales, string>>;
   online_only_note: string;
+  /** 終わったイベントのときの online_only_note (04-goods.yaml 1.5.0) */
+  online_only_note_ended: string;
   /** 品目ごとの画像があるときの見出しと販売方法の行 (04-goods.yaml 1.2.0) */
   item_heading: string;
   item_sales_line: string;
@@ -45,7 +47,7 @@ export function loadGoodsListConfig(dir?: string): GoodsListConfig {
   return loadChecked<GoodsListConfig>(
     '04-goods.yaml',
     'goods_list',
-    ['prose_limit', 'list_max_items', 'heading', 'bullet', 'table_header', 'table_divider', 'table_row', 'sales_labels', 'online_only_note', 'item_heading', 'item_sales_line', 'other_images_heading'],
+    ['prose_limit', 'list_max_items', 'heading', 'bullet', 'table_header', 'table_divider', 'table_row', 'sales_labels', 'online_only_note', 'online_only_note_ended', 'item_heading', 'item_sales_line', 'other_images_heading'],
     dir
   );
 }
@@ -67,7 +69,9 @@ export function renderGoodsList(
   /** names[i] の画像 (書き出し済みの画像の MDX)。1 件でもあれば品目ごとの形にする */
   itemImages: string[] = [],
   /** 品目ごとの形のとき、品目の後に見出し (other_images_heading) を付けて並べる画像 (どの品目にも照合できなかったもの。節の末尾) */
-  trailingImages = ''
+  trailingImages = '',
+  /** 記事を作った時点で終わっていたイベントか。true ならオンライン限定の 1 文を online_only_note_ended にする */
+  ended = false
 ): string {
   const byKey = new Map((details ?? []).map((item) => [itemNameKey(item.name), item]));
   const rows = (names ?? []).map((name) => {
@@ -111,7 +115,7 @@ export function renderGoodsList(
   }
   if ((details ?? []).some((item) => item.sales === 'online_only')) {
     if (lines.length > 0) lines.push('');
-    lines.push(config.online_only_note);
+    lines.push(ended ? config.online_only_note_ended : config.online_only_note);
   }
   return lines.join('\n');
 }

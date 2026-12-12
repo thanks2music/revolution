@@ -17,7 +17,7 @@ import { ConfigLoaderService } from '@/lib/services/config-loader.service';
 import { loadGoodsListConfig } from '@/lib/services/goods-list';
 import { IMAGE_ONLY_RENDERED_KEYS } from '@/lib/services/image-only-sections';
 import { loadNoNoveltySecondParagraphConfig } from '@/lib/services/lead-second-paragraph';
-import { readLeadSectionYaml } from '@/lib/services/lead-generator.service';
+import { readLeadEndedRewrites, readLeadSectionYaml } from '@/lib/services/lead-generator.service';
 import {
   CHARACTER_OWNERS_FILE,
   loadCharacterOwners,
@@ -28,7 +28,7 @@ import {
 } from '@/lib/services/lead-modifier-config';
 import { MediaFormResolverService } from '@/lib/services/media-form-resolver.service';
 import { MediaTypeMapperService } from '@/lib/services/media-type-mapper.service';
-import { PIPELINE_PROMPTS } from '@/lib/services/pipeline-prompts';
+import { ENDED_NOTE_PERIOD, PIPELINE_PROMPTS } from '@/lib/services/pipeline-prompts';
 import {
   loadRendered,
   MENU_RENDERED_KEYS,
@@ -98,6 +98,12 @@ export async function checkConsumerContract(
       run: () => loadRendered<Record<string, unknown>>('05-summary.yaml', [...SUMMARY_VENUE_KEYS, ...SUMMARY_ROWS_KEYS, ...SUMMARY_TABLE_KEYS], sectionsDir),
     },
     { name: 'lead', file: path.join(sectionsDir, '01-lead.yaml'), run: () => readLeadSectionYaml(path.join(sectionsDir, '01-lead.yaml')) },
+    // any run can hit an ended event; the generator reads these only then, so check them here
+    {
+      name: 'lead-ended-rewrites',
+      file: path.join(sectionsDir, '01-lead.yaml'),
+      run: () => readLeadEndedRewrites(path.join(sectionsDir, '01-lead.yaml')),
+    },
     { name: 'lead-modifier', file: path.join(sectionsDir, '01-lead.yaml'), run: () => loadLeadModifierFormat(sectionsDir) },
     { name: 'lead-fallback-prompt', file: path.join(sectionsDir, '01-lead.yaml'), run: () => loadLeadFallbackPrompt(sectionsDir) },
     // the loaders check the shape and the aliases (a name or alias pointing at two works)
@@ -145,14 +151,23 @@ export async function checkConsumerContract(
     },
     { name: 'vision-template', file: pipelineFile(VISION_PIPELINE_ID), run: () => loader.loadVisionApiTemplate(TEMPLATE_ID) },
     // Every pipeline a service loads, with the prompt it reads (a missing prompt would reach the model as "undefined")
-    ...Object.values(PIPELINE_PROMPTS).map(({ pipelineId, promptKey }) => ({
+    // and, where the service has one, the note it appends for an ended event (with the period to fill in)
+    ...Object.values(PIPELINE_PROMPTS).map((entry) => ({
       name: 'pipeline',
-      file: pipelineFile(pipelineId),
+      file: pipelineFile(entry.pipelineId),
       run: async () => {
-        const template = await loader.loadModularTemplate(TEMPLATE_ID, pipelineId);
-        const prompt: unknown = template.prompts?.[promptKey];
+        const template = await loader.loadModularTemplate(TEMPLATE_ID, entry.pipelineId);
+        const prompt: unknown = template.prompts?.[entry.promptKey];
         if (typeof prompt !== 'string' || prompt.trim() === '') {
-          throw new Error(`prompts.${promptKey} is missing or empty (the service reads it)`);
+          throw new Error(`prompts.${entry.promptKey} is missing or empty (the service reads it)`);
+        }
+        if (!('endedNoteKey' in entry)) return;
+        const note: unknown = template.prompts?.[entry.endedNoteKey];
+        if (typeof note !== 'string' || note.trim() === '') {
+          throw new Error(`prompts.${entry.endedNoteKey} is missing or empty (the service reads it for an ended event)`);
+        }
+        if (!note.includes(ENDED_NOTE_PERIOD)) {
+          throw new Error(`prompts.${entry.endedNoteKey} does not contain ${ENDED_NOTE_PERIOD} (the service fills in the period)`);
         }
       },
     })),

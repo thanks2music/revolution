@@ -34,8 +34,6 @@ export const EXCERPT_MAX_LENGTH = 160;
  */
 const PROMPT_LENGTH_MARGIN = 20;
 
-/** 上限を超えたとき、最後の「。」で切ってもこの割合以上が残るなら、文の途中ではなくそこで切る */
-const SENTENCE_CUT_MIN_RATIO = 0.6;
 
 export interface ExcerptRequest {
   title: string;
@@ -88,9 +86,27 @@ export function pointsLinesOf(pointsBlock: string): string[] {
     .filter((line) => line !== '');
 }
 
+const OPEN_BRACKETS = ['「', '『', '（', '('];
+const CLOSE_BRACKETS = ['」', '』', '）', ')'];
+
+/** 括弧の外にある、最後の「。」の位置。無ければ -1 (名前や注記の中の「。」で切らない) */
+function lastSentenceEnd(chars: readonly string[]): number {
+  let depth = 0;
+  let last = -1;
+  chars.forEach((char, i) => {
+    if (OPEN_BRACKETS.includes(char)) depth++;
+    else if (CLOSE_BRACKETS.includes(char) && depth > 0) depth--;
+    else if (depth === 0 && char === '。') last = i;
+  });
+  return last;
+}
+
 /**
- * 応答の抜粋を 1 段落にそろえ、上限を超えたら切り詰める。切り詰めは、最後の「。」までで本文の大半が残るならそこで切り、
- * そうでなければ文の途中で切って「…」を付ける。
+ * 応答の抜粋を 1 段落にそろえ、上限を超えたら切り詰める。切り詰めは、上限までにある最後の「。」で切る (最初の文が短くても
+ * そこで切る。以前は短くなりすぎるときに文の途中で切り、グッズの並びの途中で「…」になった。2026-12)。「。」が無ければ
+ * 文の途中で切って「…」を付ける。「、」では切らない (並びの途中で終わるため)。「！」「？」でも切らない (作品名の中に
+ * よくあり、名前の途中で終わるため。抜粋のプロンプトは「！」を書かせない)。
+ * 上限を伝えて書き直させる方法は取らない (LLM の呼び出しが増え、また字数を数え違えるおそれがある)。
  * 二重引用符 (半角の " と全角の “ ”) はかぎ括弧に置き換える (表記の規則。プロンプトでも禁じているが、Gemini が “港町レトロ” と
  * 書いた。frontmatter のエスケープは serializeFrontmatter が行う)。対にならない二重引用符は消す。
  * 一重引用符 (' ‘ ’) は名前のアポストロフィのことがあるので触らない
@@ -105,8 +121,8 @@ export function normalizeExcerpt(text: string, maxLength: number): string {
   const chars = Array.from(oneLine);
   if (chars.length <= maxLength) return oneLine;
   const head = chars.slice(0, maxLength);
-  const lastStop = head.lastIndexOf('。');
-  if (lastStop + 1 >= maxLength * SENTENCE_CUT_MIN_RATIO) return head.slice(0, lastStop + 1).join('');
+  const stop = lastSentenceEnd(head);
+  if (stop !== -1) return head.slice(0, stop + 1).join('');
   return `${chars.slice(0, maxLength - 1).join('').trimEnd()}…`;
 }
 

@@ -25,6 +25,7 @@ const CONFIG: GoodsListConfig = {
   table_row: '| {{name}} | {{price}} | {{sales}} |',
   sales_labels: { store: '店舗', store_and_online: '店舗・オンライン', store_only: '店舗限定' },
   online_only_note: 'このほか、オンライン限定のグッズも販売される。',
+  online_only_note_ended: 'ONLINE ONLY (ended)',
   item_heading: '### {{name}}{{#if price}} {{price}}{{/if}}',
   item_sales_line: '販売：{{sales}}',
   other_images_heading: '### その他参考画像',
@@ -159,6 +160,14 @@ describe('renderGoodsList (品目ごとの画像があるとき、2026-10-13)', 
     ]);
   });
 
+  it('終わったイベントは、オンライン限定の 1 文に online_only_note_ended を使う', () => {
+    const details = [goods('缶バッジ', null, 'store'), goods('Tシャツ', null, 'online_only')];
+    const ended = renderGoodsList(['缶バッジ'], details, CONFIG, [], '', true).split('\n');
+    expect(ended.at(-1)).toBe(CONFIG.online_only_note_ended);
+    expect(ended).not.toContain(CONFIG.online_only_note);
+    expect(renderGoodsList(['缶バッジ'], details, CONFIG).split('\n').at(-1)).toBe(CONFIG.online_only_note);
+  });
+
   it('品目ごとの画像が 1 枚も無ければ、これまでどおりの箇条書き・表 (後ろの画像は使わない)', () => {
     expect(renderGoodsList(['缶バッジ'], [], CONFIG, [''], IMG(9))).toBe(['### グッズ一覧', '', '- 缶バッジ'].join('\n'));
   });
@@ -210,5 +219,13 @@ describe('loadGoodsListConfig', () => {
     fs.writeFileSync(path.join(dir, '04-goods.yaml'), 'section:\n  id: goods\n');
 
     expect(() => loadGoodsListConfig(dir)).toThrow(/sync:templates/);
+  });
+
+  it('online_only_note_ended が無ければ、名前を挙げて同期を促す', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goods-list-'));
+    const { online_only_note_ended: _omit, ...rest } = CONFIG;
+    fs.writeFileSync(path.join(dir, '04-goods.yaml'), JSON.stringify({ goods_list: rest }));
+
+    expect(() => loadGoodsListConfig(dir)).toThrow(/online_only_note_ended[\s\S]*sync:templates/);
   });
 });

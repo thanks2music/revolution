@@ -17,6 +17,9 @@ const ENTRIES: Record<string, { slug: string; aliases: string[] }> = {
   作品G: { slug: 'grand-work-dreaming', aliases: ['grand-work', 'work-dreaming'] },
   // 短い別名を持つ作品
   作品S: { slug: 'short-alias-work', aliases: ['86'] },
+  // 続編の作品 (辞書の slug の末尾に期の番号がある)
+  作品C2: { slug: 'work-c-season-2', aliases: [] },
+  作品D2: { slug: 'work-d-2', aliases: [] },
 };
 
 const dictionary: TitleDictionary = {
@@ -250,5 +253,55 @@ describe('alignEventDataSlugs: event_slug の差し替え', () => {
     });
     expect(result.eventData).not.toHaveProperty('event_slug');
     expect(result.eventData.title_slugs).toEqual(['work-a']);
+  });
+});
+
+/**
+ * LLM が作品の slug を期の番号なしで書き (`work-c`)、event_slug にその後ろへ番号を書いた (`work-c-2-cafe`) とき、
+ * 辞書の slug (`work-c-season-2`) に差し替えると番号が重なる (`work-c-season-2-2-cafe`、2026-12 の実例)
+ */
+describe('alignEventDataSlugs: 差し替えた後の期の番号の重なり', () => {
+  const sequel = (eventSlug: string, title = '作品C2', titleSlug = 'work-c') =>
+    alignEventDataSlugs({
+      eventData: eventData({ title_slugs: [titleSlug], event_slug: eventSlug }),
+      works: [{ title, is_primary: true }],
+      workSlug: 'work-c-season-2',
+      dictionary,
+    });
+
+  it('差し替えた辞書の slug の末尾と同じ番号が直後に続けば、その区切りを除く', () => {
+    const result = sequel('work-c-2-cafe-2026');
+    expect(result.eventData.title_slugs).toEqual(['work-c-season-2']);
+    expect(result.eventData.event_slug).toBe('work-c-season-2-cafe-2026');
+  });
+
+  it('辞書の slug の末尾が -N の形で、直後が season-N の形でも除く', () => {
+    expect(sequel('work-d-season-2-cafe', '作品D2', 'work-d').eventData.event_slug).toBe('work-d-2-cafe');
+  });
+
+  it('直後の番号が違えば残す (期の番号ではない)', () => {
+    expect(sequel('work-c-3-cafe').eventData.event_slug).toBe('work-c-season-2-3-cafe');
+    // 番号の一部分だけが同じ区切りも残す
+    expect(sequel('work-c-20-cafe').eventData.event_slug).toBe('work-c-season-2-20-cafe');
+  });
+
+  it('直後の番号の区切りがそれ自体で差し替えの対象なら、重なりでなくても差し替える', () => {
+    // 数字だけの綴り (LLM が書いた作品の slug) が、別の作品の綴りの直後に続く 2 作品のコラボ
+    const result = alignEventDataSlugs({
+      eventData: eventData({ title_slugs: ['alias-a', '86'], event_slug: 'alias-a-86-cafe' }),
+      works: [
+        { title: '作品A', is_primary: true },
+        { title: '作品S', is_primary: false },
+      ],
+      workSlug: 'work-a',
+      dictionary,
+    });
+    expect(result.eventData.event_slug).toBe('work-a-short-alias-work-cafe');
+  });
+
+  it('差し替えが無ければ変えない (辞書の slug の後ろの番号は、LLM が書いたまま)', () => {
+    const result = sequel('work-c-season-2-2-cafe', '作品C2', 'work-c-season-2');
+    expect(result.eventData.event_slug).toBe('work-c-season-2-2-cafe');
+    expect(result.changes).toEqual([]);
   });
 });
