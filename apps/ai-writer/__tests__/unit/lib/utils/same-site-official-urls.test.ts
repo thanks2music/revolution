@@ -1,4 +1,10 @@
-import { isChildPage, isSiblingPage, sameSiteOfficialUrls, venuePageUrls } from '@/lib/utils/same-site-official-urls';
+import {
+  isChildPage,
+  isSiblingPage,
+  isUnderSiblingPage,
+  sameSiteOfficialUrls,
+  venuePageUrls,
+} from '@/lib/utils/same-site-official-urls';
 
 /**
  * Layer 1: 記事選別の公式 URL のうち、トップと同じサイトのページ (会場の案内ページ) を選ぶ。
@@ -134,6 +140,13 @@ describe('isSiblingPage', () => {
     expect(isSiblingPage(top, 'https://other.example.org/collabo/work-a-sea')).toBe(false);
   });
 
+  it('トップが top.html・home.html なら、index.html と同じくそのフォルダを置き場所にする', () => {
+    const top = 'https://example.com/abc/top.html';
+    expect(isSiblingPage(top, 'https://example.com/abc/special.html')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/abc/special.html')).toBe(true);
+    expect(isSiblingPage('https://example.com/cafe/abc/home.html', 'https://example.com/cafe/def/')).toBe(true);
+  });
+
   it('トップが index.html なら、その置き場所のフォルダで比べる', () => {
     const top = 'https://example.com/collabo/work-a3/index.html';
     expect(isSiblingPage(top, 'https://example.com/collabo/work-b/')).toBe(true);
@@ -152,6 +165,19 @@ describe('isSiblingPage', () => {
     expect(isSiblingPage('https://example.com/cafe', 'https://example.com/menu')).toBe(false);
     expect(isSiblingPage('https://example.com/?p=123', 'https://example.com/menu')).toBe(false);
     expect(isSiblingPage('https://example.com/event?id=1', 'https://example.com/other')).toBe(false);
+    expect(isSiblingPage('https://example.com/event/detail.php?id=12', 'https://example.com/event/goods_list.php')).toBe(false);
+  });
+});
+
+describe('isUnderSiblingPage', () => {
+  it('並びのページの下のページだけを true にする (並びのページ自身は含めない)', () => {
+    const top = 'https://www.example.com/collabo/work-a3';
+    expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-a-sea/item')).toBe(true);
+    expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-b/index.html')).toBe(true);
+    expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-a-sea')).toBe(false);
+    expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-a3-menu/')).toBe(false);
+    expect(isUnderSiblingPage(top, 'https://www.example.com/collabo/work-a3/menu')).toBe(false);
+    expect(isUnderSiblingPage(top, 'https://www.example.com/shop/store-1/item')).toBe(false);
   });
 });
 

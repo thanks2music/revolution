@@ -43,8 +43,8 @@ export function sameSiteOfficialUrls(primaryUrl: string, officialUrls: readonly 
   return result;
 }
 
-/** 親のフォルダを置き場所とみなすファイル名 (`index.html` など) */
-const INDEX_FILE = /^(?:index|default)\.[a-z0-9]+$/i;
+/** 親のフォルダを置き場所とみなすファイル名 (`index.html`・`top.html` など、フォルダの入口のファイル) */
+const INDEX_FILE = /^(?:index|default|top|home)\.[a-z0-9]+$/i;
 
 /**
  * トップの URL の置き場所 (末尾が `/` のパス)。最後の区切りが `index.html` のようなファイルなら、その親。
@@ -100,14 +100,29 @@ const parentFolderOf = (pathname: string): string => {
  * URL だけでは別のイベントと見分けられない (`isChildPage` と同じ割り切り。記事選別が返せば会場のページとして読む)
  */
 export function isSiblingPage(primaryUrl: string, url: string): boolean {
+  return siblingFolderRest(primaryUrl, url) !== null;
+}
+
+/**
+ * 並びのページの下のページか (`/collabo/a-cafe` に対する `/collabo/a-cafe-umi/menu`)。並びのページ自身
+ * (`/collabo/a-cafe-umi`・`/lp/a-cafe-menu`) は含めない。別のイベントの下層ページなので、キーワードの判定にも使わない
+ */
+export function isUnderSiblingPage(primaryUrl: string, url: string): boolean {
+  return siblingFolderRest(primaryUrl, url)?.includes('/') ?? false;
+}
+
+/** 並びのページなら、トップの親のフォルダから先のパス (末尾の `/` を除く)。並びでなければ null */
+function siblingFolderRest(primaryUrl: string, url: string): string | null {
   const host = hostOf(primaryUrl);
-  if (!host || hostOf(url) !== host || isChildPage(primaryUrl, url)) return false;
-  const top = new URL(primaryUrl).pathname;
+  if (!host || hostOf(url) !== host || isChildPage(primaryUrl, url)) return null;
+  const top = new URL(primaryUrl);
+  // クエリで区別されるトップ (`/event/detail.php?id=1`) は、同じフォルダにそのイベントのページも並ぶので比べない (isChildPage と同じ)
+  if (top.search) return null;
   const path = withSlash(new URL(url).pathname);
-  const dir = directoryOf(top);
+  const dir = directoryOf(top.pathname);
   const folder = parentFolderOf(dir);
-  if (!folder || folder === '/' || path === withSlash(top) || path === dir) return false;
-  return path.startsWith(folder);
+  if (!folder || folder === '/' || path === withSlash(top.pathname) || path === dir || !path.startsWith(folder)) return null;
+  return path.slice(folder.length).replace(/\/+$/, '');
 }
 
 /**

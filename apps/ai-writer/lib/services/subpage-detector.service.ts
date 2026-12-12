@@ -26,7 +26,7 @@ import { createAiProvider } from '@/lib/ai/factory/ai-factory';
 import type { AiProvider } from '@/lib/ai/providers/ai-provider.interface';
 import { SubpageDetectionResponseSchema } from '@revolution/schemas/subpage-detection-response';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
-import { isSiblingPage } from '@/lib/utils/same-site-official-urls';
+import { isSiblingPage, isUnderSiblingPage } from '@/lib/utils/same-site-official-urls';
 
 /** 応答の形。provider に渡して答えの形を縛る (omt #409) */
 const SUBPAGE_DETECTION_RESPONSE_SCHEMA = zodToOpenAiSchema(
@@ -81,14 +81,16 @@ export class SubpageDetectorService {
     const baseUrl = new URL(topPageUrl).origin;
 
     // リンクを正規化（絶対URLに変換）
-    const normalizedLinks = this.normalizeLinks(pageLinks, baseUrl);
-    // AI に URL だけで選ばせる時は、トップと同じフォルダに並ぶ別のページ (とその下) を渡さない。
-    // 同じサイトの別のイベントのページで、URL が似ているとメニューのページとして選ばれる (別の会場・期間の企画のメニューを読んだ)。
-    // 店舗ごとの URL パターンとキーワードの判定には、これまでどおり全部のリンクを使う (名前に menu などを持つ並びのページは、
-    // このイベントの下層ページのことが多いため)
-    const siblings = normalizedLinks.filter((link) => isSiblingPage(topPageUrl, link));
-    const aiLinks = normalizedLinks.filter((link) => !siblings.includes(link));
-    if (siblings.length > 0) console.log('[SubpageDetector] AI に渡さない、トップと同じフォルダの別のページ:', siblings);
+    // トップと同じフォルダに並ぶ別のページは、同じサイトの別のイベントのページのことが多い
+    // (URL が似ていると、AI が別の会場・期間の企画のページをメニューのページとして選んだ)。
+    // 並びのページの下のページ (別のイベントの下層ページ) は、どの判定にも使わない。
+    // 並びのページ自身は AI にだけ渡さない。名前に menu などを持つ並び (`/lp/a-cafe-menu`) は、このイベントの下層ページのことが多いので、
+    // 店舗ごとの URL パターンとキーワードの判定には使う
+    const allLinks = this.normalizeLinks(pageLinks, baseUrl);
+    const normalizedLinks = allLinks.filter((link) => !isUnderSiblingPage(topPageUrl, link));
+    const aiLinks = normalizedLinks.filter((link) => !isSiblingPage(topPageUrl, link));
+    const skipped = allLinks.filter((link) => !aiLinks.includes(link));
+    if (skipped.length > 0) console.log('[SubpageDetector] AI に渡さない、トップと同じフォルダの別のページ:', skipped);
 
     // 結果を初期化
     const result: SubpageDetectionResult = {

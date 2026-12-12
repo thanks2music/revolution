@@ -66,9 +66,9 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
       loadStoreUrlPatterns: async () => ({
         stores: {},
         default_patterns: {
-          menu: { keywords: ['menu'] },
-          novelty: { keywords: ['novelty'] },
-          goods: { keywords: ['goods'] },
+          menu: { keywords: ['menu', 'food'] },
+          novelty: { keywords: ['novelty', 'campaign'] },
+          goods: { keywords: ['goods', 'item'] },
         },
         ai_fallback: { enabled: true, prompt_template: '{category}\n{url_list}' },
       }),
@@ -102,6 +102,14 @@ describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () =
     await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a-sea']);
 
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('並びのページの下のページは、キーワードに当たっても使わない', async () => {
+    const { service } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a-sea/item']);
+
+    expect(result.categoryUrls.goods ?? []).toEqual([]);
   });
 
   it('キーワードの判定には並びのページも使う', async () => {
