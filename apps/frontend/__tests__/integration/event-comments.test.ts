@@ -28,6 +28,22 @@ import {
   EVENT_COMMENT_REPORT_REASONS,
 } from '@revolution/schemas/event-comment';
 
+// 読み取りの層 (lib/event/comments.ts) は、書いた人の画像の URL を作るため lib/env.ts を読む。
+// CI には .env.local が無いので、ローカルの Supabase の値に差し替える (手元でも本物の環境を読まない)
+jest.mock('@/lib/env', () => {
+  const local = jest
+    .requireActual<typeof import('@/test-support/local-supabase')>('@/test-support/local-supabase')
+    .getLocalSupabaseEnv();
+  return {
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: local.url,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: local.publishableKey,
+      SUPABASE_SECRET_KEY: local.secretKey,
+      REVIEW_PUBLIC_MEDIA_BASE_URL: 'https://img.example.test/',
+    },
+  };
+});
+
 /**
  * 企画のコメント (migration 0037)。本物の Postgres に対して、公開サイトのサーバーと同じく service role で関数を呼ぶ。
  * 読み取りの関数は anon でも呼ぶ (企画のページは ISR で、公開のクライアントで読むため)。
