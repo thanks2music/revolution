@@ -176,8 +176,14 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     newOnes.every(comment => goneIds.has(comment.id)) &&
     hiddenOwn.length === 0;
 
-  function threadGone(id: number) {
-    setGoneIds(current => (current.has(id) ? current : new Set(current).add(id)));
+  function threadGoneChange(id: number, gone: boolean) {
+    setGoneIds(current => {
+      if (current.has(id) === gone) return current;
+      const next = new Set(current);
+      if (gone) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   return (
@@ -250,13 +256,13 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         ))}
         {/* この画面で書いた物は読み直しで作り直さない (返信の state はここにしか無い) */}
         {newOnes.map(comment => (
-          <CommentThread key={comment.id} comment={comment} onGone={threadGone} />
+          <CommentThread key={comment.id} comment={comment} onGoneChange={threadGoneChange} />
         ))}
         {comments.map(comment => (
           <CommentThread
             key={`${generation}:${comment.id}`}
             comment={comment}
-            onGone={threadGone}
+            onGoneChange={threadGoneChange}
             onRemoved={removedFromList}
           />
         ))}
@@ -337,12 +343,12 @@ function ComposerArea(props: { onSubmit: (body: string) => Promise<ComposerResul
 /** コメント 1 件と、その返信・返信の欄・「返信をすべて見る」 */
 function CommentThread({
   comment,
-  onGone,
+  onGoneChange,
   onRemoved,
 }: {
   comment: EventComment;
-  /** 何も出さなくなった時 (最初からそうだった時を含む) */
-  onGone: (id: number) => void;
+  /** 何も出さないか (マウントした時と、変わった時に知らせる。読み直しで返信付きで戻ることもある) */
+  onGoneChange: (id: number, gone: boolean) => void;
   /** サーバーの一覧から読んだコメントで、消した結果、一覧から外れた時 */
   onRemoved?: () => void;
 }) {
@@ -376,15 +382,15 @@ function CommentThread({
   // サーバーの一覧からも外れるので、一覧の側に知らせる (1 回だけ)
   const gone = (deleted || hiddenForOthers) && !hasReplies;
   const goneAtFirst = useRef(gone);
-  const notifyGone = useEffectEvent(() => {
-    onGone(comment.id);
-    if (!goneAtFirst.current) {
+  const notifyGone = useEffectEvent((isGone: boolean) => {
+    onGoneChange(comment.id, isGone);
+    if (isGone && !goneAtFirst.current) {
       goneAtFirst.current = true;
       onRemoved?.();
     }
   });
   useEffect(() => {
-    if (gone) notifyGone();
+    notifyGone(gone);
   }, [gone]);
   if (gone) return null;
 
