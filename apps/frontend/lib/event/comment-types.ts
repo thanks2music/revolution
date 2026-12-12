@@ -1,14 +1,16 @@
+import type { AvatarView } from '@revolution/reviews/avatar/view';
+
 /**
  * 企画のコメントの、画面に渡す形 (`lib/event/comments.ts` が関数の返り値から作る)。
  * ブラウザの部品と Server Action の両方が読むので、server-only のファイルから分けてある
  */
 
-/** 書いた人。退会した会員は name・username・avatarKey が null (画面では「退会済みユーザー」) */
+/** 書いた人。退会した会員は name・username・avatar が null (画面では「退会済みユーザー」) */
 export type EventCommentAuthor = {
   name: string | null;
   username: string | null;
-  /** 公開中のプロフィール画像のキー。無ければ null */
-  avatarKey: string | null;
+  /** 公開中のプロフィール画像 (配信側の URL。サーバーで作る)。無ければ null */
+  avatar: AvatarView | null;
   /** プロフィールのページがある (口コミを公開している)。名前をリンクにするかに使う */
   hasPublicProfile: boolean;
 };

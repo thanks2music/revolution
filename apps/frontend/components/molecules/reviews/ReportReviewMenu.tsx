@@ -15,7 +15,6 @@ import { useState } from 'react';
 
 import { reportProfileImage, reportReview } from '@/actions/review-report';
 import { Avatar } from '@/components/molecules/profile/Avatar';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,8 +32,8 @@ import {
 } from '@revolution/schemas/review-constants';
 
 import { useCanReport } from './HelpfulButton';
+import { ReportReasonDialog } from './ReportReasonDialog';
 
-type Step = 'choose' | 'sending' | 'done';
 type Target = 'review' | 'image';
 
 /** 通報の対象ごとの文と理由 (口コミは 8 つ、プロフィール画像は 5 つ。Figma ⑧ `217:387`) */
@@ -97,16 +96,20 @@ export function ReportReviewMenu({
       </DropdownMenu>
 
       {/* 対象ごとに別の部品にする (送っている間に別の対象を開いても、結果は送った方の画面に残る) */}
-      <ReportDialog
-        target="review"
-        reviewId={reviewId}
+      <ReportReasonDialog
+        title={TARGETS.review.title}
+        reasons={TARGETS.review.reasons}
+        done={TARGETS.review.done}
+        send={reason => TARGETS.review.send(reviewId, reason)}
         open={open === 'review'}
         onOpenChange={next => setOpen(next ? 'review' : null)}
       />
       {authorAvatar && (
-        <ReportDialog
-          target="image"
-          reviewId={reviewId}
+        <ReportReasonDialog
+          title={TARGETS.image.title}
+          reasons={TARGETS.image.reasons}
+          done={TARGETS.image.done}
+          send={reason => TARGETS.image.send(reviewId, reason)}
           open={open === 'image'}
           onOpenChange={next => setOpen(next ? 'image' : null)}
           subject={
@@ -118,116 +121,5 @@ export function ReportReviewMenu({
         />
       )}
     </>
-  );
-}
-
-/**
- * 1 つの対象の通報の画面。受け付けた後に開き直したら、受け付けた知らせのまま見せる (同じ人の通報はまとめられる)
- */
-function ReportDialog({
-  target,
-  reviewId,
-  open,
-  onOpenChange,
-  subject,
-}: {
-  target: Target;
-  reviewId: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** 何を通報するか (画像なら投稿者の画像と名前) */
-  subject?: React.ReactNode;
-}) {
-  const copy = TARGETS[target];
-  const [reason, setReason] = useState<string | null>(null);
-  const [step, setStep] = useState<Step>('choose');
-  const [error, setError] = useState<string | null>(null);
-
-  // 閉じる時に選び直せる形へ戻す (受け付けた後と、送っている途中は、そのままにして結果を残す)
-  function handleOpenChange(next: boolean) {
-    if (!next) {
-      setError(null);
-      if (step === 'choose') setReason(null);
-    }
-    onOpenChange(next);
-  }
-
-  async function submit() {
-    if (!reason) return;
-    setStep('sending');
-    setError(null);
-    try {
-      const result = await copy.send(reviewId, reason);
-      if (result.ok) {
-        setStep('done');
-      } else {
-        setStep('choose');
-        setError(result.error);
-      }
-    } catch {
-      setStep('choose');
-      setError('送れませんでした。通信を確かめて、もう一度お試しください');
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        data-testid="report-dialog"
-        className="top-auto bottom-0 left-0 max-w-none translate-x-0 translate-y-0 gap-0 rounded-b-none bg-white px-4 pt-5 pb-6 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:px-6"
-      >
-        {step === 'done' ? (
-          <div className="flex flex-col gap-2 pr-6">
-            <DialogTitle className="text-[15px] font-bold text-ink-strong">
-              受け付けました
-            </DialogTitle>
-            <DialogDescription className="text-[13px] leading-relaxed text-ink-body">
-              {copy.done}
-            </DialogDescription>
-          </div>
-        ) : (
-          <>
-            <DialogTitle className="pr-6 text-[15px] font-bold text-ink-strong">
-              {copy.title}
-            </DialogTitle>
-            {subject}
-            <DialogDescription className="mt-2 text-xs text-ink-muted">
-              当てはまる理由を 1 つ選んでください
-            </DialogDescription>
-            <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="通報の理由">
-              {copy.reasons.map(({ code, label }) => (
-                <button
-                  key={code}
-                  type="button"
-                  role="radio"
-                  aria-checked={reason === code}
-                  onClick={() => setReason(code)}
-                  className={`rounded-full border px-3.5 py-2 text-[13px] transition-colors ${
-                    reason === code
-                      ? 'border-primary-strong bg-primary-50 font-bold text-primary-strong'
-                      : 'border-(--line-strong) bg-white text-ink-body'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {error && (
-              <p role="alert" className="mt-3 text-xs text-status-cancelled">
-                {error}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={!reason || step === 'sending'}
-              onClick={submit}
-              className="mt-5 w-full rounded-xl bg-primary-strong py-3 text-sm font-bold text-white hover:bg-primary-strong-hover disabled:opacity-45"
-            >
-              {step === 'sending' ? '送っています…' : '通報する'}
-            </button>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -4,6 +4,7 @@
  * middleware が「認証済み + onboarding 完了」を保証する到達点。M3 で M2 の最小版を
  * 発展させ、以下を提供する:
  *   - 自分の口コミ (状態・理由・編集と削除の入口。S4 #162、`lib/reviews/own-reviews.ts`)
+ *   - 自分のコメント (企画のコメント。非表示の印・編集と削除。`lib/event/comments.ts`)
  *   - いいねした記事一覧 (getFavorites + resolveArticleByKey で記事カード表示)
  *   - プロフィール (画像・表示名・@ID。編集は /mypage/profile、#171)
  *   - アカウント管理 (メール / パスワード / ログアウト)
@@ -30,6 +31,9 @@ import { resolveArticleByKey } from '@/lib/mdx/article-url';
 import { hasEmail, hasGoogle } from '@/lib/auth/provider';
 import type { ArticleIndexItem } from '@/lib/mdx/article-types';
 import { OwnReviewList } from '@/components/molecules/reviews/OwnReviewList';
+import { MyEventComments } from '@/components/molecules/event/comments/MyEventComments';
+import { fetchMyEventComments } from '@/lib/event/comments';
+import type { MyEventCommentPage } from '@/lib/event/comment-types';
 import { listOwnReviews, type OwnReviewListItem } from '@/lib/reviews/own-reviews';
 import { getReviewPhotoStorage } from '@revolution/reviews/photos/storage';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -64,9 +68,10 @@ export default async function MyPage() {
         .maybeSingle()
     : { data: null };
 
-  // 自分の口コミ・いいね一覧・プロフィール画像は互いに依存しないので、並べて引く
-  const [ownReviews, favoritesResult, avatar] = await Promise.all([
+  // 自分の口コミ・自分のコメント・いいね一覧・プロフィール画像は互いに依存しないので、並べて引く
+  const [ownReviews, ownComments, favoritesResult, avatar] = await Promise.all([
     profile ? loadOwnReviews(profile.id as string) : Promise.resolve([]),
+    profile ? loadOwnComments(profile.id as string) : Promise.resolve('unavailable' as const),
     getFavorites(),
     profile ? loadOwnAvatarState(profile.id as string) : Promise.resolve(null),
   ]);
@@ -91,7 +96,7 @@ export default async function MyPage() {
       <section className="w-main mx-auto py-12 md:py-20">
         <SectionHeader
           title="マイページ"
-          subtitle="自分の口コミ・いいねした記事・プロフィールを確認できます。"
+          subtitle="自分の口コミ・コメント・いいねした記事・プロフィールを確認できます。"
         />
 
         {/* プロフィール (Figma #12 の上。画像は公開の時だけ、それ以外は頭文字。#171) */}
@@ -136,7 +141,10 @@ export default async function MyPage() {
         {/* 鍵の無い環境 (Preview など) では、欄そのものを出さない */}
         {ownReviews !== 'unavailable' && (
           <div className="mt-12">
-            <h2 id="own-reviews" className="font-display scroll-mt-6 text-xl text-ink-strong md:text-2xl">
+            <h2
+              id="own-reviews"
+              className="font-display scroll-mt-6 text-xl text-ink-strong md:text-2xl"
+            >
               自分の口コミ
               {ownReviews && (
                 <span className="font-numeric ml-2 text-sm text-ink-muted tabular-nums">
@@ -150,6 +158,24 @@ export default async function MyPage() {
               <p className="mt-6 text-sm text-ink-muted">
                 口コミを読み込めませんでした。時間をおいて、ページを読み込み直してください。
               </p>
+            )}
+          </div>
+        )}
+
+        {/* 自分のコメント (Figma `333:1565`)。鍵の無い環境では欄を出さない */}
+        {ownComments !== 'unavailable' && (
+          <div className="mt-12">
+            {ownComments ? (
+              <MyEventComments initial={ownComments} />
+            ) : (
+              <>
+                <h2 id="own-comments" className="font-display text-xl text-ink-strong md:text-2xl">
+                  自分のコメント
+                </h2>
+                <p className="mt-6 text-sm text-ink-muted">
+                  コメントを読み込めませんでした。時間をおいて、ページを読み込み直してください。
+                </p>
+              </>
             )}
           </div>
         )}
@@ -221,6 +247,23 @@ async function loadOwnReviews(
     return await listOwnReviews(admin, profileId, getReviewPhotoStorage());
   } catch (error) {
     Sentry.captureException(error, { tags: { page: 'mypage' } });
+    return null;
+  }
+}
+
+/**
+ * 会員の企画のコメント (最初の 10 件)。非表示の物も本人には見せるので、サーバーが service role で読む。
+ * 読めない時は null、鍵の無い環境では 'unavailable' (口コミと同じ扱い)
+ */
+async function loadOwnComments(
+  profileId: string
+): Promise<MyEventCommentPage | null | 'unavailable'> {
+  try {
+    const admin = createAdminClient();
+    if (!admin) return 'unavailable';
+    return await fetchMyEventComments(admin, profileId);
+  } catch (error) {
+    Sentry.captureException(error, { tags: { page: 'mypage', part: 'comments' } });
     return null;
   }
 }
