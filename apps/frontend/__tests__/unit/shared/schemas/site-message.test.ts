@@ -32,7 +32,12 @@ describe('お問い合わせの入力', () => {
   });
 
   it('URL は http(s) だけを受ける', () => {
-    for (const url of ['javascript:alert(1)', 'ftp://example.com/a', 'example.com']) {
+    for (const url of [
+      'javascript:alert(1)',
+      'ftp://example.com/a',
+      'example.com',
+      'https:example.com',
+    ]) {
       const result = ContactMessageSchema.safeParse({ ...valid, url });
       expect(fieldErrorsOf(result.error!)).toEqual({ url: SITE_MESSAGE_ERRORS.url });
     }

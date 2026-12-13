@@ -159,10 +159,20 @@ describe('submitContactMessage', () => {
     expect(mockAfterCallbacks).toEqual([]);
   });
 
-  it('DB の失敗は送信の失敗にして Sentry に送る', async () => {
-    mockRpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
+  it('DB の失敗は送信の失敗にして、行の中身 (details) を除いて Sentry に送る', async () => {
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: '23514',
+        message: 'violates check constraint',
+        details: 'Failing row contains (secret@example.com)',
+      },
+    });
     expect(await submitContactMessage(form(contact))).toMatchObject({ ok: false });
-    expect(Sentry.captureException).toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+    const sent = jest.mocked(Sentry.captureException).mock.calls[0][0] as Error;
+    expect(sent.message).toBe('submit_site_message failed: 23514 violates check constraint');
+    expect(JSON.stringify(sent)).not.toContain('secret@example.com');
   });
 
   it('ハッシュの鍵が無ければ保存しない', async () => {

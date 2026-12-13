@@ -35,11 +35,15 @@ const email = z
   .max(SITE_MESSAGE_EMAIL_MAX_CHARS, SITE_MESSAGE_ERRORS.email)
   .pipe(z.email(SITE_MESSAGE_ERRORS.email));
 
-/** http(s) の URL だけを受ける (`javascript:` などを通さない) */
+/**
+ * http(s) の URL だけを受ける (`javascript:` などを通さない)。
+ * `https:example.com` のように `//` の無い形は z.url が通すが DB の CHECK (`^https?://`) が断るので、ここでも断る
+ */
 const webUrl = z
   .string()
   .trim()
   .max(SITE_MESSAGE_URL_MAX_CHARS, SITE_MESSAGE_ERRORS.url)
+  .regex(/^https?:\/\//i, SITE_MESSAGE_ERRORS.url)
   .pipe(z.url({ protocol: /^https?$/, error: SITE_MESSAGE_ERRORS.url }));
 
 // ブラウザは FormData の改行を CRLF にして送る。入力欄 (maxLength) は改行を 1 字と数えるので、LF にそろえてから数える

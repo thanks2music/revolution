@@ -132,7 +132,8 @@ async function submit<T extends ContactMessage | FeedbackMessage>(
       p_user_agent: userAgent,
       p_ip_hash: hashSender(ip, hashKey),
     });
-    if (error) throw error;
+    // PostgrestError の details には、CHECK に落ちた行の中身 (メールアドレス・本文) が入るので、Sentry には code と message だけを送る
+    if (error) throw new Error(`submit_site_message failed: ${error.code} ${error.message}`);
     if (data === 'rate_limited') return { ok: false, error: ERRORS.rateLimited };
 
     after(() => {
