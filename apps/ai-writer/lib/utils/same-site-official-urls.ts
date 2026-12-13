@@ -43,8 +43,8 @@ export function sameSiteOfficialUrls(primaryUrl: string, officialUrls: readonly 
   return result;
 }
 
-/** 親のフォルダを置き場所とみなすファイル名 (`index.html` など) */
-const INDEX_FILE = /^(?:index|default)\.[a-z0-9]+$/i;
+/** 親のフォルダを置き場所とみなすファイル名 (`index.html`・`top.html` など、フォルダの入口のファイル) */
+const INDEX_FILE = /^(?:index|default|top|home)\.[a-z0-9]+$/i;
 
 /**
  * トップの URL の置き場所 (末尾が `/` のパス)。最後の区切りが `index.html` のようなファイルなら、その親。
@@ -84,6 +84,43 @@ export function isChildPage(primaryUrl: string, url: string): boolean {
   const dir = directoryOf(top.pathname);
   const path = withSlash(link.pathname);
   return path !== dir && path.startsWith(dir);
+}
+
+/** パスの親のフォルダ (末尾の `/` を除いてから、最後の区切りまで) */
+const parentFolderOf = (pathname: string): string => {
+  const path = pathname.replace(/\/+$/, '');
+  return path.slice(0, path.lastIndexOf('/') + 1);
+};
+
+/**
+ * `url` が、トップと同じサイトで、トップの置き場所 (`directoryOf`) と同じフォルダに並ぶ別のページ (`sibling`) か、
+ * その下のページ (`under-sibling`) か。どちらでもなければ null
+ * (`/collabo/a-cafe` に対する `/collabo/a-cafe-umi` と `/collabo/a-cafe-umi/menu`)。イベントの一覧のフォルダに並ぶ、
+ * 別のイベントのページのことが多い。トップ自身・トップの下のページ (`isChildPage`)・サイトの先頭のフォルダに並ぶページ
+ * (`/menu` など、サイトの節) は含めない。並びのページは、同じイベントの会場別のページ (`/lp/a-cafe-s004`) のこともあるが、
+ * URL だけでは別のイベントと見分けられない (`isChildPage` と同じ割り切り。記事選別が返せば会場のページとして読む)。
+ * 下層ページの検出では、並びのページの下はどの判定にも使わない。並びのページ自身は AI には渡さない
+ * (名前に menu などを持つ並び `/lp/a-cafe-menu` は、このイベントの下層ページのことが多いので、キーワードの判定には使う)
+ */
+export function siblingKind(primaryUrl: string, url: string): 'sibling' | 'under-sibling' | null {
+  const rest = siblingFolderRest(primaryUrl, url);
+  if (rest === null) return null;
+  // 並びのページの下のページ (`/collabo/a-cafe-umi/menu`) は、別のイベントの下層ページ
+  return rest.includes('/') ? 'under-sibling' : 'sibling';
+}
+
+/** 並びのページなら、トップの親のフォルダから先のパス (末尾の `/` を除く)。並びでなければ null */
+function siblingFolderRest(primaryUrl: string, url: string): string | null {
+  const host = hostOf(primaryUrl);
+  if (!host || hostOf(url) !== host || isChildPage(primaryUrl, url)) return null;
+  const top = new URL(primaryUrl);
+  // クエリで区別されるトップ (`/event/detail.php?id=1`) は、同じフォルダにそのイベントのページも並ぶので比べない (isChildPage と同じ)
+  if (top.search) return null;
+  const path = withSlash(new URL(url).pathname);
+  const dir = directoryOf(top.pathname);
+  const folder = parentFolderOf(dir);
+  if (folder.length <= 1 || path === withSlash(top.pathname) || path === dir || !path.startsWith(folder)) return null;
+  return path.slice(folder.length).replace(/\/+$/, '');
 }
 
 /**
