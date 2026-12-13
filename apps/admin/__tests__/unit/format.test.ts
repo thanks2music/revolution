@@ -11,6 +11,7 @@ import {
   headlineOf,
   detailKind,
   historyLine,
+  commentReportReasonsLabel,
   imageReportReasonsLabel,
   reportReasonsLabel,
   queuePosition,
@@ -161,5 +162,16 @@ describe('imageReportReasonsLabel (#172)', () => {
         { code: 'personal_info', count: 1 },
       ])
     ).toBe('宣伝・スパム（2）、個人情報・他人の顔（1）');
+  });
+});
+
+describe('commentReportReasonsLabel', () => {
+  it('コメント向けの言葉で並べる (宣伝・スパムは「企画と無関係」、個人情報は顔を含めない)', () => {
+    expect(
+      commentReportReasonsLabel([
+        { code: 'spam', count: 2 },
+        { code: 'personal_info', count: 1 },
+      ])
+    ).toBe('宣伝・スパム・企画と無関係（2）、個人情報（1）');
   });
 });

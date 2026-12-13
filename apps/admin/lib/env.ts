@@ -22,6 +22,9 @@ export const env = createEnv({
     NEXT_PUBLIC_ADMIN_URL: z.string().url().optional(),
     // 上の帯に出すサイト名 (公開サイトと同じ値)
     NEXT_PUBLIC_SITE_NAME: z.string().optional(),
+    // 公開サイトの URL (公開サイトの NEXT_PUBLIC_SITE_URL と同じ値)。通報されたコメントの企画のページへのリンクに使う。
+    // 無ければリンクを出さない
+    NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
     NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
   },
   runtimeEnv: {
@@ -31,6 +34,7 @@ export const env = createEnv({
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_ADMIN_URL: process.env.NEXT_PUBLIC_ADMIN_URL,
     NEXT_PUBLIC_SITE_NAME: process.env.NEXT_PUBLIC_SITE_NAME,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   },
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,

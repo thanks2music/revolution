@@ -10,6 +10,11 @@ const MESSAGES = {
   // プロフィール画像の通報の処理 (#172)。title は会員の名前
   image_removed: (title: string) => `${title} さんのプロフィール画像を外しました`,
   image_dismissed: (title: string) => `${title} さんのプロフィール画像の通報を問題なしで閉じました`,
+  // 企画のコメントの通報の処理。title は書いた会員の名前
+  comment_hidden: (title: string) => `${title} さんのコメントを非表示にしました`,
+  comment_dismissed: (title: string) => `${title} さんのコメントの通報を問題なしで閉じました`,
+  comment_restored: (title: string) => `${title} さんのコメントを公開に戻しました`,
+  comment_kept_hidden: (title: string) => `${title} さんのコメントを非表示のままにしました`,
 } as const;
 
 export type NoticeKind = keyof typeof MESSAGES;

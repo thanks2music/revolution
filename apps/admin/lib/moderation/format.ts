@@ -1,7 +1,9 @@
 import {
+  EVENT_COMMENT_REPORT_REASON_LABELS,
   PROFILE_IMAGE_REPORT_REASON_LABELS,
   REPORT_REASON_LABELS,
 } from '@revolution/reviews/labels';
+import type { EventCommentReportReason } from '@revolution/schemas/event-comment';
 import type { ReviewQueueItem } from '@revolution/reviews/moderation';
 import {
   REVIEW_REPORT_REASONS,
@@ -236,4 +238,11 @@ export function imageReportReasonsLabel(
   reasons: { code: ProfileImageReportReason; count: number }[]
 ): string {
   return reasonsLabel(reasons, PROFILE_IMAGE_REPORT_REASON_LABELS);
+}
+
+/** 企画のコメントの通報の理由と件数 (Figma ⑪ `373:1592`)。「グッズの譲渡・転売の呼びかけ（1）、宣伝・スパム・企画と無関係（1）」 */
+export function commentReportReasonsLabel(
+  reasons: { code: EventCommentReportReason; count: number }[]
+): string {
+  return reasonsLabel(reasons, EVENT_COMMENT_REPORT_REASON_LABELS);
 }
