@@ -167,11 +167,6 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
     item => item.parentId === null && !listed.has(item.id) && !ctx.isDeleted(item.id)
   );
   const remaining = remainingComments(total, read);
-  // 消した物は、返信が残っていなければ何も出さない。それしか無ければ空の案内を出す
-  const empty =
-    comments.every(comment => ctx.isDeleted(comment.id) && comment.replyCount === 0) &&
-    newOnes.every(comment => ctx.isDeleted(comment.id)) &&
-    hiddenOwn.length === 0;
 
   return (
     <section
@@ -223,14 +218,10 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
         ))}
       </div>
 
-      {empty && !loading && !error && (
-        <div className="rounded-xl bg-bg-tinted px-4 py-5 text-center">
-          <p className="text-sm font-bold text-ink-strong">まだコメントはありません</p>
-          <p className="mt-1 text-[13px] text-ink-muted">最初のコメントを書いてみませんか？</p>
-        </div>
-      )}
-
-      <ul className="flex flex-col gap-5" aria-busy={loading}>
+      {/* 消したコメントは、返信が残っていなければ何も出さない (CommentThread が null を返す)。どの行も出ていない時だけ、
+          空の案内を出す (peer-empty)。返信はスレッドの中にしか無いので、一覧の側で数えずに描いた結果で決める。
+          そのため、この ul の中には行の外の要素や空白の文字を置かないこと */}
+      <ul className="peer flex flex-col gap-5" aria-busy={loading}>
         {hiddenOwn.map(item => (
           <li key={item.id}>
             <HiddenOwnFrame>
@@ -253,6 +244,13 @@ function CommentsSection(props: { initialPage: EventCommentPage | null; classNam
           />
         ))}
       </ul>
+
+      {remaining === 0 && !loading && !error && (
+        <div className="hidden rounded-xl bg-bg-tinted px-4 py-5 text-center peer-empty:block">
+          <p className="text-sm font-bold text-ink-strong">まだコメントはありません</p>
+          <p className="mt-1 text-[13px] text-ink-muted">最初のコメントを書いてみませんか？</p>
+        </div>
+      )}
 
       {error && (
         <div className="flex flex-wrap items-center gap-3">
