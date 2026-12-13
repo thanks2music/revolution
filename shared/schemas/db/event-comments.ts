@@ -109,6 +109,11 @@ export const eventCommentReports = pgTable(
     }),
     /** 未ログインの通報の端末 (cookie の乱数。口コミの通報と同じ cookie) */
     reporterDeviceId: uuid('reporter_device_id'),
+    /**
+     * 通報した時のコメントの本文 (migration 0038)。通報の後も本人は直せるので、BOSS は管理画面でこの本文を見て判断する
+     * (2026-12-14 BOSS 決定)
+     */
+    bodyAtReport: text('body_at_report').notNull(),
     status: text('status').notNull().default('open'),
     handledAt: timestamp('handled_at', { withTimezone: true }),
     /** 処理した BOSS の auth.users の ID */
