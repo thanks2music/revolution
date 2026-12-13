@@ -53,6 +53,8 @@
     "./review-constants": "./review-constants.ts",
     "./site-message": "./site-message.ts",
     "./site-message-constants": "./site-message-constants.ts",
+    "./event-comment": "./event-comment.ts",
+    "./db/event-comments": "./db/event-comments.ts",
     "./alias": "./alias.ts",
     "./review-screening-response": "./review-screening-response.ts",
     "./review-photo": "./review-photo.ts",

@@ -19,6 +19,11 @@ export interface VisionReadCounts {
    * 読み違いのおそれが高いので、名前を挙げて知らせる
    */
   unconfirmedCharacters?: string[];
+  /**
+   * Vision が読んだ名前のうち、辞書の 1 字違いの名前に寄せた組 (`correctNearMissNames`)。寄せた先が正しいかを、
+   * 人が画像と照らして確かめられるように知らせる
+   */
+  correctedCharacters?: Array<{ from: string; to: string }>;
 }
 
 /** 何も使わなかった時の数 */
@@ -46,6 +51,15 @@ export function describeUnconfirmedCharacters(counts: Pick<VisionReadCounts, 'un
   return names.length > 0 ? names.join('、') : undefined;
 }
 
+/** 「元 → 寄せた先、…」(寄せた名前が無ければ undefined)。名前の書き方は `format` で変える (PR 本文はコードの形) */
+export function describeCorrectedCharacters(
+  counts: Pick<VisionReadCounts, 'correctedCharacters'>,
+  format: (name: string) => string = (name) => name
+): string | undefined {
+  const pairs = counts.correctedCharacters ?? [];
+  return pairs.length > 0 ? pairs.map(({ from, to }) => `${format(from)} → ${format(to)}`).join('、') : undefined;
+}
+
 /** PR 本文に出す名前 1 つの長さの上限 (画像から読んだ文字列が長くても本文を埋めないように) */
 const UNCONFIRMED_NAME_MAX = 40;
 
@@ -53,15 +67,22 @@ const UNCONFIRMED_NAME_MAX = 40;
 export function describeVisionReadsForPr(counts: VisionReadCounts | undefined): string {
   if (!counts || !usedVisionReads(counts)) return '';
   // 画像から読んだ名前は、1 つずつコードの形で出す (改行・Markdown の記号・`@` のメンションで本文を崩さないように)
-  const unconfirmed = (counts.unconfirmedCharacters ?? [])
-    .map((name) => `\`${name.replace(/[`\r\n]+/g, ' ').trim().slice(0, UNCONFIRMED_NAME_MAX)}\``)
-    .join('、');
+  const unconfirmed = (counts.unconfirmedCharacters ?? []).map(codeName).join('、');
+  const corrected = describeCorrectedCharacters(counts, codeName);
   return (
     `> 👁️ **画像から読んだ品目があります** (Vision: ${describeVisionReads(counts)})。` +
     '品名・価格・キャラクター名を、公式サイトの画像と照らして確かめてください\n' +
     (unconfirmed
       ? `>\n> ⚠️ **名前の辞書にも公式の文章にも無いキャラクター名**: ${unconfirmed}。読み違いのおそれがあります\n`
       : '') +
+    (corrected
+      ? `>\n> ⚠️ **辞書の 1 字違いの名前に寄せた、画像から読んだキャラクター名**: ${corrected}。寄せた先が別の人物でないかを、画像で確かめてください\n`
+      : '') +
     '\n'
   );
+}
+
+/** 名前 1 つを、PR 本文に出すコードの形にする (長さを切り、改行とバッククォートを空白にする) */
+function codeName(name: string): string {
+  return `\`${name.replace(/[`\r\n]+/g, ' ').trim().slice(0, UNCONFIRMED_NAME_MAX)}\``;
 }

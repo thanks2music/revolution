@@ -99,6 +99,16 @@ describe('cost texts', () => {
     );
   });
 
+  it('adds the names mapped onto a one-character-different dictionary name on their own line', () => {
+    const reads = cost({
+      visionReads: { menu: 0, goods: 0, novelty: 0, characters: 1, correctedCharacters: [{ from: '山川太郎', to: '山田太郎' }] },
+    });
+    expect(visionReadsText(reads)).toBe(
+      '👁️ 画像から読んだ品目 (Vision): キャラクター名 1 人。画像と照らして確かめてください\n' +
+        '⚠️ 辞書の 1 字違いの名前に寄せたキャラクター名: 山川太郎 → 山田太郎',
+    );
+  });
+
   it('lists the alerts: thresholds, warning, failed record, unread alert amounts', () => {
     expect(costAlertLines(cost())).toEqual([]);
     expect(

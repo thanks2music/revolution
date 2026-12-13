@@ -31,12 +31,12 @@ const TEMPLATE = {
   prompts: { write_features: '作品={{作品名}}\n事実=\n{{facts}}\n抽出={{extraction}}\n<pages>{{pages}}</pages>' },
 };
 
-function build(content: string | Error) {
+function build(content: string | Error, template: object = TEMPLATE) {
   const sendMessage = jest.fn(async () => {
     if (content instanceof Error) throw content;
     return { content, model: 'test-model', usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
   });
-  const loader = { loadModularTemplate: jest.fn(async () => TEMPLATE) } as unknown as YamlTemplateLoaderService;
+  const loader = { loadModularTemplate: jest.fn(async () => template) } as unknown as YamlTemplateLoaderService;
   const service = new ArticlePointsGenerationService(loader, { sendMessage } as unknown as AiProvider);
   return { service, sendMessage };
 }
@@ -123,5 +123,43 @@ describe('ArticlePointsGenerationService', () => {
     const { service } = build(new Error('quota'));
 
     await expect(service.generate({ 作品名: null, factLines: [], extraction: EXTRACTION, pages: [] })).rejects.toThrow('quota');
+  });
+});
+
+describe('ArticlePointsGenerationService (終わったイベント)', () => {
+  const NOTE = '\n[ended note] period={{period}} keep={{facts}}';
+  const request = (endedPeriod?: string) => ({
+    作品名: 'ワークA',
+    factLines: ['F1'],
+    extraction: EXTRACTION,
+    pages: [],
+    ...(endedPeriod === undefined ? {} : { endedPeriod }),
+  });
+
+  it('期間だけを埋めた指示を、write_features の後ろ (プロンプトの最後) に足す', async () => {
+    const { service, sendMessage } = build('{"features": ["A"]}', {
+      prompts: { ...TEMPLATE.prompts, ended_event_note: NOTE },
+    });
+    await service.generate(request('P1〜P2'));
+
+    const prompt = (sendMessage.mock.calls[0] as unknown[])[0] as string;
+    expect(prompt.endsWith('\n[ended note] period=P1〜P2 keep={{facts}}')).toBe(true);
+    expect(prompt).toContain('事実=\n- F1');
+  });
+
+  it('終わっていなければ足さない', async () => {
+    const { service, sendMessage } = build('{"features": ["A"]}', {
+      prompts: { ...TEMPLATE.prompts, ended_event_note: NOTE },
+    });
+    await service.generate(request());
+
+    expect((sendMessage.mock.calls[0] as unknown[])[0] as string).not.toContain('[ended note]');
+  });
+
+  it('終わったイベントで指示が無ければ、同期を促して止まる (LLM は呼ばない)', async () => {
+    const { service, sendMessage } = build('{"features": ["A"]}');
+
+    await expect(service.generate(request('P1〜P2'))).rejects.toThrow(/ended_event_note[\s\S]*sync:templates/);
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });

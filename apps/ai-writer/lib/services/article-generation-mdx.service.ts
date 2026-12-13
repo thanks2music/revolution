@@ -32,6 +32,7 @@ import { loadCharacterMaster } from './character-master';
 import {
   addedCharacterNames,
   characterNamesForArticle,
+  correctNearMissNames,
   findUnconfirmedNames,
   normalizeCharacterNames,
   normalizeItemCharacters,
@@ -215,7 +216,7 @@ import {
   type ExcerptRequest,
 } from './excerpt-generation.service';
 import { ArticlePointsGenerationService, ArticlePointsParseError } from './article-points-generation.service';
-import { sameSiteOfficialUrls } from '@/lib/utils/same-site-official-urls';
+import { venuePageUrls } from '@/lib/utils/same-site-official-urls';
 import { isEmptyList } from '@/lib/utils/llm-values';
 import { SubpageExtractionService, type SubpageFacts } from './subpage-extraction.service';
 import { applySupportedAuthors, extractCopyrightNotices } from '@/lib/utils/copyright-notices';
@@ -495,6 +496,8 @@ interface ArticlePointsInput {
   works: string[];
   /** 記事を作った時点で終わっていたイベントか */
   ended: boolean;
+  /** 終わったイベントの、年付きの期間 (タイトルと同じ値)。特徴の指示 (4.5-article-points.yaml の ended_event_note) に入れる */
+  endedPeriod: string | null;
   costTracker: CostTrackerService;
 }
 
@@ -982,11 +985,9 @@ export class ArticleGenerationMdxService {
             selectionResult.primary_official_url,
             officialHtml,
             subpageDetection.categoryUrls,
-            // 記事選別の公式 URL を先に、トップページのリンクを後に (上限は画像の抽出の側で 10 件)
-            sameSiteOfficialUrls(selectionResult.primary_official_url, [
-              ...(selectionResult.official_urls ?? []),
-              ...pageLinks,
-            ]),
+            // 記事選別の公式 URL を先に、トップページのリンクのうちトップの下にあるページを後に
+            // (同じサイトの別のイベントのページを読まないため。上限は画像の抽出の側で 10 件)
+            venuePageUrls(selectionResult.primary_official_url, selectionResult.official_urls, pageLinks),
             officialRawHtml
           );
 
@@ -1125,19 +1126,33 @@ export class ArticleGenerationMdxService {
         const found = characterNamesForArticle(loadCharacterMaster(), resolveCanonicalTitleSlug(workSlug) ?? workSlug, detailedExtraction);
         characterNames = found.names;
         if (found.skipped) console.log(`${ctx} ${found.skipped}`);
-        const normalized = normalizeCharacterNames(detailedExtraction, characterNames);
+        const unconfirmed =
+          visionCharacterNames.length > 0 && judged.visionReads
+            ? findUnconfirmedNames(visionCharacterNames, characterNames, [
+                officialHtml,
+                rawContent,
+                ...(categoryImages?.pages ?? []).map((page) => page.text),
+              ])
+            : [];
+        // 未確認の名前のうち、辞書の 1 字違いの名前に寄せられる物 (Vision の読み違い) は寄せて、寄せた組を PR 本文に出す
+        const corrected = correctNearMissNames(unconfirmed, characterNames);
+        const normalized = normalizeCharacterNames(detailedExtraction, characterNames, corrected);
         detailedExtraction = normalized.extraction;
         for (const { from, to } of normalized.replaced) console.log(`${ctx} 「${from}」→「${to}」(名前の辞書)`);
-        if (visionCharacterNames.length > 0 && judged.visionReads) {
-          const unconfirmed = findUnconfirmedNames(visionCharacterNames, characterNames, [
-            officialHtml,
-            rawContent,
-            ...(categoryImages?.pages ?? []).map((page) => page.text),
-          ]);
-          if (unconfirmed.length > 0) {
-            console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${unconfirmed.join('、')}`);
-            judged.visionReads = { ...judged.visionReads, unconfirmedCharacters: unconfirmed };
-          }
+        const correctedFrom = new Set(corrected.map(({ from }) => from));
+        const remaining = unconfirmed.filter((name) => !correctedFrom.has(name));
+        if (corrected.length > 0) {
+          console.log(`${ctx} ⚠️ Vision が読んだ名前を、辞書の 1 字違いの名前に寄せた: ${corrected.map(({ from, to }) => `${from}→${to}`).join('、')}`);
+        }
+        if (remaining.length > 0) {
+          console.log(`${ctx} ⚠️ 名前の辞書にも公式の文章にも無い、Vision が読んだ名前: ${remaining.join('、')}`);
+        }
+        if (judged.visionReads && (remaining.length > 0 || corrected.length > 0)) {
+          judged.visionReads = {
+            ...judged.visionReads,
+            ...(remaining.length > 0 ? { unconfirmedCharacters: remaining } : {}),
+            ...(corrected.length > 0 ? { correctedCharacters: corrected } : {}),
+          };
         }
       }
 
@@ -1423,6 +1438,8 @@ export class ArticleGenerationMdxService {
 
       // この記事のポイントの書式 (Templates の sections/01b-points.yaml)。タイトル (有料の LLM) より前に読み、Templates が古ければ先に止める
       const pointsFormat = loadPointsFormat();
+      // ノベルティの文のキー (終わったイベントの形を含む) も、タイトルより前に確かめる (本文の後の renderExtractedNames で初めて読むため)
+      loadRendered('03-novelty.yaml', NOVELTY_RENDERED_KEYS);
       // 記事を作った時点で終わっていたイベントか (2026-11-27 BOSS 決定)。公開日・タイトル・この記事のポイント・まとめの見出しが同じ判定を使う。
       // 期間はまとめの表・frontmatter と同じ値 (全会場の和集合)。記事の更新ではタイトルと公開日を変えないので、書き方も変えない
       const runAt = new Date();
@@ -1434,6 +1451,9 @@ export class ArticleGenerationMdxService {
       const endedPeriod = eventEnded
         ? formatPeriod({ start: eventPeriod.event_start_date, end: eventPeriod.event_end_date }, pointsFormat)
         : null;
+      // リード文・本文・ポイントの特徴・抜粋の時制をそろえる。期間が読めない (開始日が無い) 時は、注記を足せる step が無いので
+      // どこも終わった形にしない (リード文だけ過去形になり、本文と食い違うのを防ぐ)
+      const pastTense = endedPeriod !== null;
       if (eventEnded) {
         console.log(`${getStepContext('title-generation', '終わったイベント')} 終了日が実行した日より前のため、終わった形で書く: ${endedPeriod ?? '(期間なし)'}`);
       }
@@ -1599,6 +1619,8 @@ export class ArticleGenerationMdxService {
         グループ区分: detailedExtraction.グループ区分,
         性別: detailedExtraction.性別,
         ゲーム実況: detailedExtraction.ゲーム実況,
+        // 終わったイベントは、ひな型の文面を終わった形に置き換えてから値を埋める (01-lead.yaml の ended_rewrites)
+        ended: pastTense,
       });
 
       console.log('✅ リード文生成完了:', {
@@ -1642,6 +1664,8 @@ export class ArticleGenerationMdxService {
           officialHtml: officialHtml, // detail-extraction step で取得済みのHTMLを再利用
           // 本文の LLM は、この語があるときだけ「描き下ろし」「描き起こし」と書く (4-content.yaml)
           描き下ろし表記,
+          // 終わったイベントは、本文も終わった形で書かせる (4-content.yaml の ended_event_note。タイトルと同じ期間)
+          endedPeriod: endedPeriod ?? undefined,
           categoryImages: categoryImages ? {
             menu: categoryImages.menu,
             novelty: categoryImages.novelty,
@@ -1698,6 +1722,7 @@ export class ArticleGenerationMdxService {
             ? detailedExtraction.works!.map((work) => work.title)
             : [canonicalWorkTitle].filter(Boolean),
         ended: eventEnded,
+        endedPeriod,
         costTracker,
       });
       // メニューの品名が取れないときは、リード文の 2 段落目をキャラクター名を挙げない文にする
@@ -1705,6 +1730,8 @@ export class ArticleGenerationMdxService {
       let leadMdx = leadResult.leadMdx;
       // 置き換えたときの入力。画像を差し込んだ後に、節が消えていたら組み直す (下の image-placeholder-replacement)
       let leadSecondInput: NoNoveltySecondParagraphInput | null = null;
+      // 2 段落目の文面 (01-lead.yaml)。終わったイベントは、値を埋める前の文面を終わった形にする
+      const leadSecondConfig = pastTense ? leadGenerator.rewriteTemplatesForEnded(leadSecondParagraph) : leadSecondParagraph;
       if (noMenuNames && !leadResult.fallbackReason) {
         const input: NoNoveltySecondParagraphInput = {
           templateId: leadResult.usedTemplate,
@@ -1714,7 +1741,7 @@ export class ArticleGenerationMdxService {
           hasNovelty: hasNoveltySection(contentGeneration.content),
           noveltyNames: detailedExtraction.ノベルティ名,
         };
-        const paragraph = buildNoNoveltySecondParagraph(leadSecondParagraph, input);
+        const paragraph = buildNoNoveltySecondParagraph(leadSecondConfig, input);
         const replaced = paragraph === null ? leadMdx : replaceSecondParagraph(leadMdx, paragraph);
         if (replaced !== leadMdx) {
           leadSecondInput = input;
@@ -1927,7 +1954,7 @@ export class ArticleGenerationMdxService {
         const hasGoods = hasGoodsSection(finalContent);
         const hasNovelty = hasNoveltySection(finalContent);
         if (leadSecondInput && (leadSecondInput.hasGoods !== hasGoods || leadSecondInput.hasNovelty !== hasNovelty)) {
-          const rebuilt = buildNoNoveltySecondParagraph(leadSecondParagraph, { ...leadSecondInput, hasGoods, hasNovelty });
+          const rebuilt = buildNoNoveltySecondParagraph(leadSecondConfig, { ...leadSecondInput, hasGoods, hasNovelty });
           if (rebuilt) {
             finalContent = replaceSecondParagraph(finalContent, rebuilt);
             console.log(`${getStepContext('image-placeholder-replacement', 'リード文')} 画像の無い節が消えたため、2 段落目を組み直した: ${rebuilt}`);
@@ -1994,6 +2021,8 @@ export class ArticleGenerationMdxService {
           goodsListConfig,
           goodsItemImages.tags,
           goodsRest.trailing,
+          // 終わったイベントは、オンライン限定の 1 文も終わった形 (04-goods.yaml の online_only_note_ended)
+          pastTense,
         );
         const withGoodsList = insertIntoGoodsSection(finalContent, goodsList);
         if (withGoodsList !== finalContent) {
@@ -2009,6 +2038,7 @@ export class ArticleGenerationMdxService {
           detailedExtraction,
           { itemImages: menuItemImages.tags, trailingImages: menuRest.trailing },
           { itemImages: noveltyItemImages.tags, trailingImages: noveltyRest.trailing },
+          pastTense,
         );
 
         // まとめの表の「開催場所」は、LLM が書いた文ではなく会場の一覧にする (会場のデータがあるときだけ。2026-10-15 BOSS 決定)
@@ -2096,7 +2126,8 @@ export class ArticleGenerationMdxService {
         ];
         for (const target of imageOnlyTargets) {
           if (!target.noNames || !findSection(finalContent, target.heading)) continue;
-          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat);
+          // 終わったイベントは image_only_sentence_ended (終了日が読めなければ LLM の文を残す)
+          const sentence = renderImageOnlySentence(target.config, storeContext.見出し主語, imageOnlyPeriod, pointsFormat, pastTense);
           if (!sentence) continue;
           finalContent = replaceSectionSentence(finalContent, target.heading, sentence);
           console.log(`${getStepContext('text-placeholder-replacement', target.label)} 品名が無いため、導入の文を期間だけの文にした`);
@@ -2544,13 +2575,15 @@ export class ArticleGenerationMdxService {
    */
   /**
    * `menu` / `novelty` の `itemImages[i]` は i 番目の品目の画像 (書き出し済みの MDX)、`trailingImages` は照合できなかった画像。
-   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする
+   * メニューは品目の画像が 1 枚でもあれば品目ごとの見出し、無ければ表にする。
+   * `ended` (記事を作った時点で終わっていたイベント) なら、ノベルティの文は終わった形 (`sentence_ended`) にする
    */
   private renderExtractedNames(
     content: string,
     extraction: ExtractionResult,
     menu: { itemImages: string[]; trailingImages: string },
     novelty: { itemImages: string[]; trailingImages: string },
+    ended: boolean,
   ): string {
     const ctx = getStepContext('text-placeholder-replacement', '名前の差し込み');
     let result = content;
@@ -2576,13 +2609,13 @@ export class ArticleGenerationMdxService {
     }
 
     if (!isEmptyList(extraction.ノベルティ名)) {
-      const rendered = loadRendered<{ sentence: string; item_line: string; other_images_heading: string }>(
+      const rendered = loadRendered<{ sentence: string; sentence_ended: string; item_line: string; other_images_heading: string }>(
         '03-novelty.yaml',
         NOVELTY_RENDERED_KEYS,
       );
       result = replaceNoveltySentence(
         result,
-        fillTemplate(rendered.sentence, {
+        fillTemplate(ended ? rendered.sentence_ended : rendered.sentence, {
           作品名: escapeMdxText(extraction.作品名 ?? ''),
           ノベルティ名: extraction.ノベルティ名!.map(escapeMdxText),
         }),
@@ -2715,6 +2748,8 @@ export class ArticleGenerationMdxService {
             : []),
           ...pages,
         ],
+        // 終わったイベントは、特徴も終わった形で書かせる (事実の行の 1 項目目は schedule_line_ended で、すでにその形)
+        endedPeriod: input.endedPeriod ?? undefined,
       });
       if (points.usage) input.costTracker.recordUsage('article-points', points.model, points.usage);
       return cleanFeatures(points.features);

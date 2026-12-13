@@ -265,8 +265,19 @@ export interface SectionTemplate {
     template: string;
     max_length: number;
   };
+  /**
+   * 記事を作った時点で終わっていたイベントのとき、組み立てたリード文にかける置き換え (01-lead.yaml だけ)。
+   * 上から順に、各 `from` をすべて `to` にする
+   */
+  ended_rewrites?: EndedRewrite[];
   /** デバッグ用境界マーカー（結合時に挿入） */
   _boundary?: string;
+}
+
+/** 文の置き換え 1 件 (`from` をすべて `to` にする) */
+export interface EndedRewrite {
+  from: string;
+  to: string;
 }
 
 /**

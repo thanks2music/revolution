@@ -1,5 +1,5 @@
 {
-  "id": "47693011-eb77-4da1-b941-32eb56b8fbe1",
+  "id": "5dc4fffb-5e5a-41bc-9739-84aa8aa673a4",
   "prevId": "b8b34a61-dc5f-451e-9171-20f671aa190c",
   "version": "7",
   "dialect": "postgresql",
@@ -138,6 +138,501 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.event_comment_likes": {
+      "name": "event_comment_likes",
+      "schema": "",
+      "columns": {
+        "comment_id": {
+          "name": "comment_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_comment_likes_profile_idx": {
+          "name": "event_comment_likes_profile_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_comment_likes_comment_id_event_comments_id_fk": {
+          "name": "event_comment_likes_comment_id_event_comments_id_fk",
+          "tableFrom": "event_comment_likes",
+          "tableTo": "event_comments",
+          "columnsFrom": [
+            "comment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_comment_likes_profile_id_profiles_id_fk": {
+          "name": "event_comment_likes_profile_id_profiles_id_fk",
+          "tableFrom": "event_comment_likes",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_comment_likes_comment_id_profile_id_pk": {
+          "name": "event_comment_likes_comment_id_profile_id_pk",
+          "columns": [
+            "comment_id",
+            "profile_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.event_comment_reports": {
+      "name": "event_comment_reports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "event_comment_reports_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "comment_id": {
+          "name": "comment_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reporter_profile_id": {
+          "name": "reporter_profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reporter_device_id": {
+          "name": "reporter_device_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "handled_at": {
+          "name": "handled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "handled_by": {
+          "name": "handled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_comment_reports_open_member_uniq": {
+          "name": "event_comment_reports_open_member_uniq",
+          "columns": [
+            {
+              "expression": "comment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reporter_profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"event_comment_reports\".\"status\" = 'open' AND \"event_comment_reports\".\"reporter_profile_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_comment_reports_open_device_uniq": {
+          "name": "event_comment_reports_open_device_uniq",
+          "columns": [
+            {
+              "expression": "comment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reporter_device_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"event_comment_reports\".\"status\" = 'open' AND \"event_comment_reports\".\"reporter_device_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_comment_reports_comment_idx": {
+          "name": "event_comment_reports_comment_idx",
+          "columns": [
+            {
+              "expression": "comment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_comment_reports_reporter_profile_idx": {
+          "name": "event_comment_reports_reporter_profile_idx",
+          "columns": [
+            {
+              "expression": "reporter_profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_comment_reports_comment_id_event_comments_id_fk": {
+          "name": "event_comment_reports_comment_id_event_comments_id_fk",
+          "tableFrom": "event_comment_reports",
+          "tableTo": "event_comments",
+          "columnsFrom": [
+            "comment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_comment_reports_reporter_profile_id_profiles_id_fk": {
+          "name": "event_comment_reports_reporter_profile_id_profiles_id_fk",
+          "tableFrom": "event_comment_reports",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "reporter_profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_comment_reports_reason_code_chk": {
+          "name": "event_comment_reports_reason_code_chk",
+          "value": "\"event_comment_reports\".\"reason_code\" IN ('personal_info', 'abuse', 'spam', 'resale', 'spoiler', 'other')"
+        },
+        "event_comment_reports_reporter_chk": {
+          "name": "event_comment_reports_reporter_chk",
+          "value": "\"event_comment_reports\".\"reporter_profile_id\" IS NULL OR \"event_comment_reports\".\"reporter_device_id\" IS NULL"
+        },
+        "event_comment_reports_status_chk": {
+          "name": "event_comment_reports_status_chk",
+          "value": "\"event_comment_reports\".\"status\" IN ('open', 'handled')"
+        },
+        "event_comment_reports_handled_chk": {
+          "name": "event_comment_reports_handled_chk",
+          "value": "(\"event_comment_reports\".\"status\" = 'open' AND \"event_comment_reports\".\"handled_at\" IS NULL AND \"event_comment_reports\".\"handled_by\" IS NULL) OR (\"event_comment_reports\".\"status\" = 'handled' AND \"event_comment_reports\".\"handled_at\" IS NOT NULL AND \"event_comment_reports\".\"handled_by\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.event_comments": {
+      "name": "event_comments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "event_comments_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "edited_at": {
+          "name": "edited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hidden_reason": {
+          "name": "hidden_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "like_count": {
+          "name": "like_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "event_comments_event_idx": {
+          "name": "event_comments_event_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_comments_parent_idx": {
+          "name": "event_comments_parent_idx",
+          "columns": [
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_comments_profile_idx": {
+          "name": "event_comments_profile_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_comments_event_id_events_id_fk": {
+          "name": "event_comments_event_id_events_id_fk",
+          "tableFrom": "event_comments",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "event_comments_profile_id_profiles_id_fk": {
+          "name": "event_comments_profile_id_profiles_id_fk",
+          "tableFrom": "event_comments",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "event_comments_parent_id_event_comments_id_fk": {
+          "name": "event_comments_parent_id_event_comments_id_fk",
+          "tableFrom": "event_comments",
+          "tableTo": "event_comments",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "event_comments_body_chk": {
+          "name": "event_comments_body_chk",
+          "value": "char_length(\"event_comments\".\"body\") <= 300 AND btrim(\"event_comments\".\"body\", E' \\t\\n\\r　') <> ''"
+        },
+        "event_comments_hidden_chk": {
+          "name": "event_comments_hidden_chk",
+          "value": "(\"event_comments\".\"hidden_at\" IS NULL AND \"event_comments\".\"hidden_reason\" IS NULL) OR (\"event_comments\".\"hidden_at\" IS NOT NULL AND \"event_comments\".\"hidden_reason\" IN ('auto', 'boss'))"
+        },
+        "event_comments_like_count_chk": {
+          "name": "event_comments_like_count_chk",
+          "value": "\"event_comments\".\"like_count\" >= 0"
+        },
+        "event_comments_parent_chk": {
+          "name": "event_comments_parent_chk",
+          "value": "\"event_comments\".\"parent_id\" IS NULL OR \"event_comments\".\"parent_id\" <> \"event_comments\".\"id\""
+        }
+      },
+      "isRLSEnabled": true
     },
     "public.event_titles": {
       "name": "event_titles",
@@ -1891,171 +2386,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.site_messages": {
-      "name": "site_messages",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "site_messages_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_agent": {
-          "name": "user_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ip_hash": {
-          "name": "ip_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "site_messages_ip_hash_created_at_idx": {
-          "name": "site_messages_ip_hash_created_at_idx",
-          "columns": [
-            {
-              "expression": "ip_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "site_messages_profile_idx": {
-          "name": "site_messages_profile_idx",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "site_messages_profile_id_profiles_id_fk": {
-          "name": "site_messages_profile_id_profiles_id_fk",
-          "tableFrom": "site_messages",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "site_messages_kind_chk": {
-          "name": "site_messages_kind_chk",
-          "value": "\"site_messages\".\"kind\" IN ('contact', 'feedback')"
-        },
-        "site_messages_category_chk": {
-          "name": "site_messages_category_chk",
-          "value": "(\"site_messages\".\"kind\" = 'contact' AND \"site_messages\".\"category\" IN ('listing', 'review', 'privacy', 'account', 'press', 'other')) OR (\"site_messages\".\"kind\" = 'feedback' AND \"site_messages\".\"category\" IN ('feature', 'bug', 'event_request', 'correction'))"
-        },
-        "site_messages_email_chk": {
-          "name": "site_messages_email_chk",
-          "value": "(\"site_messages\".\"kind\" = 'feedback' OR \"site_messages\".\"email\" IS NOT NULL) AND (\"site_messages\".\"email\" IS NULL OR char_length(\"site_messages\".\"email\") BETWEEN 3 AND 254)"
-        },
-        "site_messages_url_chk": {
-          "name": "site_messages_url_chk",
-          "value": "(\"site_messages\".\"url\" IS NULL OR (char_length(\"site_messages\".\"url\") <= 2000 AND \"site_messages\".\"url\" ~* '^https?://')) AND (\"site_messages\".\"kind\" <> 'feedback' OR \"site_messages\".\"category\" <> 'event_request' OR \"site_messages\".\"url\" IS NOT NULL)"
-        },
-        "site_messages_body_chk": {
-          "name": "site_messages_body_chk",
-          "value": "char_length(\"site_messages\".\"body\") BETWEEN 1 AND 2000"
-        },
-        "site_messages_user_agent_chk": {
-          "name": "site_messages_user_agent_chk",
-          "value": "\"site_messages\".\"user_agent\" IS NULL OR (\"site_messages\".\"kind\" = 'feedback' AND \"site_messages\".\"category\" = 'bug' AND char_length(\"site_messages\".\"user_agent\") <= 500)"
-        },
-        "site_messages_ip_hash_chk": {
-          "name": "site_messages_ip_hash_chk",
-          "value": "\"site_messages\".\"ip_hash\" ~ '^[0-9a-f]{64}$'"
-        }
-      },
-      "isRLSEnabled": true
     },
     "public.title_aliases": {
       "name": "title_aliases",

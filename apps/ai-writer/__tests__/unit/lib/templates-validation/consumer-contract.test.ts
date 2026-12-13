@@ -27,7 +27,10 @@ jest.mock('@/lib/services/section-renderers', () => ({
   SUMMARY_VENUE_KEYS: ['venue-key'],
 }));
 jest.mock('@/lib/services/summary-table', () => ({ SUMMARY_ROWS_KEYS: ['row-key'], SUMMARY_TABLE_KEYS: ['table-key'] }));
-jest.mock('@/lib/services/lead-generator.service', () => ({ readLeadSectionYaml: fake('lead') }));
+jest.mock('@/lib/services/lead-generator.service', () => ({
+  readLeadSectionYaml: fake('lead'),
+  readLeadEndedRewrites: fake('lead-ended-rewrites'),
+}));
 jest.mock('@/lib/services/image-only-sections', () => ({ IMAGE_ONLY_RENDERED_KEYS: ['image-only-key'] }));
 jest.mock('@/lib/services/lead-second-paragraph', () => ({ loadNoNoveltySecondParagraphConfig: fake('lead-second-paragraph') }));
 jest.mock('@/lib/services/lead-modifier-config', () => ({
@@ -112,7 +115,10 @@ describe('checkConsumerContract', () => {
     calls.length = 0;
     failing.clear();
     for (const key of Object.keys(prompts)) delete prompts[key];
-    for (const { promptKey } of Object.values(PIPELINE_PROMPTS)) prompts[promptKey] = 'a prompt';
+    for (const entry of Object.values(PIPELINE_PROMPTS)) {
+      prompts[entry.promptKey] = 'a prompt';
+      if ('endedNoteKey' in entry) prompts[entry.endedNoteKey] = 'a note for {{period}}';
+    }
   });
 
   it('calls every loader with the directories of the given templates', async () => {
@@ -128,6 +134,7 @@ describe('checkConsumerContract', () => {
       'lead-second-paragraph',
       'rendered 05-summary.yaml',
       'lead',
+      'lead-ended-rewrites',
       'lead-modifier',
       'lead-fallback-prompt',
       'work-descriptions',
@@ -155,6 +162,7 @@ describe('checkConsumerContract', () => {
     expect(args['rendered 04-goods.yaml']).toEqual([['image-only-key'], layout.sectionsDir]);
     expect(args['lead-second-paragraph']).toEqual([layout.sectionsDir]);
     expect(args['lead']).toEqual(['/t/ai-writer/posts/yaml/collabo-cafe/sections/01-lead.yaml']);
+    expect(args['lead-ended-rewrites']).toEqual(['/t/ai-writer/posts/yaml/collabo-cafe/sections/01-lead.yaml']);
     expect(args['lead-modifier']).toEqual([layout.sectionsDir]);
     expect(args['lead-fallback-prompt']).toEqual([layout.sectionsDir]);
     expect(args['work-descriptions']).toEqual([layout.configDir]);
@@ -179,7 +187,7 @@ describe('checkConsumerContract', () => {
       },
       { rule: 'contract/pipeline', file: 'ai-writer/posts/yaml/collabo-cafe/pipeline/3-title.yaml', message: 'pipeline 3-title failed' },
     ]);
-    expect(calls).toHaveLength(28);
+    expect(calls).toHaveLength(29);
   });
 
   it('still loads every service pipeline when _meta.yaml is missing (production fails on it too)', async () => {
@@ -195,6 +203,20 @@ describe('checkConsumerContract', () => {
       expect.objectContaining({ file: 'ai-writer/posts/yaml/collabo-cafe/pipeline/3-title.yaml', message: expect.stringContaining('prompts.generate_title') }),
       expect.objectContaining({ file: 'ai-writer/posts/yaml/collabo-cafe/pipeline/4-content.yaml', message: expect.stringContaining('prompts.generate_content') }),
     ]);
+  });
+
+  it('reports a pipeline whose ended-event note is missing or does not take the period', async () => {
+    delete prompts.ended_event_note;
+    const issues = (await checkConsumerContract(layout, docs())).filter((issue) => issue.rule === 'contract/pipeline');
+    const withNote = Object.values(PIPELINE_PROMPTS).filter((entry) => 'endedNoteKey' in entry);
+    expect(withNote.map((entry) => entry.pipelineId)).toEqual(['3-title', '4-content', '4.5-article-points', '6-meta-description']);
+    expect(issues).toHaveLength(withNote.length);
+    expect(issues[0]).toEqual(expect.objectContaining({ message: expect.stringContaining('prompts.ended_event_note') }));
+
+    prompts.ended_event_note = 'a note without the period';
+    const noPeriod = (await checkConsumerContract(layout, docs())).filter((issue) => issue.rule === 'contract/pipeline');
+    expect(noPeriod).toHaveLength(withNote.length);
+    expect(noPeriod[0]).toEqual(expect.objectContaining({ message: expect.stringContaining('{{period}}') }));
   });
 
   it('skips a check whose file the syntax layer already reported', async () => {

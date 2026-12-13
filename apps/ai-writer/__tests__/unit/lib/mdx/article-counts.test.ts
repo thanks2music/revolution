@@ -239,6 +239,10 @@ describe('ノベルティを導入の文から数える (one-more-time #421)', (
     expect(countArticleItems(article([unclosed, '### ステッカー'])).novelty).toBe(2);
   });
 
+  it('終わったイベントの形 (「用意された」) の文からも品名を読む', () => {
+    expect(noveltySentenceNames(['「作品」カフェでは、ノベルティー「ポストカード」「ステッカー」が用意された。'])).toEqual(['ポストカード', 'ステッカー']);
+  });
+
   it('空の「」は品名として数えない', () => {
     expect(noveltySentenceNames(['ノベルティー「」「ステッカー」が用意されている。'])).toEqual(['ステッカー']);
   });

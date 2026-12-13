@@ -270,6 +270,51 @@ describe('ContentGenerationService', () => {
     });
   });
 
+  describe('終わったイベント (prompts.ended_event_note)', () => {
+    const NOTE = '\n[ended note] period={{period}} keep={{作品名}}';
+    const templateWithNote = (note?: string) => {
+      const template = createMockTemplate();
+      return { ...template, prompts: { generate_content: 'MAIN {{作品名}}', ...(note === undefined ? {} : { ended_event_note: note }) } };
+    };
+
+    async function promptFor(template: object, endedPeriod?: string): Promise<string> {
+      const aiProvider = createMockAiProvider();
+      aiProvider.sendMessage.mockResolvedValue({
+        content: JSON.stringify({ content: '本文', generatedSections: ['menu'], skippedSections: [] }),
+        model: 'mock-model',
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      });
+      const loader = createMockTemplateLoader();
+      loader.loadModularTemplate.mockResolvedValue(template as never);
+      const service = new ContentGenerationService(loader as any, aiProvider);
+      await service.generateContent({
+        extractedData: { 作品名: '作品' } as any,
+        generatedTitle: 'タイトル',
+        ...(endedPeriod === undefined ? {} : { endedPeriod }),
+      });
+      return aiProvider.sendMessage.mock.calls[0][0] as string;
+    }
+
+    it('終わったイベントは、期間だけを埋めた指示をプロンプトの最後に足す (ほかの {{…}} は置き換えない)', async () => {
+      const prompt = await promptFor(templateWithNote(NOTE), 'P1〜P2');
+
+      expect(prompt.endsWith('\n[ended note] period=P1〜P2 keep={{作品名}}')).toBe(true);
+      expect(prompt.startsWith('MAIN {{作品名}}')).toBe(true);
+    });
+
+    it('終わっていなければ足さない (それ以外のプロンプトは同じ)', async () => {
+      const plain = await promptFor(templateWithNote(NOTE));
+      const ended = await promptFor(templateWithNote(NOTE), 'P1〜P2');
+
+      expect(plain).not.toContain('[ended note]');
+      expect(ended.startsWith(plain.trimEnd())).toBe(true);
+    });
+
+    it('終わったイベントで指示が無ければ、同期を促して止まる', async () => {
+      await expect(promptFor(templateWithNote(), 'P1〜P2')).rejects.toThrow(/ended_event_note[\s\S]*sync:templates/);
+    });
+  });
+
   describe('応答の形', () => {
     it('content / generatedSections / skippedSections のスキーマを provider に渡す (omt #409)', async () => {
       const aiProvider = createMockAiProvider();

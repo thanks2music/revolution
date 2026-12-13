@@ -9,6 +9,7 @@ import path from 'node:path';
 const CLIENT_SAFE = [
   'review-constants.ts',
   'username.ts',
+  'event-comment.ts',
   'site-message.ts',
   'site-message-constants.ts',
 ];

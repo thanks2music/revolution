@@ -7,6 +7,7 @@ import { NOVELTY_SECTION, replaceSectionSentence } from '@/lib/services/section-
 const CONFIG: ImageOnlySentenceConfig = {
   image_only_sentence: '「{{subject}}」では、{{period}}まで期間限定のコラボイベントが開催される。',
   image_only_sentence_open: '「{{subject}}」では、{{period}}より期間限定のコラボイベントが開催される。',
+  image_only_sentence_ended: 'ENDED {{subject}} / {{period}}',
 };
 
 /** 01b-points.yaml の rendered のうち、期間の書式 */
@@ -39,6 +40,17 @@ describe('renderImageOnlySentence', () => {
   it('開始日か見出し主語が無ければ null (LLM の文を残す)', () => {
     expect(renderImageOnlySentence(CONFIG, '作品A', {}, POINTS)).toBeNull();
     expect(renderImageOnlySentence(CONFIG, ' ', { start: '2026-12-02' }, POINTS)).toBeNull();
+  });
+
+  it('終わったイベントは image_only_sentence_ended にする', () => {
+    expect(renderImageOnlySentence(CONFIG, '作品A', { start: '2026-12-02', end: '2026-12-17' }, POINTS, true)).toBe(
+      'ENDED 作品A / 2026年12月2日〜12月17日',
+    );
+  });
+
+  it('終わったイベントで終了日が読めなければ null (開始日だけの未来の文にしない)', () => {
+    expect(renderImageOnlySentence(CONFIG, '作品A', { start: '2026-12-02' }, POINTS, true)).toBeNull();
+    expect(renderImageOnlySentence(CONFIG, '作品A', { start: '2026-12-02', end: '未定' }, POINTS, true)).toBeNull();
   });
 
   it('見出し主語の MDX の記号はエスケープする', () => {

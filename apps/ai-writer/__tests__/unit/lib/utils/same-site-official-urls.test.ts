@@ -1,4 +1,4 @@
-import { sameSiteOfficialUrls } from '@/lib/utils/same-site-official-urls';
+import { isChildPage, sameSiteOfficialUrls, venuePageUrls } from '@/lib/utils/same-site-official-urls';
 
 /**
  * Layer 1: 記事選別の公式 URL のうち、トップと同じサイトのページ (会場の案内ページ) を選ぶ。
@@ -50,5 +50,92 @@ describe('sameSiteOfficialUrls', () => {
 
   it('公式 URL が無ければ空', () => {
     expect(sameSiteOfficialUrls(TOP, undefined)).toEqual([]);
+  });
+});
+
+/**
+ * Layer 1: トップページのリンクのうち、トップの URL のパスの下にあるページ (このイベントのページ) だけを選ぶ。
+ * 同じサイトの別のイベントのページを会場のページとして読み、その中身が記事に混ざったため (2026-12)。
+ */
+describe('isChildPage', () => {
+  it('トップのパスの下にあるページだけを true にする (パスの区切りで比べる)', () => {
+    const top = 'https://example.com/collabo/work-a-cafe/';
+    expect(isChildPage(top, 'https://example.com/collabo/work-a-cafe/osaka')).toBe(true);
+    expect(isChildPage(top, 'https://www.example.com/collabo/work-a-cafe/menu/')).toBe(true);
+    expect(isChildPage(top, 'https://example.com/collabo/work-b-cafe/')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/collabo/work-a-cafe-2/')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/')).toBe(false);
+    expect(isChildPage(top, 'https://other.example.org/collabo/work-a-cafe/osaka')).toBe(false);
+  });
+
+  it('トップの末尾に / が無くても、その下のページを子とみなす', () => {
+    expect(isChildPage('https://example.com/event/123', 'https://example.com/event/123/goods')).toBe(true);
+    expect(isChildPage('https://example.com/event/123', 'https://example.com/event/124')).toBe(false);
+    expect(isChildPage('https://example.com/event/123', 'https://example.com/event/1234')).toBe(false);
+  });
+
+  it('トップがファイル (index.html など) なら、その置き場所の下を子とみなす', () => {
+    const top = 'https://example.com/cafe/work-a/index.html';
+    expect(isChildPage(top, 'https://example.com/cafe/work-a/goods.html')).toBe(true);
+    expect(isChildPage(top, 'https://example.com/cafe/work-b/index.html')).toBe(false);
+  });
+
+  it('トップが index 以外のファイルなら、同じフォルダの別のファイルは子にせず、拡張子を除いた名前の下だけを子とみなす', () => {
+    const top = 'https://example.com/news/1234.html';
+    expect(isChildPage(top, 'https://example.com/news/1240.html')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/news/1234/goods.html')).toBe(true);
+  });
+
+  it('同じパスでクエリだけが違うページは子とみなす', () => {
+    expect(isChildPage('https://example.com/event/123/', 'https://example.com/event/123/?shop=osaka')).toBe(true);
+    expect(isChildPage('https://example.com/event/123/', 'https://example.com/event/123/')).toBe(false);
+  });
+
+  it('トップがクエリで区別されるページなら、トップのクエリを含む同じパスのページだけを子とみなす', () => {
+    const top = 'https://example.com/?p=123';
+    expect(isChildPage(top, 'https://example.com/?p=124')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/osaka/')).toBe(false);
+    expect(isChildPage(top, 'https://example.com/?p=123&shop=osaka')).toBe(true);
+  });
+
+  it('並びのページ (トップの名前で始まる同じフォルダのページ) は子にしない', () => {
+    expect(isChildPage('https://example.com/lp/work-cafe', 'https://example.com/lp/work-cafe-s004')).toBe(false);
+  });
+
+  it('トップがサイトの先頭なら、同じサイトのページはすべて子', () => {
+    expect(isChildPage('https://cafe.example.com/', 'https://cafe.example.com/lp/venue-01')).toBe(true);
+  });
+
+  it('URL として読めなければ false', () => {
+    expect(isChildPage('https://example.com/a/', 'not a url')).toBe(false);
+    expect(isChildPage('not a url', 'https://example.com/a/b')).toBe(false);
+  });
+});
+
+describe('venuePageUrls', () => {
+  const TOP_A = 'https://example.com/collabo/work-a-cafe/';
+
+  it('記事選別の公式 URL は同じサイトならすべて、トップのリンクはトップの下のページだけを返す', () => {
+    expect(
+      venuePageUrls(
+        TOP_A,
+        ['https://example.com/news/work-a-cafe-venues'],
+        [
+          'https://example.com/collabo/work-a-cafe/osaka',
+          'https://example.com/collabo/work-b-cafe/',
+          'https://example.com/guide',
+          'https://example.com/news/work-a-cafe-venues',
+        ]
+      )
+    ).toEqual(['https://example.com/news/work-a-cafe-venues', 'https://example.com/collabo/work-a-cafe/osaka']);
+  });
+
+  it('トップがサイトの先頭なら、トップのリンクのうち同じサイトのページをすべて返す (イベントごとのサイト)', () => {
+    expect(
+      venuePageUrls('https://cafe.example.com/', undefined, [
+        'https://cafe.example.com/lp/venue-01',
+        'https://cafe.example.com/lp/venue-02',
+      ])
+    ).toEqual(['https://cafe.example.com/lp/venue-01', 'https://cafe.example.com/lp/venue-02']);
   });
 });

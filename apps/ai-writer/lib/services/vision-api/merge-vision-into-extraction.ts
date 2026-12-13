@@ -6,7 +6,9 @@
  * - メニュー: HTML に品目があれば **HTML の一覧だけ**を使う。Vision は、名前が一致した品目の
  *   空欄 (価格、キャラクター) を埋めるだけで、品目は足さない。HTML に品目が無ければ Vision の
  *   一覧を全品使う。品目の数に上限はなく、価格が無い品目も載せる
- * - グッズ名・ノベルティ名: HTML が空のときだけ Vision の名前を使う
+ * - グッズ名・ノベルティ名: HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す
+ *   (照合は `normalizeMenuName`)。本文に 1 件だけ書かれ、画像に 6 件載っていたページで 1 件しか
+ *   載らなかったため (2026-12)。読むかどうか (`vision-targets.ts`) は変えていない
  * - キャラクター名: 公式ページに「描き下ろし」「描き起こし」があれば HTML と Vision を足し合わせる
  *   (Vision を先に並べ、重複を除く)。無ければ HTML が空のときだけ Vision を使う
  * - 価格の表記: 税込・税抜が読めたら「2,090円(税込)」「2,090円(税抜)」、読めなければ「2,090円」
@@ -170,17 +172,40 @@ function mergeMenu(
   return { menu: { メニュー詳細リスト: merged, 具体的なメニュー名リスト: current.具体的なメニュー名リスト }, count: filled };
 }
 
-/** HTML が空のときだけ Vision の名前を使う (重複を除く) */
-function fillNamesIfEmpty(
+/**
+ * HTML の名前を先に並べ、Vision の名前のうち HTML に無い物を後ろに足す (`normalizeMenuName` で照合し、重複を除く)。
+ * HTML の名前・先に足した名前・`otherNames` (HTML で別の種類に書かれた品。Vision はノベルティをグッズと読むことがある) を
+ * 含む・含まれる名前も足さない。
+ * 足した物が無ければ HTML の一覧をそのまま返す。`added` は Vision で足した件数
+ */
+function combineNames(
   label: string,
   htmlNames: string[] | null,
   visionItems: ReadonlyArray<{ name: string }>,
+  otherNames: readonly string[],
   changes: string[]
-): string[] | null {
-  if (!isEmptyList(htmlNames) || visionItems.length === 0) return htmlNames;
-  const names = unique(visionItems.map((item) => item.name));
-  changes.push(`${label}: HTML に無いため Vision の ${names.length} 件を使う`);
-  return names;
+): { names: string[] | null; added: number } {
+  const base = htmlNames ?? [];
+  const known = [...base, ...otherNames].map(normalizeMenuName).filter((key) => key.length > 0);
+  // 同じ名前か、一方がもう一方を含む (「缶バッジ」と「缶バッジ 全6種」) なら同じ品とみなす。短い方が短すぎる時は含むかを見ない
+  const isKnown = (key: string) =>
+    known.some(
+      (k) => k === key || (Math.min(k.length, key.length) >= MIN_CONTAINMENT_MATCH_LENGTH && (k.includes(key) || key.includes(k)))
+    );
+  const additions: string[] = [];
+  for (const { name } of visionItems) {
+    const key = normalizeMenuName(name);
+    if (key.length === 0 || isKnown(key)) continue;
+    known.push(key);
+    additions.push(name);
+  }
+  if (additions.length === 0) return { names: htmlNames, added: 0 };
+  changes.push(
+    isEmptyList(htmlNames)
+      ? `${label}: HTML に無いため Vision の ${additions.length} 件を使う`
+      : `${label}: HTML の ${base.length} 件に、Vision で ${additions.length} 件を足した`
+  );
+  return { names: [...base, ...additions], added: additions.length };
 }
 
 export function mergeVisionIntoExtraction(
@@ -191,8 +216,24 @@ export function mergeVisionIntoExtraction(
   const changes: string[] = [];
   const { menu, count: menuCount } = mergeMenu(extraction, vision.menuItems, changes);
 
-  const グッズ名 = fillNamesIfEmpty('グッズ名', extraction.グッズ名, vision.goodsItems, changes);
-  const ノベルティ名 = fillNamesIfEmpty('ノベルティ名', extraction.ノベルティ名, vision.noveltyItems, changes);
+  const htmlMenuNames = [
+    ...(extraction.メニュー詳細リスト ?? []).map((item) => item.name),
+    ...(extraction.具体的なメニュー名リスト ?? []),
+  ];
+  const { names: グッズ名, added: goodsCount } = combineNames(
+    'グッズ名',
+    extraction.グッズ名,
+    vision.goodsItems,
+    [...(extraction.ノベルティ名 ?? []), ...htmlMenuNames],
+    changes
+  );
+  const { names: ノベルティ名, added: noveltyCount } = combineNames(
+    'ノベルティ名',
+    extraction.ノベルティ名,
+    vision.noveltyItems,
+    [...(extraction.グッズ名 ?? []), ...htmlMenuNames],
+    changes
+  );
 
   let キャラクター名 = extraction.キャラクター名;
   let characterCount = 0;
@@ -220,8 +261,8 @@ export function mergeVisionIntoExtraction(
     changes,
     fromVision: {
       menu: menuCount,
-      goods: グッズ名 === extraction.グッズ名 ? 0 : グッズ名?.length ?? 0,
-      novelty: ノベルティ名 === extraction.ノベルティ名 ? 0 : ノベルティ名?.length ?? 0,
+      goods: goodsCount,
+      novelty: noveltyCount,
       characters: characterCount,
     },
   };

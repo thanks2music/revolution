@@ -24,7 +24,7 @@ import { getMediaFormResolverService } from './media-form-resolver.service';
 import { getMediaTypeMapperService } from './media-type-mapper.service';
 import { formatAuthorName } from '@/lib/utils/author-formatter';
 import { shouldSuppressInlinePromptDump } from '@/lib/ai/observability/ai-call-recorder';
-import { PIPELINE_PROMPTS } from './pipeline-prompts';
+import { endedEventNote, PIPELINE_PROMPTS, withEndedEventNote } from './pipeline-prompts';
 import { ContentGenerationResponseSchema } from '@revolution/schemas/content-generation-response';
 import { zodToOpenAiSchema } from '@/lib/utils/zod-to-openai-schema';
 
@@ -72,6 +72,11 @@ export interface ContentGenerationRequest {
    * 本文の LLM は、この語があるときだけその語で書く (4-content.yaml)
    */
   描き下ろし表記?: RedrawnWord | null;
+  /**
+   * 記事を作った時点で終わっていたイベントの、年付きの期間 (タイトル・抜粋と同じ値)。あれば `prompts.ended_event_note`
+   * に期間を入れてプロンプトの最後に足し、本文を終わった形で書かせる
+   */
+  endedPeriod?: string;
 }
 
 /**
@@ -144,8 +149,11 @@ export class ContentGenerationService {
         console.log('[ContentGeneration] === テンプレート情報終了 ===\n');
       }
 
-      // プロンプトを構築（YAMLテンプレート全体を含む）
-      const prompt = this.buildPrompt(template, request);
+      // プロンプトを構築（YAMLテンプレート全体を含む）。終わったイベントの指示は最後に足す (それより前はキャッシュが効く)
+      const prompt = withEndedEventNote(
+        this.buildPrompt(template, request),
+        endedEventNote(template.prompts, this.pipelineId, request.endedPeriod)
+      );
 
       // デバッグ: 送信プロンプトをログ出力
       if (

@@ -13,7 +13,9 @@
  * 3. 作品が 1 つで、作品名が辞書に無く、記事の work_slug が辞書の slug なら、それを使う
  * 4. 主作品 (is_primary) の辞書の slug を先頭に移す
  * 5. `event_slug` の作品の部分 (区切り単位) を、置き換えた旧い slug と、作品の slug の形の別名から
- *    辞書の slug に差し替える。それ以外の部分は LLM の値のまま
+ *    辞書の slug に差し替える。それ以外の部分は LLM の値のまま。ただし差し替えた辞書の slug の末尾が
+ *    `-season-N` か `-N` で、直後の区切りが同じ番号 (`N` か `season-N`) なら、その区切りを除く
+ *    (LLM が期の番号なしの slug の後ろに番号を書いていた。`work-season-2-2-cafe` になった。2026-12)
  *
  * 辞書に無い作品の slug は LLM の値のまま残す (取り込みの人手キューで辞書に足す)。
  */
@@ -63,8 +65,17 @@ const MIN_ALIAS_LENGTH_FOR_EVENT_SLUG = 4;
 function replaceSegments(value: string, variants: ReadonlyMap<string, string>): string {
   const froms = [...variants.keys()].sort((a, b) => b.length - a.length);
   if (froms.length === 0) return value;
-  const pattern = new RegExp(`(^|-)(${froms.map(escapeRegExp).join('|')})(?=-|$)`, 'g');
-  return value.replace(pattern, (_, head: string, from: string) => `${head}${variants.get(from)}`);
+  // 差し替える綴りの直後の区切りが番号 (`-2` か `-season-2`) なら、期の番号の重なりを見るために一緒に読む
+  const pattern = new RegExp(
+    `(^|-)(${froms.map(escapeRegExp).join('|')})(?=-|$)((?:-season)?-(\\d+)(?=-|$))?`,
+    'g',
+  );
+  return value.replace(pattern, (_, head: string, from: string, next: string | undefined, number: string | undefined) => {
+    const to = variants.get(from) ?? from;
+    const duplicated = from !== to && number !== undefined && to.endsWith(`-${number}`);
+    // 重なりでなければ、一緒に読んだ番号の区切りも差し替えの対象にする (数字だけの綴りが別の作品のこともある)
+    return `${head}${to}${duplicated || next === undefined ? '' : replaceSegments(next, variants)}`;
+  });
 }
 
 export function alignEventDataSlugs(params: {

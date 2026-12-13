@@ -118,15 +118,18 @@ export function summarizeStatusCounts(
  *
  * Vercel の実行環境は UTC なので、ローカル (JST) では再現しない形でずれる。
  */
+// en-CA ロケールは YYYY-MM-DD を返す (ISO と同形)。手で時差を足す実装は
+// 月跨ぎ・年跨ぎを自前で処理することになるので使わない。作るのが重いので 1 つを使い回す
+// (コメントの一覧が件ごとに呼ぶ)
+const JST_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Tokyo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 export function todayInJst(now: Date = new Date()): string {
-  // en-CA ロケールは YYYY-MM-DD を返す (ISO と同形)。手で時差を足す実装は
-  // 月跨ぎ・年跨ぎを自前で処理することになるので使わない。
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  return JST_DATE.format(now);
 }
 
 /**
