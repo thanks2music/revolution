@@ -69,7 +69,7 @@ describe('isTabCurrent (探す)', () => {
     // ルートを足してここが落ちたら、探すなら下の一覧へ、そうでなければ EXPLORE_EXCLUDES へ。
     const EXPLORE_ROUTES = ['areas', 'events', 'reviews', 'search', 'titles', 'venues'];
     const unclassified = APP_ROUTE_SEGMENTS.filter(
-      segment => EXPLORE_ROUTES.includes(segment) === EXPLORE_EXCLUDES.includes(`/${segment}`)
+      (segment) => EXPLORE_ROUTES.includes(segment) === EXPLORE_EXCLUDES.includes(`/${segment}`),
     );
     expect(unclassified).toEqual([]);
   });
