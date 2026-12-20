@@ -120,16 +120,15 @@ const HandleCommentSchema = z.object({
   commentId: z.number().int().positive(),
   /** 知らせに出す名前 (書いた会員の表示名) */
   name: z.string().transform(name => name.slice(0, 200)),
-  /** 画面で見た未処理の通報 (これだけを閉じる) */
-  reportIds: z.array(z.number().int().positive()).min(1).max(500),
+  /** 画面で見た未処理の通報のうち、いちばん新しい物の id (ここまでを閉じる。未ログインの通報は何件でも付くので、ID を並べない) */
+  lastReportId: z.number().int().positive(),
   outcome: z.enum(COMMENT_REPORT_OUTCOMES),
   /** 画面で見た時の編集の日時 (編集されていなければ null)。見た後に直されていたら書かない */
   seenEditedAt: z.string().min(1).max(64).nullable(),
 });
 
 export type CommentReportActionResult =
-  | Exclude<CommentReportWriteOutcome, { kind: 'applied' }>
-  | { kind: 'error' };
+  Exclude<CommentReportWriteOutcome, { kind: 'applied' }> | { kind: 'error' };
 
 /** 企画のコメントの通報を処理する。公開サイトの企画のページは ISR (2 分) で作り直される */
 export async function handleCommentReportsAction(

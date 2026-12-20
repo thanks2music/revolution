@@ -107,6 +107,11 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
   }
 
   /** 会員 3 人で通報して、自動で非表示にする */
+  /** 画面で見た最後の通報 (管理画面と同じく、未処理の通報のいちばん新しい id) */
+  function lastReportId(report: { openReports: { id: number }[] }) {
+    return Math.max(...report.openReports.map(r => r.id));
+  }
+
   async function autoHide(commentId: number, reason = 'abuse') {
     const reporters = await Promise.all([1, 2, 3].map(() => data.createMember()));
     for (const reporter of reporters) await report(commentId, reporter, reason);
@@ -197,7 +202,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
 
     const outcome = await handleCommentReports(bossDb, {
       commentId: id,
-      reportIds: got.report.openReports.map(r => r.id),
+      lastReportId: lastReportId(got.report),
       outcome: 'hide',
       seenEditedAt: got.report.editedAt,
     });
@@ -213,6 +218,28 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     });
   });
 
+  it('未ログインの通報が何百件付いても、見た通報をまとめて閉じられる', async () => {
+    const { id: eventId } = await event();
+    const author = await data.createMember();
+    const id = await comment(author, eventId, '本文');
+    // 端末の cookie を替えれば、未ログインの通報は何件でも付く
+    await sql`
+      INSERT INTO public.event_comment_reports (comment_id, reason_code, reporter_device_id, body_at_report)
+      SELECT ${id}, 'spam', gen_random_uuid(), '本文' FROM generate_series(1, 600)`;
+    const got = await getCommentReport(bossDb, id);
+    if (got.kind !== 'ok') throw new Error(got.kind);
+    expect(got.report.openReports).toHaveLength(600);
+
+    const outcome = await handleCommentReports(bossDb, {
+      commentId: id,
+      lastReportId: lastReportId(got.report),
+      outcome: 'hide',
+      seenEditedAt: null,
+    });
+    expect(outcome).toEqual({ kind: 'applied', action: 'comment_hidden' });
+    expect(await openReportCount(id)).toBe(0);
+  });
+
   it('問題なしにすると、公開のまま通報だけが閉じる', async () => {
     const { id: eventId } = await event();
     const author = await data.createMember();
@@ -223,7 +250,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
 
     const outcome = await handleCommentReports(bossDb, {
       commentId: id,
-      reportIds: got.report.openReports.map(r => r.id),
+      lastReportId: lastReportId(got.report),
       outcome: 'dismiss',
       seenEditedAt: null,
     });
@@ -246,7 +273,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
 
     const outcome = await handleCommentReports(bossDb, {
       commentId: id,
-      reportIds: got.report.openReports.map(r => r.id),
+      lastReportId: lastReportId(got.report),
       outcome: 'restore',
       seenEditedAt: null,
     });
@@ -270,7 +297,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
 
     const outcome = await handleCommentReports(bossDb, {
       commentId: id,
-      reportIds: got.report.openReports.map(r => r.id),
+      lastReportId: lastReportId(got.report),
       outcome: 'keep_hidden',
       seenEditedAt: null,
     });
@@ -287,14 +314,14 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     await report(id, await data.createMember());
     const got = await getCommentReport(bossDb, id);
     if (got.kind !== 'ok') throw new Error(got.kind);
-    const reportIds = got.report.openReports.map(r => r.id);
+    const last = lastReportId(got.report);
 
     // 見た後に本人が直した
     await edit(author, id, '直した');
     expect(
       await handleCommentReports(bossDb, {
         commentId: id,
-        reportIds,
+        lastReportId: last,
         outcome: 'hide',
         seenEditedAt: null,
       })
@@ -306,7 +333,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(
       await handleCommentReports(bossDb, {
         commentId: id,
-        reportIds,
+        lastReportId: last,
         outcome: 'restore',
         seenEditedAt: edited.report.editedAt,
       })
@@ -317,7 +344,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(
       await handleCommentReports(bossDb, {
         commentId: id,
-        reportIds,
+        lastReportId: last,
         outcome: 'dismiss',
         seenEditedAt: edited.report.editedAt,
       })
@@ -343,7 +370,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(
       await handleCommentReports(memberDb, {
         commentId: id,
-        reportIds: [reportId],
+        lastReportId: reportId,
         outcome: 'hide',
         seenEditedAt: null,
       })
@@ -353,7 +380,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     for (const db of [anonClient(), data.admin]) {
       const { error } = await db.rpc('admin_handle_event_comment_reports', {
         p_comment_id: id,
-        p_report_ids: [reportId],
+        p_last_report_id: reportId,
         p_outcome: 'hide',
         p_seen_edited_at: null,
       });

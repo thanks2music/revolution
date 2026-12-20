@@ -181,13 +181,15 @@ $$;
 --> statement-breakpoint
 
 -- コメントの通報を処理する。p_outcome は、公開中のコメントなら hide / dismiss、非表示のコメントなら restore / keep_hidden。
--- 渡した未処理の通報だけを閉じる (処理の後に届いた通報は残す)。p_seen_edited_at は BOSS が画面で見た時の編集の日時
+-- 画面で見た最後の通報 (p_last_report_id) までの未処理の通報だけを閉じ、見た後に届いた通報は残す。通報の受付も
+-- この関数もコメントの行を押さえてから書くので、通報の id はそのコメントに届いた順に増える。ID を並べて渡さないのは、
+-- 未ログインの通報は何件でも付くため (件数で渡せなくなると、BOSS が処理できなくなる)。p_seen_edited_at は BOSS が画面で見た時の編集の日時
 -- (編集されていなければ NULL)。次の時は何も書かずに superseded を返す: コメントが無い・消された、今の状態と処理が
--- 合わない (見た後に自動で非表示になった・ほかの画面で処理した)、見た後に本人が直した、渡した通報がもう未処理でない。
+-- 合わない (見た後に自動で非表示になった・ほかの画面で処理した)、見た後に本人が直した、閉じる通報が 1 件も無い。
 -- 返す値: { "result": "hidden" | "dismissed" | "restored" | "kept_hidden" | "superseded" }
 CREATE FUNCTION public.admin_handle_event_comment_reports(
   p_comment_id bigint,
-  p_report_ids bigint[],
+  p_last_report_id bigint,
   p_outcome text,
   p_seen_edited_at timestamptz
 )
@@ -220,7 +222,7 @@ BEGIN
 
   UPDATE "public"."event_comment_reports"
   SET "status" = 'handled', "handled_at" = now(), "handled_by" = (SELECT auth.uid())
-  WHERE "id" = ANY (p_report_ids) AND "comment_id" = p_comment_id AND "status" = 'open';
+  WHERE "comment_id" = p_comment_id AND "status" = 'open' AND "id" <= p_last_report_id;
   GET DIAGNOSTICS v_closed = ROW_COUNT;
   IF v_closed = 0 THEN
     RETURN jsonb_build_object('result', 'superseded');
@@ -248,11 +250,11 @@ $$;
 REVOKE EXECUTE ON FUNCTION
   public.admin_list_event_comment_reports(),
   public.admin_get_event_comment_report(bigint),
-  public.admin_handle_event_comment_reports(bigint, bigint[], text, timestamptz)
+  public.admin_handle_event_comment_reports(bigint, bigint, text, timestamptz)
 FROM public, anon, service_role;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION
   public.admin_list_event_comment_reports(),
   public.admin_get_event_comment_report(bigint),
-  public.admin_handle_event_comment_reports(bigint, bigint[], text, timestamptz)
+  public.admin_handle_event_comment_reports(bigint, bigint, text, timestamptz)
 TO authenticated;

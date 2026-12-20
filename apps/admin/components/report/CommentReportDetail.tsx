@@ -42,7 +42,9 @@ export function CommentReportDetail({
 
   const kind = report.isReply ? '返信' : 'コメント';
   const authorName = report.authorName ?? '退会済みユーザー';
-  const reportIds = report.openReports.map(r => r.id);
+  const reportCount = report.openReports.length;
+  // 画面で見た最後の通報 (ここまでを閉じる)
+  const lastReportId = Math.max(...report.openReports.map(r => r.id));
 
   // 通報の時の本文を、同じ本文ごとにまとめる (通報の間に本人が直すと、本文の違う通報が並ぶ)
   const snapshots: { body: string; count: number }[] = [];
@@ -71,7 +73,7 @@ export function CommentReportDetail({
         await handleCommentReportsAction({
           commentId: report.commentId,
           name: authorName,
-          reportIds,
+          lastReportId,
           outcome,
           seenEditedAt: report.editedAt,
         })
@@ -96,7 +98,7 @@ export function CommentReportDetail({
       <section className="flex flex-col gap-3 px-4 pt-5 pb-6 lg:px-6" aria-label={`${kind}の通報`}>
         <p className="flex flex-wrap items-center gap-1.5">
           <span className="rounded bg-danger-surface px-1.5 py-0.5 text-[11px] font-bold text-danger">
-            {commentReportBadge(report.hiddenReason, reportIds.length)}
+            {commentReportBadge(report.hiddenReason, reportCount)}
           </span>
           <span className="text-[11px] text-ink-muted">
             {report.hidden ? '非表示中' : '公開中'}

@@ -185,12 +185,13 @@ export type CommentReportWriteOutcome =
   | { kind: 'superseded' }
   | { kind: 'forbidden' };
 
-/** コメントの通報を処理し、画面で見た通報 (`reportIds`) だけを閉じる */
+/** コメントの通報を処理し、画面で見た最後の通報 (`lastReportId`) までの未処理の通報だけを閉じる */
 export async function handleCommentReports(
   adminDb: SupabaseClient,
   input: {
     commentId: number;
-    reportIds: number[];
+    /** 画面で見た未処理の通報のうち、いちばん新しい物の id */
+    lastReportId: number;
     outcome: CommentReportOutcome;
     /** 画面で見た時の編集の日時 (getCommentReport の editedAt) */
     seenEditedAt: string | null;
@@ -198,7 +199,7 @@ export async function handleCommentReports(
 ): Promise<CommentReportWriteOutcome> {
   const { data, error } = await adminDb.rpc('admin_handle_event_comment_reports', {
     p_comment_id: input.commentId,
-    p_report_ids: input.reportIds,
+    p_last_report_id: input.lastReportId,
     p_outcome: input.outcome,
     p_seen_edited_at: input.seenEditedAt,
   });
