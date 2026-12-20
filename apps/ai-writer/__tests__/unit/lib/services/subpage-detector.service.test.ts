@@ -58,3 +58,66 @@ describe('SubpageDetectorService の AI の判定', () => {
     expect(result.urls).toEqual(['https://example.com/menu']);
   });
 });
+
+describe('SubpageDetectorService.detectSubpages の AI に渡すリンク', () => {
+  function buildDetector() {
+    const sendMessage = jest.fn(async () => ({ content: JSON.stringify({ matched_urls: [], _reasoning: '' }), model: 'm' }));
+    const configLoader = {
+      loadStoreUrlPatterns: async () => ({
+        stores: {},
+        default_patterns: {
+          menu: { keywords: ['menu', 'food'] },
+          novelty: { keywords: ['novelty', 'campaign'] },
+          goods: { keywords: ['goods', 'item'] },
+        },
+        ai_fallback: { enabled: true, prompt_template: '{category}\n{url_list}' },
+      }),
+      resolveStoreSlug: async () => null,
+    } as unknown as ConfigLoaderService;
+    const service = new SubpageDetectorService(configLoader, { sendMessage } as unknown as AiProvider);
+    const prompts = () => (sendMessage.mock.calls as unknown as Array<[string]>).map(([prompt]) => prompt).join('\n');
+    return { sendMessage, service, prompts };
+  }
+  const TOP = 'https://www.example.com/collabo/work-a3';
+
+  it('トップと同じフォルダに並ぶ別のページ (別のイベント) とその下のページは AI に渡さない', async () => {
+    const { sendMessage, service, prompts } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', [
+      'https://www.example.com/collabo/work-a-sea',
+      'https://www.example.com/collabo/work-a-sea/item',
+      'https://www.example.com/shop/store-1/',
+    ]);
+
+    expect(result.isTopPageOnly).toBe(true);
+    expect(sendMessage).toHaveBeenCalled();
+    expect(prompts()).not.toContain('work-a-sea');
+    expect(prompts()).toContain('store-1');
+  });
+
+  it('並びのページしか無ければ AI を呼ばない', async () => {
+    const { sendMessage, service } = buildDetector();
+
+    await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a-sea']);
+
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('並びのページの下のページは、キーワードに当たっても使わない', async () => {
+    const { service } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a-sea/item']);
+
+    expect(result.categoryUrls.goods ?? []).toEqual([]);
+  });
+
+  it('キーワードの判定には並びのページも使う', async () => {
+    const { service, prompts } = buildDetector();
+
+    const result = await service.detectSubpages(TOP, '店', ['https://www.example.com/collabo/work-a3-menu']);
+
+    expect(result.categoryUrls.menu).toEqual(['https://www.example.com/collabo/work-a3-menu']);
+    expect(result.detectionMethods.menu).toBe('keyword');
+    expect(prompts()).not.toContain('work-a3-menu');
+  });
+});
