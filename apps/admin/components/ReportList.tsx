@@ -5,6 +5,7 @@ import type { ImageReportQueueItem, ReportQueueItem } from '@revolution/reviews/
 
 import {
   agoLabel,
+  commentReportBadge,
   commentReportReasonsLabel,
   imageReportReasonsLabel,
   reportReasonsLabel,
@@ -80,13 +81,9 @@ export function ReportList({
                 key={`comment:${row.item.commentId}`}
                 href={`/reports/comments/${row.item.commentId}`}
                 current={selected?.kind === 'comment' && selected.id === row.item.commentId}
-                badge={
-                  row.item.hidden
-                    ? `自動で非表示 ・ 通報 ${row.item.reportCount} 件`
-                    : `コメントの通報 ${row.item.reportCount} 件`
-                }
+                badge={commentReportBadge(row.item.hiddenReason, row.item.reportCount)}
                 reasons={commentReportReasonsLabel(row.item.reasons)}
-                title={`${row.item.authorName} さんの${row.item.isReply ? '返信' : 'コメント'}`}
+                title={`${row.item.authorName ?? '退会済みユーザー'} さんの${row.item.isReply ? '返信' : 'コメント'}`}
                 meta={`${row.item.eventName} ・ 最初の通報 ${agoLabel(row.item.firstReportedAt, now)}`}
               />
             );

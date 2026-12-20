@@ -87,14 +87,14 @@ $$;
 --> statement-breakpoint
 
 -- コメントの通報の一覧: 未処理の通報がある、消されていないコメントごと (最初の通報が古い順)。通報した人は返さない。
--- hidden = 今、非表示か (自動で非表示になった物)。is_reply = 返信か
+-- hidden_reason = 非表示の理由 (auto = 会員 3 人の通報で自動、boss = BOSS。公開中は null)。is_reply = 返信か
 CREATE FUNCTION public.admin_list_event_comment_reports()
 RETURNS TABLE (
   "comment_id" bigint,
   "event_name" text,
   "author_name" text,
   "is_reply" boolean,
-  "hidden" boolean,
+  "hidden_reason" text,
   "report_count" integer,
   "first_reported_at" timestamptz,
   "reasons" jsonb
@@ -120,7 +120,7 @@ BEGIN
   )
   SELECT c."id", e."name",
          private.event_comment_author_name(p."display_name", p."username", p."withdrawn_at"),
-         c."parent_id" IS NOT NULL, c."hidden_at" IS NOT NULL,
+         c."parent_id" IS NOT NULL, c."hidden_reason",
          op."report_count", op."first_reported_at", op."reasons"
   FROM open_reports op
   JOIN "public"."event_comments" c ON c."id" = op."comment_id"

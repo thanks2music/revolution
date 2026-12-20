@@ -139,7 +139,7 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(mine[0]).toMatchObject({
       eventName: '通報のテストの企画',
       isReply: false,
-      hidden: false,
+      hiddenReason: null,
       reportCount: 2,
     });
     expect(mine[0].reasons.map(reason => reason.code).sort()).toEqual(['resale', 'spam']);
@@ -167,6 +167,24 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(got.report.eventPath).toMatch(new RegExp(`/${eventId}$`));
   });
 
+  it('退会した会員のコメントも、書いた人の名前を null にして一覧と 1 件に出す', async () => {
+    const { id: eventId } = await event();
+    const author = await data.createMember();
+    const id = await comment(author, eventId, '退会する人のコメント');
+    await report(id, await data.createMember());
+    await sql`UPDATE public.profiles SET withdrawn_at = now() WHERE id = ${author.userId}`;
+
+    const queue = await listCommentReportQueue(bossDb);
+    expect(queue.kind).toBe('ok');
+    if (queue.kind !== 'ok') return;
+    expect(queue.items.find(item => item.commentId === id)).toMatchObject({ authorName: null });
+
+    const got = await getCommentReport(bossDb, id);
+    expect(got.kind).toBe('ok');
+    if (got.kind !== 'ok') return;
+    expect(got.report.authorName).toBeNull();
+  });
+
   it('公開中のコメントを非表示にすると、BOSS の非表示になり、見た通報だけが閉じる', async () => {
     const { id: eventId } = await event();
     const author = await data.createMember();
@@ -186,6 +204,13 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     expect(outcome).toEqual({ kind: 'applied', action: 'comment_hidden' });
     expect((await state(id)).hidden_reason).toBe('boss');
     expect(await openReportCount(id)).toBe(1);
+    // 残った通報は一覧に「BOSS が非表示にした物」として出る (自動の非表示と分ける)
+    const queue = await listCommentReportQueue(bossDb);
+    if (queue.kind !== 'ok') throw new Error(queue.kind);
+    expect(queue.items.find(item => item.commentId === id)).toMatchObject({
+      hiddenReason: 'boss',
+      reportCount: 1,
+    });
   });
 
   it('問題なしにすると、公開のまま通報だけが閉じる', async () => {
@@ -215,6 +240,9 @@ describe('企画のコメントの通報 (管理アプリ)', () => {
     const got = await getCommentReport(bossDb, id);
     if (got.kind !== 'ok') throw new Error(got.kind);
     expect(got.report).toMatchObject({ hidden: true, hiddenReason: 'auto' });
+    const queue = await listCommentReportQueue(bossDb);
+    if (queue.kind !== 'ok') throw new Error(queue.kind);
+    expect(queue.items.find(item => item.commentId === id)?.hiddenReason).toBe('auto');
 
     const outcome = await handleCommentReports(bossDb, {
       commentId: id,

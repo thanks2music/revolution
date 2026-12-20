@@ -11,6 +11,7 @@ import {
   headlineOf,
   detailKind,
   historyLine,
+  commentReportBadge,
   commentReportReasonsLabel,
   imageReportReasonsLabel,
   reportReasonsLabel,
@@ -173,5 +174,13 @@ describe('commentReportReasonsLabel', () => {
         { code: 'personal_info', count: 1 },
       ])
     ).toBe('宣伝・スパム・企画と無関係（2）、個人情報（1）');
+  });
+});
+
+describe('commentReportBadge', () => {
+  it('公開中・自動で非表示・BOSS が非表示にした物を分ける', () => {
+    expect(commentReportBadge(null, 2)).toBe('コメントの通報 2 件');
+    expect(commentReportBadge('auto', 3)).toBe('自動で非表示 ・ 通報 3 件');
+    expect(commentReportBadge('boss', 1)).toBe('非表示中 ・ 通報 1 件');
   });
 });

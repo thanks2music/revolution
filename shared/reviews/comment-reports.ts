@@ -25,9 +25,9 @@ const ReasonCountsSchema = z.partialRecord(
 const QueueRowSchema = z.object({
   comment_id: z.number(),
   event_name: z.string(),
-  author_name: z.string(),
+  author_name: z.string().nullable(),
   is_reply: z.boolean(),
-  hidden: z.boolean(),
+  hidden_reason: z.enum(['auto', 'boss']).nullable(),
   report_count: z.number().int().min(1),
   first_reported_at: z.string(),
   reasons: ReasonCountsSchema,
@@ -36,10 +36,11 @@ const QueueRowSchema = z.object({
 export type CommentReportQueueItem = {
   commentId: number;
   eventName: string;
-  authorName: string;
+  /** 書いた会員の表示名。退会した会員は null (画面では「退会済みユーザー」) */
+  authorName: string | null;
   isReply: boolean;
-  /** 会員 3 人の通報で自動で非表示になっている */
-  hidden: boolean;
+  /** 非表示の理由。auto = 会員 3 人の通報で自動、boss = BOSS (見た後に届いた通報が残った時)。公開中は null */
+  hiddenReason: 'auto' | 'boss' | null;
   reportCount: number;
   firstReportedAt: string;
   /** 理由ごとの件数 (多い順。同じ数なら理由の並び順) */
@@ -62,7 +63,7 @@ export async function listCommentReportQueue(
       eventName: row.event_name,
       authorName: row.author_name,
       isReply: row.is_reply,
-      hidden: row.hidden,
+      hiddenReason: row.hidden_reason,
       reportCount: row.report_count,
       firstReportedAt: row.first_reported_at,
       reasons: sortReasonCounts(row.reasons, EVENT_COMMENT_REPORT_REASONS),
@@ -75,7 +76,7 @@ const CommentReportSchema = z.object({
   event_id: z.number(),
   event_name: z.string(),
   category_slug: z.string().nullable(),
-  author_name: z.string(),
+  author_name: z.string().nullable(),
   is_reply: z.boolean(),
   body: z.string(),
   created_at: z.string(),
@@ -99,7 +100,8 @@ export type CommentReport = {
   eventName: string;
   /** 公開サイトの企画のページのパス (`/{種別}/{id}`)。種別が分からなければ null */
   eventPath: string | null;
-  authorName: string;
+  /** 書いた会員の表示名。退会した会員は null (画面では「退会済みユーザー」) */
+  authorName: string | null;
   isReply: boolean;
   /** 今の本文 (通報の後に本人が直していれば、直した後の本文) */
   body: string;
