@@ -36,6 +36,10 @@ describe('senderKeyOf', () => {
     expect(senderKeyOf('::1')).toBe('0:0:0:0::/64');
   });
 
+  it('ゾーン付きの IPv6 は、ゾーンを外して数える', () => {
+    expect(senderKeyOf('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+  });
+
   it('IPv4 を埋め込んだ IPv6 は、中の IPv4 で数える (IPv4 の送り手を 1 つにまとめない)', () => {
     expect(senderKeyOf('::ffff:203.0.113.1')).toBe('203.0.113.1');
     expect(senderKeyOf('::ffff:cb00:7101')).toBe('203.0.113.1');

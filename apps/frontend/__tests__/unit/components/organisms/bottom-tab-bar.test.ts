@@ -4,6 +4,11 @@ import { EXPLORE_EXCLUDES, isTabActive, isTabCurrent } from '@/components/organi
 import { APP_ROUTE_SEGMENTS } from '@/lib/category/reserved-segments';
 import { SITE_PAGES } from '@/lib/site-pages';
 
+// site-pages は metadata 経由で env を読む。CI には .env.local が無いので、検査の前に差し替える
+jest.mock('@/lib/env', () => ({
+  env: { NEXT_PUBLIC_SITE_NAME: 'テストサイト名', NEXT_PUBLIC_SITE_URL: 'https://example.com' },
+}));
+
 /**
  * 下部タブの現在地判定 (Layer 1、純粋関数)。
  *

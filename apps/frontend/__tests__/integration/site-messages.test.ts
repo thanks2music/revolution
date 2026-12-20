@@ -16,7 +16,7 @@ import {
 } from '@/test-support/test-data';
 
 /**
- * お問い合わせとご要望・不具合の報告 (one-more-time #288、migration 0037)。本物の Postgres に対して、公開サイトの
+ * お問い合わせとご要望・不具合の報告 (one-more-time #288、migration 0038)。本物の Postgres に対して、公開サイトの
  * サーバーと同じく service role で submit_site_message を呼ぶ。
  *
  * 表は関数からしか読み書きできない (service role にも渡していない) ので、中身はローカルの DB に直接つないで確かめる

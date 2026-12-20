@@ -36,7 +36,8 @@ export function hashSender(ip: string | null, key: string): string {
  */
 export function senderKeyOf(ip: string): string {
   if (isIP(ip) !== 6) return ip;
-  const groups = expandIpv6(ip);
+  // リンクローカルのゾーン (`fe80::1%eth0` の `%eth0`) は数える単位に関わらないので外す
+  const groups = expandIpv6(ip.split('%')[0]);
   const zeros = (from: number, to: number) => groups.slice(from, to).every(group => group === 0);
   const embedsIpv4 =
     (zeros(0, 5) && (groups[5] === 0xffff || groups[5] === 0)) ||
