@@ -160,7 +160,11 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline'", // Next.jsの実行に必要
+              // Next.js の実行に 'unsafe-eval' 'unsafe-inline' が要る。Turnstile (お問い合わせ・ご要望のフォーム) は
+              // script と iframe を challenges.cloudflare.com から読む
+              // (https://developers.cloudflare.com/turnstile/reference/content-security-policy/)
+              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://challenges.cloudflare.com",
+              'frame-src https://challenges.cloudflare.com',
               "style-src 'self' 'unsafe-inline'", // Tailwind CSSに必要
               "img-src 'self' data: https:",
               "font-src 'self' data:",

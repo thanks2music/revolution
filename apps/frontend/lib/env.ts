@@ -70,6 +70,13 @@ export const env = createEnv({
     CLOUDFLARE_CACHE_PURGE_TOKEN: z.string().optional(),
     // fake の時だけ偽物 (ファイル) を使う。手元と E2E の確認用
     REVIEW_PHOTO_STORAGE: z.string().optional(),
+
+    // お問い合わせ・ご要望のフォーム (actions/site-message.ts、one-more-time #288)。Slack と同じく env レジストリとしての
+    // 記録で、送信側は `process.env` を直読みする。未設定ならフォームは送れない (送信の失敗として扱う)。
+    // Turnstile の秘密鍵。ローカルと Preview は Cloudflare のテスト用の鍵 (いつも通る) を入れる
+    TURNSTILE_SECRET_KEY: z.string().optional(),
+    // 送り手の IP アドレスを HMAC にする鍵 (回数の制限に使う。DB には IP アドレスを残さない)
+    SITE_MESSAGE_IP_HASH_KEY: z.string().min(32).optional(),
   },
 
   /*
@@ -123,6 +130,10 @@ export const env = createEnv({
     // SKIP_ENV_VALIDATION 付きの CI build や client bootstrap を t3-env に結合させないため。
     // 未設定でも SDK は無言で no-op になるだけなので optional とする。
     NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
+
+    // Turnstile のサイトキー (公開してよい値)。お問い合わせ・ご要望のフォームのウィジェットが使う。
+    // 未設定ならウィジェットを出さず、フォームは送れない
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().optional(),
   },
 
   /*
@@ -152,12 +163,15 @@ export const env = createEnv({
     CLOUDFLARE_ZONE_ID: process.env.CLOUDFLARE_ZONE_ID,
     CLOUDFLARE_CACHE_PURGE_TOKEN: process.env.CLOUDFLARE_CACHE_PURGE_TOKEN,
     REVIEW_PHOTO_STORAGE: process.env.REVIEW_PHOTO_STORAGE,
+    TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+    SITE_MESSAGE_IP_HASH_KEY: process.env.SITE_MESSAGE_IP_HASH_KEY,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     NEXT_PUBLIC_SITE_NAME: process.env.NEXT_PUBLIC_SITE_NAME,
     NEXT_PUBLIC_SITE_DESCRIPTION: process.env.NEXT_PUBLIC_SITE_DESCRIPTION,
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
   },
 
   /*
