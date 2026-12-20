@@ -153,7 +153,6 @@ BEGIN
     'author_name', private.event_comment_author_name(p."display_name", p."username", p."withdrawn_at"),
     'is_reply', c."parent_id" IS NOT NULL,
     'body', c."body",
-    'created_at', c."created_at",
     'edited_at', c."edited_at",
     'deleted_at', c."deleted_at",
     'hidden_at', c."hidden_at",

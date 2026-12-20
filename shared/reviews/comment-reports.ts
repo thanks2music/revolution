@@ -17,6 +17,11 @@ import { sortReasonCounts } from './reports';
  * コメントには写真が無いので、配信側の同期は無い
  */
 
+/** 非表示の理由。auto = 会員 3 人の通報で自動、boss = BOSS */
+export const COMMENT_HIDDEN_REASONS = ['auto', 'boss'] as const;
+export type CommentHiddenReason = (typeof COMMENT_HIDDEN_REASONS)[number];
+const HiddenReasonSchema = z.enum(COMMENT_HIDDEN_REASONS).nullable();
+
 const ReasonCountsSchema = z.partialRecord(
   z.enum(EVENT_COMMENT_REPORT_REASONS),
   z.number().int().min(1)
@@ -27,7 +32,7 @@ const QueueRowSchema = z.object({
   event_name: z.string(),
   author_name: z.string().nullable(),
   is_reply: z.boolean(),
-  hidden_reason: z.enum(['auto', 'boss']).nullable(),
+  hidden_reason: HiddenReasonSchema,
   report_count: z.number().int().min(1),
   first_reported_at: z.string(),
   reasons: ReasonCountsSchema,
@@ -40,7 +45,7 @@ export type CommentReportQueueItem = {
   authorName: string | null;
   isReply: boolean;
   /** 非表示の理由。auto = 会員 3 人の通報で自動、boss = BOSS (見た後に届いた通報が残った時)。公開中は null */
-  hiddenReason: 'auto' | 'boss' | null;
+  hiddenReason: CommentHiddenReason | null;
   reportCount: number;
   firstReportedAt: string;
   /** 理由ごとの件数 (多い順。同じ数なら理由の並び順) */
@@ -79,11 +84,10 @@ const CommentReportSchema = z.object({
   author_name: z.string().nullable(),
   is_reply: z.boolean(),
   body: z.string(),
-  created_at: z.string(),
   edited_at: z.string().nullable(),
   deleted_at: z.string().nullable(),
   hidden_at: z.string().nullable(),
-  hidden_reason: z.enum(['auto', 'boss']).nullable(),
+  hidden_reason: HiddenReasonSchema,
   visible_reply_count: z.number().int().min(0),
   open_reports: z.array(
     z.object({
@@ -110,7 +114,7 @@ export type CommentReport = {
   /** 本人が消した日時 (消したコメントは処理しない) */
   deletedAt: string | null;
   hidden: boolean;
-  hiddenReason: 'auto' | 'boss' | null;
+  hiddenReason: CommentHiddenReason | null;
   /** 見えている返信の数 (非表示にしても、置き換えの表示の下に出る) */
   visibleReplyCount: number;
   /** 未処理の通報 (古い順)。bodyAtReport = 通報した時の本文 */
@@ -142,6 +146,7 @@ export async function getCommentReport(
     report: {
       commentId: row.comment_id,
       eventName: row.event_name,
+      // 企画の URL の形 (公開サイトは apps/frontend/lib/event/event-url.ts の getEventUrl)
       eventPath: row.category_slug ? `/${row.category_slug}/${row.event_id}` : null,
       authorName: row.author_name,
       isReply: row.is_reply,

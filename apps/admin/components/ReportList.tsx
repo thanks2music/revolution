@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import type { CommentReportQueueItem } from '@revolution/reviews/comment-reports';
+import { WITHDRAWN_AUTHOR_NAME } from '@revolution/reviews/labels';
 import type { ImageReportQueueItem, ReportQueueItem } from '@revolution/reviews/reports';
 
 import {
@@ -83,7 +84,7 @@ export function ReportList({
                 current={selected?.kind === 'comment' && selected.id === row.item.commentId}
                 badge={commentReportBadge(row.item.hiddenReason, row.item.reportCount)}
                 reasons={commentReportReasonsLabel(row.item.reasons)}
-                title={`${row.item.authorName ?? '退会済みユーザー'} さんの${row.item.isReply ? '返信' : 'コメント'}`}
+                title={`${row.item.authorName ?? WITHDRAWN_AUTHOR_NAME} さんの${row.item.isReply ? '返信' : 'コメント'}`}
                 meta={`${row.item.eventName} ・ 最初の通報 ${agoLabel(row.item.firstReportedAt, now)}`}
               />
             );

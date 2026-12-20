@@ -5,14 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import type { CommentReport, CommentReportOutcome } from '@revolution/reviews/comment-reports';
+import { WITHDRAWN_AUTHOR_NAME } from '@revolution/reviews/labels';
+import { EVENT_COMMENTS_ANCHOR } from '@revolution/schemas/event-comment';
 
 import { handleCommentReportsAction, type CommentReportActionResult } from '@/actions/reports';
 import { commentReportBadge, commentReportReasonsLabel } from '@/lib/moderation/format';
 
 import { Banner, SaveFailedToast } from './parts';
-
-/** 公開サイトの企画のページの、コメントの節のアンカー (apps/frontend の EVENT_COMMENTS_ANCHOR と同じ値) */
-const COMMENTS_ANCHOR = 'comments';
 
 /**
  * 通報された企画のコメントの処理 (Figma ⑪ `373:1592`)。
@@ -41,7 +40,7 @@ export function CommentReportDetail({
   const locked = pending || superseded;
 
   const kind = report.isReply ? '返信' : 'コメント';
-  const authorName = report.authorName ?? '退会済みユーザー';
+  const authorName = report.authorName ?? WITHDRAWN_AUTHOR_NAME;
   const reportCount = report.openReports.length;
   // 画面で見た最後の通報 (ここまでを閉じる)
   const lastReportId = Math.max(...report.openReports.map(r => r.id));
@@ -56,7 +55,7 @@ export function CommentReportDetail({
   const changedAfterReport = snapshots.at(-1)?.body !== report.body;
   const eventHref =
     siteUrl && report.eventPath
-      ? `${siteUrl.replace(/\/$/, '')}${report.eventPath}${report.hidden ? '' : `#${COMMENTS_ANCHOR}`}`
+      ? `${siteUrl.replace(/\/$/, '')}${report.eventPath}${report.hidden ? '' : `#${EVENT_COMMENTS_ANCHOR}`}`
       : null;
 
   const handle = (result: CommentReportActionResult) => {

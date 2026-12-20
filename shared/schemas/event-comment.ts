@@ -38,6 +38,9 @@ export const EVENT_COMMENT_REPORT_REASONS = [
 export type EventCommentReportReason = (typeof EVENT_COMMENT_REPORT_REASONS)[number];
 
 /** 一覧の並べ方: 新しい順 / いいねが多い順 (同じ数なら新しい順) */
+/** 企画のページのコメントの欄のアンカー (公開サイトのジャンプ・ログインの後の戻り先と、管理画面からのリンク) */
+export const EVENT_COMMENTS_ANCHOR = 'comments';
+
 export const EVENT_COMMENT_SORTS = ['new', 'likes'] as const;
 export type EventCommentSort = (typeof EVENT_COMMENT_SORTS)[number];
 

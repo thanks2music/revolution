@@ -4,6 +4,7 @@ import {
   REPORT_REASON_LABELS,
 } from '@revolution/reviews/labels';
 import type { EventCommentReportReason } from '@revolution/schemas/event-comment';
+import type { CommentHiddenReason } from '@revolution/reviews/comment-reports';
 import type { ReviewQueueItem } from '@revolution/reviews/moderation';
 import {
   REVIEW_REPORT_REASONS,
@@ -248,7 +249,10 @@ export function commentReportReasonsLabel(
 }
 
 /** コメントの通報の印。非表示の理由で分ける (BOSS が非表示にした後に、見た後に届いた通報が残ることがある) */
-export function commentReportBadge(hiddenReason: 'auto' | 'boss' | null, count: number): string {
+export function commentReportBadge(
+  hiddenReason: CommentHiddenReason | null,
+  count: number
+): string {
   if (hiddenReason === 'auto') return `自動で非表示 ・ 通報 ${count} 件`;
   if (hiddenReason === 'boss') return `非表示中 ・ 通報 ${count} 件`;
   return `コメントの通報 ${count} 件`;
