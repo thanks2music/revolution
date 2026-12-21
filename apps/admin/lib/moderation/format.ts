@@ -1,7 +1,10 @@
 import {
+  EVENT_COMMENT_REPORT_REASON_LABELS,
   PROFILE_IMAGE_REPORT_REASON_LABELS,
   REPORT_REASON_LABELS,
 } from '@revolution/reviews/labels';
+import type { EventCommentReportReason } from '@revolution/schemas/event-comment';
+import type { CommentHiddenReason } from '@revolution/reviews/comment-reports';
 import type { ReviewQueueItem } from '@revolution/reviews/moderation';
 import {
   REVIEW_REPORT_REASONS,
@@ -236,4 +239,21 @@ export function imageReportReasonsLabel(
   reasons: { code: ProfileImageReportReason; count: number }[]
 ): string {
   return reasonsLabel(reasons, PROFILE_IMAGE_REPORT_REASON_LABELS);
+}
+
+/** 企画のコメントの通報の理由と件数 (Figma ⑪ `373:1592`)。「グッズの譲渡・転売の呼びかけ（1）、宣伝・スパム・企画と無関係（1）」 */
+export function commentReportReasonsLabel(
+  reasons: { code: EventCommentReportReason; count: number }[]
+): string {
+  return reasonsLabel(reasons, EVENT_COMMENT_REPORT_REASON_LABELS);
+}
+
+/** コメントの通報の印。非表示の理由で分ける (BOSS が非表示にした後に、見た後に届いた通報が残ることがある) */
+export function commentReportBadge(
+  hiddenReason: CommentHiddenReason | null,
+  count: number
+): string {
+  if (hiddenReason === 'auto') return `自動で非表示 ・ 通報 ${count} 件`;
+  if (hiddenReason === 'boss') return `非表示中 ・ 通報 ${count} 件`;
+  return `コメントの通報 ${count} 件`;
 }

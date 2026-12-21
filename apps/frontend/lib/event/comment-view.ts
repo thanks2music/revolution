@@ -4,8 +4,8 @@
 
 import { diffInDays, todayInJst } from '@/lib/occurrence/status';
 
-/** 企画のページのコメントの欄のアンカー (右の列のジャンプと、ログインの後の戻り先) */
-export const EVENT_COMMENTS_ANCHOR = 'comments';
+/** 企画のページのコメントの欄のアンカー (管理画面からのリンクと共通) */
+export { EVENT_COMMENTS_ANCHOR } from '@revolution/schemas/event-comment';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

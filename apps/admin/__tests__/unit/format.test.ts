@@ -11,6 +11,8 @@ import {
   headlineOf,
   detailKind,
   historyLine,
+  commentReportBadge,
+  commentReportReasonsLabel,
   imageReportReasonsLabel,
   reportReasonsLabel,
   queuePosition,
@@ -161,5 +163,24 @@ describe('imageReportReasonsLabel (#172)', () => {
         { code: 'personal_info', count: 1 },
       ])
     ).toBe('宣伝・スパム（2）、個人情報・他人の顔（1）');
+  });
+});
+
+describe('commentReportReasonsLabel', () => {
+  it('コメント向けの言葉で並べる (宣伝・スパムは「企画と無関係」、個人情報は顔を含めない)', () => {
+    expect(
+      commentReportReasonsLabel([
+        { code: 'spam', count: 2 },
+        { code: 'personal_info', count: 1 },
+      ])
+    ).toBe('宣伝・スパム・企画と無関係（2）、個人情報（1）');
+  });
+});
+
+describe('commentReportBadge', () => {
+  it('公開中・自動で非表示・BOSS が非表示にした物を分ける', () => {
+    expect(commentReportBadge(null, 2)).toBe('コメントの通報 2 件');
+    expect(commentReportBadge('auto', 3)).toBe('自動で非表示 ・ 通報 3 件');
+    expect(commentReportBadge('boss', 1)).toBe('非表示中 ・ 通報 1 件');
   });
 });

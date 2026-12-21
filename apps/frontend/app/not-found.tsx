@@ -82,7 +82,7 @@ export default function NotFound() {
         {/* サポート情報 */}
         <p className="mt-6 text-center text-xs text-gray-500">
           お探しのページが見つからない場合は、
-          <Link href="/" className="text-indigo-600 hover:text-indigo-500">
+          <Link href="/contact" className="text-indigo-600 hover:text-indigo-500">
             お問い合わせ
           </Link>
           ください。
