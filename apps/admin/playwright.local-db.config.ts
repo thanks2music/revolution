@@ -42,6 +42,8 @@ export default defineConfig({
       SUPABASE_SECRET_KEY: supabase.secretKey,
       NEXT_PUBLIC_ADMIN_URL: baseURL,
       NEXT_PUBLIC_SITE_NAME: 'テストのサイト',
+      // 通報されたコメントの企画のページへのリンクに使う (開かない)
+      NEXT_PUBLIC_SITE_URL: 'http://site.test',
       REVIEW_SCREENER: 'fake',
       REVIEW_PHOTO_STORAGE: 'fake',
       GEMINI_API_KEY: '',
