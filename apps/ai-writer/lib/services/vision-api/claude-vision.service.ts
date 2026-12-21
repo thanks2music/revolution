@@ -34,6 +34,9 @@ import { calculateCost, formatCost, type CostResult } from '@/lib/ai/cost';
 import { CLAUDE_THINKING_SETTINGS, DEFAULT_CLAUDE_MODEL, claudeMaxTokens } from '@/lib/config/claude-models';
 import { buildClaudeOutputConfig } from '@/lib/ai/claude-output-format';
 import { claudeVisionResponseJsonSchema } from './claude-vision-response-schema';
+import { withVisionUsage } from './vision-call-usage';
+import type { TokenUsage } from '@revolution/schemas/ai-provider-response';
+import { sumUsage } from '@/lib/utils/token-usage';
 
 
 export class ClaudeVisionService implements IVisionApiService {
@@ -132,6 +135,13 @@ export class ClaudeVisionService implements IVisionApiService {
     );
 
     let lastError: Error | null = null;
+    // Every attempt Claude answered is billed, including the ones whose answer was unusable.
+    // The total goes on the result, or on the error so that the run's cost still counts the call.
+    let spent: TokenUsage | undefined;
+    const addSpent = (usage: TokenUsage): TokenUsage => {
+      spent = sumUsage([spent, usage]) ?? usage;
+      return spent;
+    };
 
     // Retry logic with exponential backoff
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -140,7 +150,8 @@ export class ClaudeVisionService implements IVisionApiService {
           images,
           prompt,
           category,
-          timeout
+          timeout,
+          addSpent
         );
 
         console.log(
@@ -156,7 +167,7 @@ export class ClaudeVisionService implements IVisionApiService {
         // 拒否と切り詰め (ClaudeIncompleteResponseError) も、同じ入力で再送しても変わらないので
         // リトライしない (Gemini の Vision と同じ扱い)
         if (error instanceof ZodError || error instanceof ClaudeIncompleteResponseError) {
-          throw error;
+          throw withVisionUsage(error, spent);
         }
         lastError = error instanceof Error ? error : new Error(String(error));
 
@@ -178,8 +189,11 @@ export class ClaudeVisionService implements IVisionApiService {
     }
 
     // All retries failed
-    throw new Error(
-      `Claude Vision API failed after ${maxRetries} attempts for ${category}: ${lastError?.message || 'Unknown error'}`
+    throw withVisionUsage(
+      new Error(
+        `Claude Vision API failed after ${maxRetries} attempts for ${category}: ${lastError?.message || 'Unknown error'}`
+      ),
+      spent
     );
   }
 
@@ -190,7 +204,8 @@ export class ClaudeVisionService implements IVisionApiService {
     images: VisionImage[],
     prompt: string,
     category: string,
-    timeoutMs: number
+    timeoutMs: number,
+    addSpent: (usage: TokenUsage) => TokenUsage
   ): Promise<VisionExtractionResult> {
     let timerId: ReturnType<typeof setTimeout> | undefined;
     // 時間切れのときはリクエストも止める。止めないと裏で完了して課金され、結果は捨てられる
@@ -202,7 +217,7 @@ export class ClaudeVisionService implements IVisionApiService {
       }, timeoutMs);
     });
 
-    const apiPromise = this.callClaudeVisionApi(images, prompt, category, controller.signal);
+    const apiPromise = this.callClaudeVisionApi(images, prompt, category, controller.signal, addSpent);
 
     try {
       return await Promise.race([apiPromise, timeoutPromise]);
@@ -218,7 +233,8 @@ export class ClaudeVisionService implements IVisionApiService {
     images: VisionImage[],
     prompt: string,
     category: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    addSpent: (usage: TokenUsage) => TokenUsage
   ): Promise<VisionExtractionResult> {
     // Anthropic prompt cache is prefix-based: `cache_control` on a block caches
     // everything from the start of the message up to that block. The static
@@ -294,6 +310,21 @@ export class ClaudeVisionService implements IVisionApiService {
     const costStr = formatCost(cost);
     console.log(`[ClaudeVisionService] 💰 Cost: ${costStr}`);
 
+    // Count this attempt before reading the answer: it is billed even if the answer turns out unusable.
+    // totalTokens follows Anthropic's official definition: input + output + cache_creation + cache_read
+    // (https://docs.claude.com/en/docs/build-with-claude/prompt-caching).
+    const tokensUsed = addSpent({
+      promptTokens: response.usage.input_tokens,
+      completionTokens: response.usage.output_tokens,
+      totalTokens:
+        response.usage.input_tokens +
+        response.usage.output_tokens +
+        cacheCreationTokens +
+        cachedTokens,
+      cachedTokens,
+      cacheCreationTokens,
+    });
+
     if (isDebug) {
       console.log('[ClaudeVisionService] Raw response object:', JSON.stringify(response, null, 2));
       console.log('[ClaudeVisionService] Response type:', typeof response);
@@ -328,21 +359,6 @@ export class ClaudeVisionService implements IVisionApiService {
         `Invalid JSON response from Claude Vision API: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
-
-    // Capture actual token usage from the API response (used by upstream cost tracking).
-    // totalTokens follows Anthropic's official definition: input + output + cache_creation + cache_read
-    // (https://docs.claude.com/en/docs/build-with-claude/prompt-caching).
-    const tokensUsed = {
-      promptTokens: response.usage.input_tokens,
-      completionTokens: response.usage.output_tokens,
-      totalTokens:
-        response.usage.input_tokens +
-        response.usage.output_tokens +
-        cacheCreationTokens +
-        cachedTokens,
-      cachedTokens,
-      cacheCreationTokens,
-    };
 
     // Convert raw response to typed VisionExtractionResult
     const result = normalizeVisionResponse(rawJson, {
