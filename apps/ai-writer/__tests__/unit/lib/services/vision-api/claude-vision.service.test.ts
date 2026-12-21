@@ -448,6 +448,7 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
 
   describe('答えを使えなかった呼び出しの費用 (請求されるため数える)', () => {
     const ONE_ATTEMPT = { promptTokens: 1000, completionTokens: 500, totalTokens: 1500, cachedTokens: 0, cacheCreationTokens: 0 };
+    const TWO_ATTEMPTS = { promptTokens: 2000, completionTokens: 1000, totalTokens: 3000, cachedTokens: 0, cacheCreationTokens: 0 };
     const callOptions = (maxRetries = 2) => ({
       images: [testImage('https://example.com/menu.webp')],
       prompt: 'menu prompt',
@@ -478,13 +479,7 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
 
       const result = await service.extractFromImages(callOptions());
 
-      expect(result.visionExtraction.metadata?.tokensUsed).toEqual({
-        promptTokens: 2000,
-        completionTokens: 1000,
-        totalTokens: 3000,
-        cachedTokens: 0,
-        cacheCreationTokens: 0,
-      });
+      expect(result.visionExtraction.metadata?.tokensUsed).toEqual(TWO_ATTEMPTS);
     });
 
     it('すべての回が失敗したら、全部の回のトークンを最後の例外に付ける', async () => {
@@ -493,13 +488,7 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
       const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
 
       expect(error).toBeInstanceOf(Error);
-      expect(visionUsageOf(error)).toEqual({
-        promptTokens: 2000,
-        completionTokens: 1000,
-        totalTokens: 3000,
-        cachedTokens: 0,
-        cacheCreationTokens: 0,
-      });
+      expect(visionUsageOf(error)).toEqual(TWO_ATTEMPTS);
     });
 
     it('答えが来る前に失敗した呼び出しには、トークンを付けない', async () => {
