@@ -12,6 +12,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { createAnthropicClient } from '@/lib/ai/anthropic-client';
 import { ClaudeVisionService } from '@/lib/services/vision-api/claude-vision.service';
 import type { VisionImage } from '@/lib/types/vision-api';
+import { visionUsageOf } from '@/lib/services/vision-api/vision-call-usage';
 
 /** prepareVisionImages の出力を模した 1 枚 (中身は使わない) */
 function testImage(source: string, label?: string): VisionImage {
@@ -442,6 +443,71 @@ describe('ClaudeVisionService — Layer 2 contract (Templates v1.2 fields)', () 
       });
 
       expect(result.visionExtraction.menuItems.map((item) => item.name)).toEqual(['コラボドリンク']);
+    });
+  });
+
+  describe('答えを使えなかった呼び出しの費用 (請求されるため数える)', () => {
+    const ONE_ATTEMPT = { promptTokens: 1000, completionTokens: 500, totalTokens: 1500, cachedTokens: 0, cacheCreationTokens: 0 };
+    const callOptions = (maxRetries = 2) => ({
+      images: [testImage('https://example.com/menu.webp')],
+      prompt: 'menu prompt',
+      category: 'menu' as const,
+      maxRetries,
+    });
+    const notJson = () => ({
+      ...buildClaudeMessage({}),
+      content: [{ type: 'text', text: 'これは JSON ではない' }],
+    });
+
+    beforeEach(() => {
+      jest.spyOn(service as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep').mockResolvedValue();
+    });
+
+    it('切り詰めで終わった呼び出しは、使ったトークンを例外に付ける', async () => {
+      mockMessagesCreate.mockResolvedValue({ ...buildClaudeMessage({ menuItems: [] }), stop_reason: 'max_tokens' });
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toEqual(ONE_ATTEMPT);
+    });
+
+    it('JSON でない答えでやり直した回のトークンも、成功した回に足す', async () => {
+      mockMessagesCreate
+        .mockResolvedValueOnce(notJson())
+        .mockResolvedValueOnce(buildClaudeMessage({ menuItems: [{ name: 'コラボドリンク', confidence: 0.9 }] }));
+
+      const result = await service.extractFromImages(callOptions());
+
+      expect(result.visionExtraction.metadata?.tokensUsed).toEqual({
+        promptTokens: 2000,
+        completionTokens: 1000,
+        totalTokens: 3000,
+        cachedTokens: 0,
+        cacheCreationTokens: 0,
+      });
+    });
+
+    it('すべての回が失敗したら、全部の回のトークンを最後の例外に付ける', async () => {
+      mockMessagesCreate.mockResolvedValue(notJson());
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(visionUsageOf(error)).toEqual({
+        promptTokens: 2000,
+        completionTokens: 1000,
+        totalTokens: 3000,
+        cachedTokens: 0,
+        cacheCreationTokens: 0,
+      });
+    });
+
+    it('答えが来る前に失敗した呼び出しには、トークンを付けない', async () => {
+      mockMessagesCreate.mockRejectedValue(new Error('503 Service Unavailable'));
+
+      const error = await service.extractFromImages(callOptions()).catch((e: unknown) => e);
+
+      expect(visionUsageOf(error)).toBeUndefined();
     });
   });
 
