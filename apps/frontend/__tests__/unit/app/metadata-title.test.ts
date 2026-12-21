@@ -23,6 +23,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 const mockGetEventDetail = jest.fn<() => Promise<unknown>>();
 const mockGetOccurrenceDetail = jest.fn<() => Promise<unknown>>();
 
+jest.mock('server-only', () => ({}));
 jest.mock('@/lib/event/queries', () => ({
   getEventDetail: () => mockGetEventDetail(),
   listEventParams: () => Promise.resolve([]),
@@ -77,6 +78,8 @@ describe('metadata の title 合成', () => {
       '@/app/terms/page',
       '@/app/guidelines/page',
       '@/app/updates/page',
+      '@/app/contact/page',
+      '@/app/feedback/page',
     ];
 
     for (const path of pages) {
@@ -95,6 +98,13 @@ describe('metadata の title 合成', () => {
    * 下層の「含まない」だけを固定すると、誰かが「他ページに揃えよう」として
    * トップからサイト名を落としても検出できない。対で固定する。
    */
+  it('お問い合わせとご要望のページは検索に出さない', async () => {
+    for (const path of ['@/app/contact/page', '@/app/feedback/page']) {
+      const mod = (await import(path)) as { metadata: { robots?: unknown } };
+      expect(mod.metadata.robots).toEqual({ index: false, follow: false });
+    }
+  });
+
   it('トップの title はサイト名をちょうど 1 回、先頭に持つ', async () => {
     const { siteConfig } = await import('@/lib/metadata');
     const mod = (await import('@/app/page')) as { metadata: { title?: unknown } };

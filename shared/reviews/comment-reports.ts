@@ -12,7 +12,7 @@ import { isForbidden } from './moderation';
 import { sortReasonCounts } from './reports';
 
 /**
- * 企画のコメントの通報の処理 (管理アプリ、migration 0038)。通報の一覧・1 件の取得・処理。
+ * 企画のコメントの通報の処理 (管理アプリ、migration 0039)。通報の一覧・1 件の取得・処理。
  * 書き方は reports.ts と同じ: BOSS のログインのクライアントで admin の DB の関数を呼ぶ (関数の中でも admin かを確かめる)。
  * コメントには写真が無いので、配信側の同期は無い
  */
@@ -57,7 +57,7 @@ export async function listCommentReportQueue(
 ): Promise<{ kind: 'ok'; items: CommentReportQueueItem[] } | { kind: 'forbidden' }> {
   const { data, error } = await adminDb.rpc('admin_list_event_comment_reports');
   if (isForbidden(error)) return { kind: 'forbidden' };
-  // 0038 の前の DB (アプリの deploy が migration より先に終わった時) では関数が無い。通報は無いものとして扱う
+  // 0039 の前の DB (アプリの deploy が migration より先に終わった時) では関数が無い。通報は無いものとして扱う
   if (error?.code === 'PGRST202') return { kind: 'ok', items: [] };
   if (error) throw error;
   const items = z

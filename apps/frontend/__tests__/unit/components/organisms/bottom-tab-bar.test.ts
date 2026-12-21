@@ -2,6 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 
 import { EXPLORE_EXCLUDES, isTabActive, isTabCurrent } from '@/components/organisms/BottomTabBar';
 import { APP_ROUTE_SEGMENTS } from '@/lib/category/reserved-segments';
+import { SITE_PAGES } from '@/lib/site-pages';
+
+// site-pages は metadata 経由で env を読む。CI には .env.local が無いので、検査の前に差し替える
+jest.mock('@/lib/env', () => ({
+  env: { NEXT_PUBLIC_SITE_NAME: 'テストサイト名', NEXT_PUBLIC_SITE_URL: 'https://example.com' },
+}));
 
 /**
  * 下部タブの現在地判定 (Layer 1、純粋関数)。
@@ -99,5 +105,14 @@ describe('isTabActive', () => {
 
   it('returns false for an empty base list', () => {
     expect(isTabActive('/titles', [])).toBe(false);
+  });
+});
+
+describe('EXPLORE_EXCLUDES とサイトのページ', () => {
+  it('サイトについて・規約・アップデート情報・お問い合わせのページでは「探す」を点けない', () => {
+    // SITE_PAGES に href を足したら、ここに足し忘れても気づけるように
+    const hrefs = Object.values(SITE_PAGES).flatMap(page => ('href' in page ? [page.href] : []));
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const href of hrefs) expect(EXPLORE_EXCLUDES).toContain(href);
   });
 });

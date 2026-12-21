@@ -12,7 +12,7 @@ import {
 } from '../../../frontend/test-support/test-data';
 
 /**
- * 企画のコメントの通報の処理 (migration 0038、Figma ⑪)。通報は公開サイトのサーバーと同じく service role の
+ * 企画のコメントの通報の処理 (migration 0039、Figma ⑪)。通報は公開サイトのサーバーと同じく service role の
  * submit_event_comment_report で作り、管理アプリの一覧 → 詳細 → 処理を画面で通す。
  * DB の関数の細かい場合分けは結合テスト (apps/frontend/__tests__/integration/event-comment-reports.test.ts)
  */

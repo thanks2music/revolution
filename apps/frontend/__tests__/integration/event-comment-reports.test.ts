@@ -21,7 +21,7 @@ import {
 } from '@/test-support/test-data';
 
 /**
- * 企画のコメントの通報を、管理アプリで BOSS が処理する (migration 0038)。通報は公開サイトと同じく service role で
+ * 企画のコメントの通報を、管理アプリで BOSS が処理する (migration 0039)。通報は公開サイトと同じく service role で
  * submit_event_comment_report を呼び、一覧・取得・処理は admin の会員のログインで呼ぶ。
  * 表は関数からしか読めないので、中身の確認と時刻の書き換えはローカルの DB に直接つないで行う
  */

@@ -1,5 +1,5 @@
 {
-  "id": "f4ddb6a2-a62a-4932-9ce9-765e5d24e23d",
+  "id": "799c5309-e397-45ac-b8c9-e7cdf141c4d8",
   "prevId": "5dc4fffb-5e5a-41bc-9739-84aa8aa673a4",
   "version": "7",
   "dialect": "postgresql",
@@ -266,12 +266,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "body_at_report": {
-          "name": "body_at_report",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
         },
         "status": {
           "name": "status",
@@ -623,7 +617,7 @@
       "checkConstraints": {
         "event_comments_body_chk": {
           "name": "event_comments_body_chk",
-          "value": "char_length(\"event_comments\".\"body\") <= 300 AND btrim(\"event_comments\".\"body\", E' \\t\\n\\r　') <> ''"
+          "value": "char_length(\"event_comments\".\"body\") <= 300 AND btrim(\"event_comments\".\"body\", E' \\t\\n\\r\u3000') <> ''"
         },
         "event_comments_hidden_chk": {
           "name": "event_comments_hidden_chk",
@@ -839,11 +833,11 @@
         },
         "events_name_not_blank": {
           "name": "events_name_not_blank",
-          "value": "btrim(\"events\".\"name\", E' \t\n\r　') <> ''"
+          "value": "btrim(\"events\".\"name\", E' \t\n\r\u3000') <> ''"
         },
         "events_official_url_not_blank": {
           "name": "events_official_url_not_blank",
-          "value": "\"events\".\"official_url\" is null or btrim(\"events\".\"official_url\", E' \t\n\r　') <> ''"
+          "value": "\"events\".\"official_url\" is null or btrim(\"events\".\"official_url\", E' \t\n\r\u3000') <> ''"
         }
       },
       "isRLSEnabled": false
@@ -1090,7 +1084,7 @@
         },
         "occurrences_venue_label_not_blank": {
           "name": "occurrences_venue_label_not_blank",
-          "value": "\"occurrences\".\"venue_label\" is null or btrim(\"occurrences\".\"venue_label\", E' \t\n\r　') <> ''"
+          "value": "\"occurrences\".\"venue_label\" is null or btrim(\"occurrences\".\"venue_label\", E' \t\n\r\u3000') <> ''"
         },
         "occurrences_dates_chk": {
           "name": "occurrences_dates_chk",
@@ -1524,7 +1518,7 @@
       "checkConstraints": {
         "review_images_object_key_not_blank": {
           "name": "review_images_object_key_not_blank",
-          "value": "btrim(\"review_images\".\"object_key\", E' \t\n\r　') <> ''"
+          "value": "btrim(\"review_images\".\"object_key\", E' \t\n\r\u3000') <> ''"
         },
         "review_images_sort_order_chk": {
           "name": "review_images_sort_order_chk",
@@ -2388,7 +2382,7 @@
         },
         "reviews_body_not_blank": {
           "name": "reviews_body_not_blank",
-          "value": "\"reviews\".\"body\" is null or btrim(\"reviews\".\"body\", E' \t\n\r　') <> ''"
+          "value": "\"reviews\".\"body\" is null or btrim(\"reviews\".\"body\", E' \t\n\r\u3000') <> ''"
         }
       },
       "isRLSEnabled": false
@@ -2448,7 +2442,7 @@
       "checkConstraints": {
         "title_aliases_alias_not_blank": {
           "name": "title_aliases_alias_not_blank",
-          "value": "btrim(\"title_aliases\".\"alias\", E' \t\n\r　') <> ''"
+          "value": "btrim(\"title_aliases\".\"alias\", E' \t\n\r\u3000') <> ''"
         }
       },
       "isRLSEnabled": false
@@ -2612,7 +2606,7 @@
       "checkConstraints": {
         "venue_aliases_alias_not_blank": {
           "name": "venue_aliases_alias_not_blank",
-          "value": "btrim(\"venue_aliases\".\"alias\", E' \t\n\r　') <> ''"
+          "value": "btrim(\"venue_aliases\".\"alias\", E' \t\n\r\u3000') <> ''"
         }
       },
       "isRLSEnabled": false
@@ -2722,6 +2716,171 @@
         }
       },
       "isRLSEnabled": false
+    },
+    "public.site_messages": {
+      "name": "site_messages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "site_messages_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_hash": {
+          "name": "ip_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "site_messages_ip_hash_created_at_idx": {
+          "name": "site_messages_ip_hash_created_at_idx",
+          "columns": [
+            {
+              "expression": "ip_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "site_messages_profile_idx": {
+          "name": "site_messages_profile_idx",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "site_messages_profile_id_profiles_id_fk": {
+          "name": "site_messages_profile_id_profiles_id_fk",
+          "tableFrom": "site_messages",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "site_messages_kind_chk": {
+          "name": "site_messages_kind_chk",
+          "value": "\"site_messages\".\"kind\" IN ('contact', 'feedback')"
+        },
+        "site_messages_category_chk": {
+          "name": "site_messages_category_chk",
+          "value": "(\"site_messages\".\"kind\" = 'contact' AND \"site_messages\".\"category\" IN ('listing', 'review', 'privacy', 'account', 'press', 'other')) OR (\"site_messages\".\"kind\" = 'feedback' AND \"site_messages\".\"category\" IN ('feature', 'bug', 'event_request', 'correction'))"
+        },
+        "site_messages_email_chk": {
+          "name": "site_messages_email_chk",
+          "value": "(\"site_messages\".\"kind\" = 'feedback' OR \"site_messages\".\"email\" IS NOT NULL) AND (\"site_messages\".\"email\" IS NULL OR char_length(\"site_messages\".\"email\") BETWEEN 3 AND 254)"
+        },
+        "site_messages_url_chk": {
+          "name": "site_messages_url_chk",
+          "value": "(\"site_messages\".\"url\" IS NULL OR (char_length(\"site_messages\".\"url\") <= 2000 AND \"site_messages\".\"url\" ~* '^https?://')) AND (\"site_messages\".\"kind\" <> 'feedback' OR \"site_messages\".\"category\" <> 'event_request' OR \"site_messages\".\"url\" IS NOT NULL)"
+        },
+        "site_messages_body_chk": {
+          "name": "site_messages_body_chk",
+          "value": "char_length(\"site_messages\".\"body\") BETWEEN 1 AND 2000"
+        },
+        "site_messages_user_agent_chk": {
+          "name": "site_messages_user_agent_chk",
+          "value": "\"site_messages\".\"user_agent\" IS NULL OR (\"site_messages\".\"kind\" = 'feedback' AND \"site_messages\".\"category\" = 'bug' AND char_length(\"site_messages\".\"user_agent\") <= 500)"
+        },
+        "site_messages_ip_hash_chk": {
+          "name": "site_messages_ip_hash_chk",
+          "value": "\"site_messages\".\"ip_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {},
